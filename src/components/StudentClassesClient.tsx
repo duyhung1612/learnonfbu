@@ -291,10 +291,10 @@ export function StudentClassesClient({
                     >
                       <span className="flex w-full items-center gap-1.5 font-mono text-xs font-extrabold">
                         <GraduationCap className="h-3.5 w-3.5 shrink-0" />
-                        <span className="truncate">{cls.code}</span>
+                        <span className="break-words">{cls.code}</span>
                       </span>
                       <span
-                        className={`mt-1 block w-full truncate text-[11px] font-medium ${
+                        className={`mt-1 block w-full break-words leading-snug text-[11px] font-medium ${
                           active ? "text-blue-100" : "text-slate-500"
                         }`}
                       >
@@ -535,7 +535,7 @@ export function StudentClassesClient({
                         {tab.key === "EXAM_AFTER_CLOSE" && (
                           <Lock className="h-3.5 w-3.5 shrink-0" />
                         )}
-                        <span className="truncate">{tab.label}</span>
+                        <span className="break-words leading-snug">{tab.label}</span>
                       </span>
                       <span
                         className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
@@ -548,7 +548,7 @@ export function StudentClassesClient({
                       </span>
                     </span>
                     <span
-                      className={`relative z-10 mt-0.5 block truncate text-[10px] leading-snug ${
+                      className={`relative z-10 mt-0.5 block break-words text-[10px] leading-snug ${
                         isActive ? "text-blue-100" : "text-slate-500"
                       }`}
                     >

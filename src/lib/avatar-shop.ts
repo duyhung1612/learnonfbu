@@ -1662,39 +1662,54 @@ export function normalizeEquippedCharacter(
 }
 
 /**
- * Lọc vật phẩm Chỉ Premium khi tài khoản hiện không bật nhãn Premium.
- * Không xóa dữ liệu đã mua trong DB — chỉ trả về mặc định khi hiển thị.
+ * Lọc vật phẩm Chỉ Premium khi tài khoản hiện không bật nhãn Premium,
+ * và lọc vật phẩm mở theo mốc khi chưa đạt mốc & chưa được cấp/mua thực tế.
+ * Không xóa dữ liệu đã lưu trong DB — chỉ trả về mặc định khi hiển thị.
  */
 export function resolveEffectiveEquippedCharacter(
   raw: unknown,
   gender: Gender = "MALE",
-  options?: { allowPremiumItems?: boolean }
+  options?: {
+    allowPremiumItems?: boolean;
+    unlockedKeys?: Iterable<string>;
+  }
 ): EquippedCharacter {
   const normalized = normalizeEquippedCharacter(raw, gender);
-  if (options?.allowPremiumItems) {
-    return normalized;
-  }
   const defaults = getDefaultEquippedCharacter(gender);
+  const unlockedSet =
+    options?.unlockedKeys !== undefined
+      ? new Set(options.unlockedKeys)
+      : null;
+
+  const resolveSlot = (slot: AvatarSlot): string => {
+    const key = normalized[slot];
+    if (!options?.allowPremiumItems && isPremiumOnlyItem(key)) {
+      return defaults[slot];
+    }
+    if (unlockedSet) {
+      const meta = AVATAR_ITEM_BY_KEY.get(key);
+      if (
+        meta &&
+        !meta.isDefault &&
+        !(meta.priceCoins === 0 && !meta.milestone && !meta.premiumOnly) &&
+        !unlockedSet.has(key)
+      ) {
+        return defaults[slot];
+      }
+    }
+    return key;
+  };
+
   return {
-    face: isPremiumOnlyItem(normalized.face) ? defaults.face : normalized.face,
-    hair: isPremiumOnlyItem(normalized.hair) ? defaults.hair : normalized.hair,
-    outfit: isPremiumOnlyItem(normalized.outfit)
-      ? defaults.outfit
-      : normalized.outfit,
-    hat: isPremiumOnlyItem(normalized.hat) ? defaults.hat : normalized.hat,
-    shoes: isPremiumOnlyItem(normalized.shoes)
-      ? defaults.shoes
-      : normalized.shoes,
-    pet: isPremiumOnlyItem(normalized.pet) ? defaults.pet : normalized.pet,
-    frame: isPremiumOnlyItem(normalized.frame)
-      ? defaults.frame
-      : normalized.frame,
-    nameEffect: isPremiumOnlyItem(normalized.nameEffect)
-      ? defaults.nameEffect
-      : normalized.nameEffect,
-    profileBg: isPremiumOnlyItem(normalized.profileBg)
-      ? defaults.profileBg
-      : normalized.profileBg,
+    face: resolveSlot("face"),
+    hair: resolveSlot("hair"),
+    outfit: resolveSlot("outfit"),
+    hat: resolveSlot("hat"),
+    shoes: resolveSlot("shoes"),
+    pet: resolveSlot("pet"),
+    frame: resolveSlot("frame"),
+    nameEffect: resolveSlot("nameEffect"),
+    profileBg: resolveSlot("profileBg"),
   };
 }
 

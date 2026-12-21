@@ -5,10 +5,12 @@ import { Crown } from "lucide-react";
 export function PremiumBadge({
   size = "sm",
   label = "Premium",
+  title,
   className = "",
 }: {
   size?: "xs" | "sm" | "md";
   label?: string;
+  title?: string;
   className?: string;
 }) {
   const sizeClass =
@@ -25,10 +27,16 @@ export function PremiumBadge({
       ? "h-3.5 w-3.5"
       : "h-3 w-3";
 
+  const resolvedTitle =
+    title ??
+    (label === "Chỉ Premium"
+      ? "Vật phẩm chỉ dành cho tài khoản Premium"
+      : `Tài khoản ${label}`);
+
   return (
     <span
       className={`fbu-premium-badge inline-flex shrink-0 items-center rounded-full font-extrabold whitespace-nowrap leading-none ${sizeClass} ${className}`}
-      title={`Tài khoản ${label}`}
+      title={resolvedTitle}
     >
       <Crown className={`${iconClass} shrink-0`} />
       <span>{label}</span>

@@ -3,7 +3,10 @@ import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { VISIBLE_ENROLLMENT_COUNT_SELECT } from "@/lib/class-service";
+import {
+  VISIBLE_ENROLLMENT_COUNT_SELECT,
+  VISIBLE_STUDENT_WHERE,
+} from "@/lib/class-service";
 
 const patchClassSchema = z.object({
   name: z.string().trim().min(2).optional(),
@@ -95,7 +98,7 @@ export async function PATCH(
   const updated = await prisma.$transaction(async (tx) => {
     if (uniqueStudentIds) {
       await tx.classEnrollment.deleteMany({
-        where: { classId: id, student: { isTestAccount: false } },
+        where: { classId: id, student: VISIBLE_STUDENT_WHERE },
       });
       if (uniqueStudentIds.length > 0) {
         await tx.classEnrollment.createMany({
@@ -137,14 +140,18 @@ export async function PATCH(
       include: {
         teacher: { select: { id: true, fullName: true, username: true } },
         enrollments: {
-          where: { student: { isTestAccount: false } },
+          where: { student: VISIBLE_STUDENT_WHERE },
           include: {
             student: { select: { id: true, fullName: true, username: true } },
           },
         },
         _count: {
           select: {
-            ...VISIBLE_ENROLLMENT_COUNT_SELECT,
+            enrollments: {
+              where: {
+                student: VISIBLE_STUDENT_WHERE,
+              },
+            },
             examAssignments: { where: { exam: { deletedAt: null } } },
           },
         },

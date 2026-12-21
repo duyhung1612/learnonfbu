@@ -28,7 +28,10 @@ export function PremiumBenefitsCard({
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <PremiumBadge size={isCompact ? "xs" : "sm"} />
+            <PremiumBadge
+              size={isCompact ? "xs" : "sm"}
+              title={isPremium ? "Tài khoản Premium" : "Thông tin gói Premium"}
+            />
             <h2
               className={
                 isPublicHome
@@ -52,7 +55,7 @@ export function PremiumBenefitsCard({
 
         {!isPublicHome && (
           <Link
-            href="/profile"
+            href="/profile?filter=premium#avatar-shop-section"
             className={`inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-center text-xs font-bold transition sm:w-auto sm:py-1.5 ${
               isPremium
                 ? "bg-amber-500 text-amber-950 hover:bg-amber-400 shadow-2xs"

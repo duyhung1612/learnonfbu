@@ -190,10 +190,11 @@ export function MobileBottomNavSpacer({
   if (!hasUser || shouldHidePrimaryNavbar(pathname)) {
     return null;
   }
+  // Lắng nghe sự kiện đổi tài khoản / thay đổi trạng thái
   return (
     <div
       aria-hidden="true"
-      className="no-print h-[calc(6.75rem+env(safe-area-inset-bottom,0px))] w-full shrink-0 lg:hidden"
+      className="no-print h-[calc(6.75rem+env(safe-area-inset-bottom,0px))] w-full shrink-0 lg:h-24"
     />
   );
 }
@@ -1000,7 +1001,7 @@ export function NavbarClient({
     <>
     <header
       ref={headerRef}
-      className="sticky top-0 z-40 min-h-[56px] sm:min-h-[62px] border-b border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+      className="sticky top-0 z-50 min-h-[56px] sm:min-h-[62px] border-b border-slate-200/90 bg-white/95 backdrop-blur-md shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
     >
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-1.5 px-2.5 py-2 sm:gap-2 sm:px-5 sm:py-2.5 lg:grid lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center lg:gap-3 xl:gap-4 xl:px-6">
         {/* Trái: Logo Learn on FBU */}
@@ -1225,7 +1226,11 @@ export function NavbarClient({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={user.avatarUrl}
-                    alt={user.fullName}
+                    alt={
+                      user.role === "STUDENT"
+                        ? `${user.fullName} (${user.isPremium ? "Tài khoản Premium" : "Tài khoản Thường"})`
+                        : user.fullName
+                    }
                     className={`h-8 w-8 shrink-0 rounded-full object-cover ${
                       user.isPremium
                         ? "ring-2 ring-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.38)]"
@@ -1301,7 +1306,11 @@ export function NavbarClient({
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
                             src={user.avatarUrl}
-                            alt={user.fullName}
+                            alt={
+                              user.role === "STUDENT"
+                                ? `${user.fullName} (${user.isPremium ? "Tài khoản Premium" : "Tài khoản Thường"})`
+                                : user.fullName
+                            }
                             className={`h-11 w-11 shrink-0 rounded-full object-cover shadow-xs ${
                               user.isPremium
                                 ? "ring-2 ring-amber-400"
@@ -1888,7 +1897,11 @@ export function NavbarClient({
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={user.avatarUrl}
-                          alt={user.fullName}
+                          alt={
+                            user.role === "STUDENT"
+                              ? `${user.fullName} (${user.isPremium ? "Tài khoản Premium" : "Tài khoản Thường"})`
+                              : user.fullName
+                          }
                           className={`h-16 w-16 rounded-full object-cover shadow-lg ${
                             user.isPremium
                               ? "ring-3 ring-amber-200"

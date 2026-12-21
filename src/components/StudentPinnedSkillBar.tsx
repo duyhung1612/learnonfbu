@@ -589,7 +589,7 @@ export function StudentPinnedSkillBar({
                         : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                     }`}
                   >
-                    <span className="truncate">{cls.code}</span>
+                    <span className="break-words">{cls.code}</span>
                   </button>
                 ))}
               </div>
@@ -736,7 +736,7 @@ export function StudentPinnedSkillBar({
                           : "border-slate-200 bg-white text-slate-700 hover:border-indigo-400 hover:bg-indigo-50/60 hover:text-indigo-800"
                       }`}
                     >
-                      <span className="w-full truncate leading-tight md:w-auto">
+                      <span className="w-full break-words leading-tight md:w-auto">
                         {u.label}
                       </span>
                       <span
@@ -819,7 +819,7 @@ export function StudentPinnedSkillBar({
                         {ex.activeAttemptId && (
                           <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
                         )}
-                        <span className="min-w-0 truncate">{ex.title}</span>
+                        <span className="min-w-0 break-words leading-snug text-left">{ex.title}</span>
                       </span>
                       <span className="shrink-0 whitespace-nowrap rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">
                         {qCnt} câu

@@ -605,7 +605,7 @@ export default async function AdminDashboardPage() {
                 Bảng điều khiển Quản trị viên
               </h1>
               <p className="mt-1 text-sm text-slate-600">
-                Quản lý tài khoản theo MSSV, lớp học, toàn bộ bài kiểm tra và nhật ký truy cập.
+                Quản lý tài khoản theo MSV, lớp học, toàn bộ bài kiểm tra và nhật ký truy cập.
               </p>
             </div>
             <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:flex sm:flex-wrap sm:gap-2.5">

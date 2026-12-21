@@ -7,6 +7,7 @@ import { AdminBatchesPanel } from "@/components/AdminBatchesPanel";
 import { ClassCardThemeManager } from "@/components/ClassCardThemeManager";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import { VISIBLE_STUDENT_WHERE } from "@/lib/class-service";
 
 export const dynamic = "force-dynamic";
 
@@ -21,13 +22,13 @@ export default async function AdminClassesPage() {
   await requireRole(["ADMIN"]);
   const activeBatch = await getCachedActiveSaleBatch();
 
-  const [classes, teachers, allStudents, batchesRaw, testSummary] = await Promise.all([
+  const [classes, teachers, allStudents, batchesRaw, testSummary, excludedEnrollmentGroups] = await Promise.all([
     prisma.class.findMany({
       orderBy: { code: "asc" },
       include: {
         teacher: { select: { id: true, fullName: true, username: true } },
         enrollments: {
-          where: { student: { isTestAccount: false } },
+          where: { student: VISIBLE_STUDENT_WHERE },
           include: {
             student: { select: { id: true, fullName: true, username: true } },
           },
@@ -35,10 +36,10 @@ export default async function AdminClassesPage() {
         _count: {
           select: {
             enrollments: {
-            where: {
-              student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+              where: {
+                student: VISIBLE_STUDENT_WHERE,
+              },
             },
-          },
             examAssignments: { where: { exam: { deletedAt: null } } },
             materials: { where: { isVisible: true } },
           },
@@ -61,7 +62,7 @@ export default async function AdminClassesPage() {
       select: { id: true, fullName: true, username: true },
     }),
     prisma.user.findMany({
-      where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+      where: VISIBLE_STUDENT_WHERE,
       orderBy: { username: "asc" },
       select: { id: true, fullName: true, username: true },
     }),
@@ -81,11 +82,30 @@ export default async function AdminClassesPage() {
       },
     }),
     getTestAccountStatsSummary(),
+    prisma.classEnrollment.groupBy({
+      by: ["classId"],
+      where: {
+        student: {
+          isTestAccount: false,
+          OR: [
+            { role: { not: "STUDENT" } },
+            { status: { not: "ACTIVE" } },
+          ],
+        },
+      },
+      _count: { _all: true },
+    }),
   ]);
+
+  const excludedByClassId = new Map<string, number>();
+  for (const row of excludedEnrollmentGroups) {
+    excludedByClassId.set(row.classId, row._count._all);
+  }
 
   const formattedClasses = classes.map((c) => {
     const isPublicOnHome =
       c._count.materials > 0 || c.examAssignments.length > 0;
+    const activeStudents = c.enrollments.map((e) => e.student);
     return {
       id: c.id,
       code: c.code,
@@ -97,9 +117,10 @@ export default async function AdminClassesPage() {
       materialPrice: c.materialPrice,
       materialPaymentNote: c.materialPaymentNote,
       teacher: c.teacher,
-      students: c.enrollments.map((e) => e.student),
+      students: activeStudents,
+      excludedEnrollmentCount: excludedByClassId.get(c.id) ?? 0,
       _count: {
-        enrollments: c._count.enrollments,
+        enrollments: activeStudents.length,
         examAssignments: c._count.examAssignments,
       },
     };

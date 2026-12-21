@@ -101,7 +101,7 @@ export async function buildAvatarShopState(userId: string) {
     }),
     prisma.userAvatarPurchase.findMany({
       where: { userId },
-      select: { itemId: true },
+      select: { itemId: true, pricePaid: true },
     }),
   ]);
   const effectiveIsPremium = Boolean(appSettings?.premiumEnabled && user.isPremium);
@@ -129,6 +129,13 @@ export async function buildAvatarShopState(userId: string) {
   ).map((i) => i.key);
 
   const isStaff = user.role !== "STUDENT";
+  const purchaseSources: Record<string, { source: "PURCHASED" | "GRANTED"; pricePaid: number }> = {};
+  for (const p of purchases) {
+    purchaseSources[p.itemId] = {
+      source: p.pricePaid > 0 ? "PURCHASED" : "GRANTED",
+      pricePaid: p.pricePaid,
+    };
+  }
   const unlockedKeys = isStaff
     ? AVATAR_SHOP_CATALOG.map((i) => i.key)
     : Array.from(
@@ -154,6 +161,7 @@ export async function buildAvatarShopState(userId: string) {
       user.gender
     ),
     unlockedKeys,
+    purchaseSources,
     activeSeasons,
     milestones,
     catalog: AVATAR_SHOP_CATALOG,

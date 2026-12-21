@@ -5,7 +5,6 @@ import {
   GraduationCap,
   History,
   KeyRound,
-  RotateCcw,
 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
@@ -62,14 +61,6 @@ export default async function StudentHomePage({
     todayKey
   );
 
-  const miniTestItems = exams.filter(
-    (item) =>
-      item.group === "OPEN" &&
-      (item.isMiniTest ||
-        item.durationMinutes <= 15 ||
-        item.revealMode === "PRACTICE_IMMEDIATE")
-  );
-
   const equippedChar = resolveEffectiveEquippedCharacter(
     user.equippedCharacter,
     user.gender,
@@ -84,6 +75,8 @@ export default async function StudentHomePage({
         exams={exams}
         initialLang={selectedLang}
         dueReviewCount={dueReviewCount}
+        effectiveStreak={effectiveStreak}
+        showStreakAndMiniTests
         topContent={
           <>
             <div
@@ -309,93 +302,6 @@ export default async function StudentHomePage({
                 </Link>
               </div>
             )}
-
-            {/* Quy tắc Chuỗi (Streak) + Mini Test nhanh */}
-            <div className="overflow-hidden rounded-2xl border border-orange-200 bg-gradient-to-r from-amber-50 via-orange-50/70 to-white px-4 py-3.5 shadow-xs space-y-3 sm:px-5">
-              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-orange-600">
-                    <Flame className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-extrabold uppercase tracking-wide text-orange-800">
-                        Quy tắc tích Chuỗi hằng ngày
-                      </span>
-                      <span className="rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-bold text-orange-800 tabular-nums">
-                        Hiện tại: {effectiveStreak} ngày
-                      </span>
-                    </div>
-                    <p className="text-xs leading-relaxed text-slate-700">
-                      Chuỗi chỉ được tính khi bạn{" "}
-                      <strong>hoàn thành nộp 1 bài kiểm tra / Mini Test</strong>,{" "}
-                      <strong>ôn thẻ chống quên</strong> hoặc{" "}
-                      <strong>hoàn thành câu hỏi Nhạc &amp; Phim</strong> trong ngày.{" "}
-                      <span className="text-slate-500">
-                        Chỉ đăng nhập hoặc vào xem bài mà chưa nộp sẽ không tăng
-                        chuỗi.
-                      </span>
-                    </p>
-                  </div>
-                </div>
-                <div className="shrink-0">
-                  <Link
-                    href="/student/review"
-                    className="inline-flex h-9 w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-amber-600 px-4 text-xs font-bold text-white shadow-2xs transition hover:bg-amber-700 md:w-auto"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                    <span>Ôn thẻ giữ chuỗi ngay ({dueReviewCount})</span>
-                  </Link>
-                </div>
-              </div>
-
-              {miniTestItems.length > 0 && (
-                <div className="border-t border-orange-200/80 pt-3">
-                  <div className="mb-2 text-xs font-bold text-slate-800">
-                    ⚡ Mini Test &amp; Bài ôn nhanh tích chuỗi (
-                    {miniTestItems.length}):
-                  </div>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                    {miniTestItems.slice(0, 6).map((mt) => (
-                      <Link
-                        key={`mini-${mt.id}`}
-                        href={`/student/exams/${mt.id}`}
-                        title={mt.title}
-                        className="flex min-h-[70px] w-full min-w-0 max-w-full items-center justify-between gap-2 overflow-hidden rounded-xl border border-amber-200 bg-white p-2.5 text-xs shadow-2xs transition hover:border-amber-400 hover:bg-amber-50/50"
-                      >
-                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={mt.coverImageUrl}
-                            alt={`Ảnh bìa: ${mt.title}`}
-                            loading="lazy"
-                            decoding="async"
-                            className="h-11 w-14 shrink-0 rounded-lg border border-slate-200 bg-slate-100 object-cover sm:h-10 sm:w-16"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="break-words [overflow-wrap:anywhere] font-bold leading-snug text-slate-900">
-                              {mt.isMiniTest ? "⚡ " : ""}
-                              {mt.title}
-                            </div>
-                            <div className="mt-0.5 break-words text-[11px] text-slate-500">
-                              {mt.questionCount} câu · {mt.durationMinutes} phút · Còn{" "}
-                              <strong className="text-slate-700">
-                                {mt.remainingAttemptsToday ?? mt.maxAttempts}/
-                                {mt.dailyMaxAttempts ?? mt.maxAttempts}
-                              </strong>{" "}
-                              lượt
-                            </div>
-                          </div>
-                        </div>
-                        <span className="inline-flex min-w-[68px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-blue-700 px-2.5 py-1.5 text-[11px] font-bold text-white">
-                          {mt.activeAttemptId ? "Làm tiếp" : "Làm ngay"}
-                        </span>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
           </>
         }
       />

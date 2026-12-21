@@ -101,6 +101,10 @@ interface ShopState {
   gender: Gender;
   equippedCharacter: EquippedCharacter;
   unlockedKeys: string[];
+  purchaseSources?: Record<
+    string,
+    { source: "PURCHASED" | "GRANTED"; pricePaid: number }
+  >;
   activeSeasons?: SeasonKey[];
   milestones?: Record<MilestoneKey, MilestoneProgress>;
   catalog: AvatarShopItem[];
@@ -228,7 +232,7 @@ const SEASON_ORDER: SeasonKey[] = [
 export function StudentProfileClient(props: ProfileProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { showToast } = useToast();
+  const { showToast, dismissToastByKey } = useToast();
   const isStudent = props.user.role === "STUDENT";
   const personalInfoRef = useRef<HTMLDivElement | null>(null);
   const displaySettingsRef = useRef<HTMLElement | null>(null);
@@ -413,6 +417,18 @@ export function StudentProfileClient(props: ProfileProps) {
       } else if (hash === "#my-slogan-section") {
         window.setTimeout(() => {
           sloganSectionRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "start",
+          });
+        }, 120);
+      } else if (searchParams.get("filter") === "premium") {
+        setOnlyPremiumItems(true);
+        setOnlyMyItems(false);
+        setActiveSlot("ALL");
+        setRarityFilter("ALL");
+        setSeasonFilter("ALL");
+        window.setTimeout(() => {
+          shopSectionRef.current?.scrollIntoView({
             behavior: "smooth",
             block: "start",
           });
@@ -846,6 +862,7 @@ export function StudentProfileClient(props: ProfileProps) {
         gender: data.gender,
         equippedCharacter: data.equippedCharacter,
         unlockedKeys: data.unlockedKeys,
+        purchaseSources: data.purchaseSources,
         activeSeasons: data.activeSeasons,
         milestones: data.milestones,
         catalog: nextCatalog,
@@ -857,6 +874,9 @@ export function StudentProfileClient(props: ProfileProps) {
             if (!(matched.slot in prev)) return prev;
             const next = { ...prev };
             delete next[matched.slot];
+            if (Object.keys(next).length === 0) {
+              dismissToastByKey("avatar-preview");
+            }
             return next;
           });
         }
@@ -899,13 +919,19 @@ export function StudentProfileClient(props: ProfileProps) {
       SEASON_ORDER.filter((s) => isSeasonActive(s))
   );
   const isStaffFreeShop = !isStudent || Boolean(shop.staffFreeUnlock);
-  const isPremium = Boolean(props.user.isPremium || shop.isPremium);
+  const isPremium = Boolean(
+    props.user.premiumSystemEnabled !== false &&
+      (props.user.isPremium || shop.isPremium)
+  );
   const unlockedKeySet = new Set(shop.unlockedKeys);
   const effectiveShopGender = shop.gender === "FEMALE" ? "FEMALE" : "MALE";
   const activeEquippedCharacter = resolveEffectiveEquippedCharacter(
     shop.equippedCharacter,
     effectiveShopGender,
-    { allowPremiumItems: isPremium || isStaffFreeShop }
+    {
+      allowPremiumItems: isPremium || isStaffFreeShop,
+      unlockedKeys: isStaffFreeShop ? undefined : shop.unlockedKeys,
+    }
   );
 
   const isItemUnlocked = (item: AvatarShopItem) =>
@@ -913,8 +939,7 @@ export function StudentProfileClient(props: ProfileProps) {
     (item.priceCoins === 0 && !item.milestone && !item.premiumOnly) ||
     unlockedKeySet.has(item.key);
 
-  const isItemMyCollection = (item: AvatarShopItem) =>
-    isItemUnlocked(item) || activeEquippedCharacter[item.slot] === item.key;
+  const isItemMyCollection = (item: AvatarShopItem) => isItemUnlocked(item);
 
   const myItemsCount = fullCatalog.filter(isItemMyCollection).length;
   const premiumItemsCount = fullCatalog.filter((i) => i.premiumOnly).length;
@@ -972,24 +997,36 @@ export function StudentProfileClient(props: ProfileProps) {
   const handleTogglePreview = (item: AvatarShopItem) => {
     const isRemoving = previewOverrides[item.slot] === item.key;
     const isSameAsEquipped = activeEquippedCharacter[item.slot] === item.key;
-    setPreviewOverrides((prev) => {
-      if (prev[item.slot] === item.key) {
-        const next = { ...prev };
-        delete next[item.slot];
-        return next;
+    const nextOverrides = { ...previewOverrides };
+    if (isRemoving) {
+      delete nextOverrides[item.slot];
+    } else if (isSameAsEquipped) {
+      if (item.slot in nextOverrides) {
+        delete nextOverrides[item.slot];
       }
-      if (activeEquippedCharacter[item.slot] === item.key) {
-        if (item.slot in prev) {
-          const next = { ...prev };
-          delete next[item.slot];
-          return next;
-        }
-        return prev;
-      }
-      return { ...prev, [item.slot]: item.key };
-    });
+    } else {
+      nextOverrides[item.slot] = item.key;
+    }
+    setPreviewOverrides(nextOverrides);
+    const nextCount = Object.keys(nextOverrides).length;
     if (!isRemoving && !isSameAsEquipped) {
-      showToast(`Đang mặc thử "${item.name}" — xem thay đổi ở khung nhân vật!`, "ok");
+      showToast(
+        `Đang mặc thử "${item.name}" — xem thay đổi ở khung nhân vật!`,
+        "info",
+        "Mặc thử",
+        { key: "avatar-preview" }
+      );
+    } else if (nextCount === 0) {
+      showToast("Đã quay lại đồ đang mặc.", "ok", "Đồ đang mặc", {
+        key: "avatar-preview",
+      });
+    } else {
+      showToast(
+        `Đang mặc thử ${nextCount} món — xem thay đổi ở khung nhân vật.`,
+        "info",
+        "Mặc thử",
+        { key: "avatar-preview" }
+      );
     }
   };
   const selectedSeasonMeta =
@@ -1211,8 +1248,13 @@ export function StudentProfileClient(props: ProfileProps) {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={avatarUrl}
-                  alt={fullName || props.user.fullName}
+                  alt={
+                    isStudent
+                      ? `Ảnh đại diện ${fullName || props.user.fullName} — ${isPremium ? "Tài khoản Premium" : "Tài khoản Thường"}`
+                      : `Ảnh đại diện ${fullName || props.user.fullName}`
+                  }
                   data-testid="profile-overview-avatar-img"
+                  data-account-tier={isStudent ? (isPremium ? "premium" : "standard") : "staff"}
                   className={`h-full w-full rounded-full object-cover transition group-hover:brightness-90 ${
                     isPremium
                       ? "fbu-premium-avatar-ring"
@@ -1222,6 +1264,12 @@ export function StudentProfileClient(props: ProfileProps) {
               ) : (
                 <div
                   data-testid="profile-overview-avatar-fallback"
+                  data-account-tier={isStudent ? (isPremium ? "premium" : "standard") : "staff"}
+                  aria-label={
+                    isStudent
+                      ? `Ảnh đại diện ${fullName || props.user.fullName} — ${isPremium ? "Tài khoản Premium" : "Tài khoản Thường"}`
+                      : `Ảnh đại diện ${fullName || props.user.fullName}`
+                  }
                   className={`flex h-full w-full items-center justify-center rounded-full text-xl font-extrabold text-white transition group-hover:brightness-95 ${
                     isPremium
                       ? "fbu-premium-avatar-ring bg-gradient-to-br from-amber-600 to-amber-800"
@@ -1379,7 +1427,7 @@ export function StudentProfileClient(props: ProfileProps) {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <PremiumBadge size="xs" />
+                        <PremiumBadge size="xs" title="Thông tin gói Premium" />
                         <h3 className="text-sm font-extrabold text-slate-900">
                           Premium là gì?
                         </h3>
@@ -1505,10 +1553,18 @@ export function StudentProfileClient(props: ProfileProps) {
                     </span>
                     <button
                       type="button"
+                      data-testid="profile-view-premium-items-btn"
                       onClick={() => {
-                        shopSectionRef.current?.scrollIntoView({
-                          behavior: reduceMotion ? "auto" : "smooth",
-                          block: "start",
+                        setOnlyPremiumItems(true);
+                        setOnlyMyItems(false);
+                        setActiveSlot("ALL");
+                        setRarityFilter("ALL");
+                        setSeasonFilter("ALL");
+                        window.requestAnimationFrame(() => {
+                          shopSectionRef.current?.scrollIntoView({
+                            behavior: reduceMotion ? "auto" : "smooth",
+                            block: "start",
+                          });
                         });
                       }}
                       className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 transition hover:bg-amber-100"
@@ -2474,7 +2530,13 @@ export function StudentProfileClient(props: ProfileProps) {
               {hasPreview && (
                 <button
                   type="button"
-                  onClick={() => setPreviewOverrides({})}
+                  data-testid="profile-reset-preview-btn"
+                  onClick={() => {
+                    setPreviewOverrides({});
+                    showToast("Đã quay lại đồ đang mặc.", "ok", "Đồ đang mặc", {
+                      key: "avatar-preview",
+                    });
+                  }}
                   className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
                 >
                   Quay lại đồ đang mặc
@@ -2779,7 +2841,7 @@ export function StudentProfileClient(props: ProfileProps) {
                 <div
                   ref={shopItemsScrollRef}
                   data-testid="shop-items-scroll-area"
-                  className="max-h-[440px] sm:max-h-[500px] lg:max-h-[540px] overflow-y-auto overscroll-contain p-0.5 pr-1.5 [scrollbar-width:thin]"
+                  className="max-h-[440px] sm:max-h-[500px] lg:max-h-[540px] overflow-y-auto overscroll-contain p-0.5 pr-1.5 pb-12 [scrollbar-width:thin]"
                 >
                   <div className="grid grid-cols-1 gap-3 min-w-0 sm:grid-cols-2 pb-1">
                 {filteredItems.map((item, idx) => {
@@ -2908,12 +2970,16 @@ export function StudentProfileClient(props: ProfileProps) {
                             className={`rounded-lg border px-2.5 py-1.5 text-[11px] ${
                               milestoneState?.achieved
                                 ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                : isOwned
+                                ? "border-blue-200 bg-blue-50 text-blue-900"
                                 : "border-amber-200 bg-amber-50 text-amber-900"
                             }`}
                           >
                             <div className="font-bold">
                               {milestoneState?.achieved
                                 ? "✓ Đã đạt điều kiện mở khóa"
+                                : isOwned
+                                ? "✓ Đã có trong tài khoản (chưa đạt mốc)"
                                 : `🔒 Điều kiện: ${milestoneMeta.label}`}
                             </div>
                             <div>
@@ -2923,6 +2989,17 @@ export function StudentProfileClient(props: ProfileProps) {
                               </strong>{" "}
                               {milestoneMeta.unit}
                             </div>
+                            {!milestoneState?.achieved && isOwned && (
+                              <div className="mt-0.5 text-[10.5px] font-medium text-blue-800">
+                                {(() => {
+                                  const src = shop.purchaseSources?.[item.key];
+                                  if (src?.source === "PURCHASED") {
+                                    return `Nguồn cấp: Đã đổi bằng ${src.pricePaid.toLocaleString("vi-VN")} Xu Chăm`;
+                                  }
+                                  return "Nguồn cấp: Đã được hệ thống/Admin cấp sẵn trong tài khoản";
+                                })()}
+                              </div>
+                            )}
                           </div>
                         )}
 

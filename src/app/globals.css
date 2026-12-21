@@ -31,6 +31,7 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 76px;
+  scroll-padding-bottom: 108px;
   max-width: 100%;
   overflow-x: clip;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -68,6 +68,7 @@ export function TeacherExamsClient(props: {
 }) {
   const router = useRouter();
   const { showToast } = useToast();
+  const [isFilteringPending, startFilterTransition] = useTransition();
   const [searchQuery, setSearchQuery] = useState(props.initialSearch);
   const inputFocusedRef = useRef(false);
   const lastSubmittedRef = useRef(props.initialSearch.trim());
@@ -141,7 +142,10 @@ export function TeacherExamsClient(props: {
     if (overrides?.q !== undefined) {
       lastSubmittedRef.current = overrides.q.trim();
     }
-    router.push(buildExamUrl(nextPage, overrides));
+    const nextUrl = buildExamUrl(nextPage, overrides);
+    startFilterTransition(() => {
+      router.push(nextUrl);
+    });
   }
 
   useEffect(() => {
@@ -149,21 +153,35 @@ export function TeacherExamsClient(props: {
     if (trimmed === lastSubmittedRef.current) return;
     const timer = window.setTimeout(() => {
       lastSubmittedRef.current = trimmed;
-      router.replace(
-        buildExamUrl(1, {
-          q: trimmed,
-          status: props.initialStatus,
-          mode: props.initialMode,
-          lang: props.initialLangFilter,
-          closing72h: props.closing72hFilter,
-          tab: props.activeTab,
-        }),
-        { scroll: false }
-      );
-    }, 350);
+      const nextUrl = buildExamUrl(1, {
+        q: trimmed,
+        status: props.initialStatus,
+        mode: props.initialMode,
+        lang: props.initialLangFilter,
+        closing72h: props.closing72hFilter,
+        tab: props.activeTab,
+      });
+      startFilterTransition(() => {
+        router.replace(nextUrl, { scroll: false });
+      });
+    }, 120);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchQuery, props.initialStatus, props.initialMode, props.initialLangFilter, props.closing72hFilter, props.activeTab]);
+
+  const displayedExams = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const serverQ = props.initialSearch.trim().toLowerCase();
+    if (!q || q === serverQ) return props.exams;
+    // Khi toàn bộ kết quả đang nằm trên 1 trang, lọc tức thì 0ms ngay lúc gõ trong khi chờ SSR xác nhận
+    if (props.totalPages === 1 && (!serverQ || q.startsWith(serverQ))) {
+      return props.exams.filter((e) => {
+        const hay = `${e.title} ${e.subject} ${e.shareCode} ${e.language ?? ""} ${e.allowedClassCodes.join(" ")}`.toLowerCase();
+        return hay.includes(q);
+      });
+    }
+    return props.exams;
+  }, [props.exams, props.initialSearch, props.totalPages, searchQuery]);
 
   const hasActiveFilter = !isTrashTab
     ? Boolean(
@@ -391,7 +409,11 @@ export function TeacherExamsClient(props: {
               }}
               className="relative w-full sm:min-w-[220px] sm:flex-1 xl:max-w-[280px]"
             >
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              {isFilteringPending ? (
+                <Loader2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-blue-600" />
+              ) : (
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              )}
               <input
                 type="search"
                 value={searchQuery}
@@ -564,7 +586,7 @@ export function TeacherExamsClient(props: {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {props.exams.length === 0 ? (
+                {displayedExams.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="py-12 text-center">
                       <div className="flex flex-col items-center gap-3 text-slate-500">
@@ -589,7 +611,7 @@ export function TeacherExamsClient(props: {
                     </td>
                   </tr>
                 ) : (
-                  props.exams.map((e, idx) => (
+                  displayedExams.map((e, idx) => (
                     <StaggerRow
                       key={e.id}
                       index={idx}
@@ -748,7 +770,7 @@ export function TeacherExamsClient(props: {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {props.exams.length === 0 ? (
+                {displayedExams.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="py-12 text-center">
                       <div className="flex flex-col items-center gap-3 text-slate-500">
@@ -771,7 +793,7 @@ export function TeacherExamsClient(props: {
                     </td>
                   </tr>
                 ) : (
-                  props.exams.map((e, idx) => {
+                  displayedExams.map((e, idx) => {
                     const isBusy = busyExamId === e.id;
                     return (
                       <StaggerRow

@@ -32,6 +32,10 @@ import {
 import { CustomDatePicker } from "./CustomDatePicker";
 import { useColorTheme } from "./ColorThemeProvider";
 import {
+  WrappedYAxisTick,
+  computeWrappedBarChartHeight,
+} from "./ChartWrappedYAxisTick";
+import {
   type DailySubmissionPoint,
   diffInclusiveDays,
   formatDisplayDateFromKey,
@@ -423,6 +427,51 @@ export function TeacherDashboardCharts({
   );
 
   const activeTopItems = topTab === "exams" ? data.topExams : data.topClasses;
+  const activeTopChartData = activeTopItems.map((item) => ({
+    ...item,
+    displayLabel:
+      item.isDuplicateName && item.code
+        ? `${item.name} (${item.code})`
+        : item.name,
+  }));
+  const topLabelChars = isNarrow ? 18 : 28;
+  const topChartHeight = computeWrappedBarChartHeight(
+    activeTopChartData.map((item) => item.displayLabel),
+    topLabelChars,
+    250,
+    42
+  );
+  const classEnrollmentChartData = data.classEnrollments.map((item) => ({
+    ...item,
+    displayLabel: `${item.code} - ${item.name}`,
+  }));
+  const classLabelChars = isNarrow ? 18 : 28;
+  const classChartHeight = computeWrappedBarChartHeight(
+    classEnrollmentChartData.map((item) => item.displayLabel),
+    classLabelChars,
+    240,
+    40
+  );
+  const examAvgChartData = (() => {
+    const titleCounts = new Map<string, number>();
+    for (const item of data.examAvgScores) {
+      const k = item.title.trim().toLowerCase();
+      titleCounts.set(k, (titleCounts.get(k) || 0) + 1);
+    }
+    return data.examAvgScores.map((item) => {
+      const dup = (titleCounts.get(item.title.trim().toLowerCase()) || 0) > 1;
+      return {
+        ...item,
+        displayLabel: dup ? `${item.title} (${item.shareCode})` : item.title,
+      };
+    });
+  })();
+  const examAvgChartHeight = computeWrappedBarChartHeight(
+    examAvgChartData.map((item) => item.displayLabel),
+    topLabelChars,
+    240,
+    40
+  );
   const activeTopViewAllHref =
     topTab === "exams" ? "/teacher/exams" : "/teacher/classes/summary";
   const activeTopViewAllLabel =
@@ -712,13 +761,13 @@ export function TeacherDashboardCharts({
                 </p>
               </div>
             ) : (
-              <div className="h-[250px] w-full">
+              <div className="w-full" style={{ height: `${topChartHeight}px` }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     key={`teacher-top-${topTab}`}
                     layout="vertical"
-                    data={activeTopItems}
-                    margin={{ top: 4, right: 16, left: 4, bottom: 0 }}
+                    data={activeTopChartData}
+                    margin={{ top: 6, right: 16, left: 4, bottom: 4 }}
                     barGap={3}
                   >
                     <CartesianGrid
@@ -736,13 +785,17 @@ export function TeacherDashboardCharts({
                     />
                     <YAxis
                       type="category"
-                      dataKey="shortName"
-                      width={isNarrow ? 128 : 178}
-                      tick={{
-                        fontSize: 11,
-                        fill: chartColors.categoryTick,
-                        fontWeight: 500,
-                      }}
+                      dataKey="displayLabel"
+                      width={isNarrow ? 132 : 202}
+                      interval={0}
+                      tick={
+                        <WrappedYAxisTick
+                          fill={chartColors.categoryTick}
+                          fontSize={10.5}
+                          maxCharsPerLine={topLabelChars}
+                          lineHeight={12.5}
+                        />
+                      }
                       tickLine={false}
                       axisLine={false}
                     />
@@ -1017,12 +1070,12 @@ export function TeacherDashboardCharts({
                 </p>
               </div>
             ) : (
-              <div className="h-[240px] w-full">
+              <div className="w-full" style={{ height: `${classChartHeight}px` }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     layout="vertical"
-                    data={data.classEnrollments}
-                    margin={{ top: 4, right: 16, left: 4, bottom: 0 }}
+                    data={classEnrollmentChartData}
+                    margin={{ top: 6, right: 16, left: 4, bottom: 4 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -1038,13 +1091,17 @@ export function TeacherDashboardCharts({
                     />
                     <YAxis
                       type="category"
-                      dataKey="shortName"
-                      width={isNarrow ? 120 : 165}
-                      tick={{
-                        fontSize: 11,
-                        fill: chartColors.categoryTick,
-                        fontWeight: 500,
-                      }}
+                      dataKey="displayLabel"
+                      width={isNarrow ? 132 : 202}
+                      interval={0}
+                      tick={
+                        <WrappedYAxisTick
+                          fill={chartColors.categoryTick}
+                          fontSize={10.5}
+                          maxCharsPerLine={classLabelChars}
+                          lineHeight={12.5}
+                        />
+                      }
                       tickLine={false}
                       axisLine={false}
                     />
@@ -1121,12 +1178,12 @@ export function TeacherDashboardCharts({
                 </p>
               </div>
             ) : (
-              <div className="h-[240px] w-full">
+              <div className="w-full" style={{ height: `${examAvgChartHeight}px` }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     layout="vertical"
-                    data={data.examAvgScores}
-                    margin={{ top: 4, right: 18, left: 4, bottom: 0 }}
+                    data={examAvgChartData}
+                    margin={{ top: 6, right: 18, left: 4, bottom: 4 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -1143,13 +1200,17 @@ export function TeacherDashboardCharts({
                     />
                     <YAxis
                       type="category"
-                      dataKey="shortTitle"
-                      width={isNarrow ? 128 : 178}
-                      tick={{
-                        fontSize: 11,
-                        fill: chartColors.categoryTick,
-                        fontWeight: 500,
-                      }}
+                      dataKey="displayLabel"
+                      width={isNarrow ? 132 : 202}
+                      interval={0}
+                      tick={
+                        <WrappedYAxisTick
+                          fill={chartColors.categoryTick}
+                          fontSize={10.5}
+                          maxCharsPerLine={topLabelChars}
+                          lineHeight={12.5}
+                        />
+                      }
                       tickLine={false}
                       axisLine={false}
                     />
@@ -1453,7 +1514,7 @@ export function TeacherDashboardCharts({
                             className="h-2.5 w-2.5 shrink-0 rounded-full"
                             style={{ backgroundColor: slice.color }}
                           />
-                          <span className="truncate">{slice.label}</span>
+                          <span className="break-words leading-snug">{slice.label}</span>
                         </span>
                         <span className="shrink-0 whitespace-nowrap tabular-nums">
                           <strong className="text-slate-900">

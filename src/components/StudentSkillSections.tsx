@@ -131,7 +131,7 @@ export function StudentSkillSections({
                           {clsTag}
                         </span>
                       )}
-                      <span className="min-w-0 truncate">{ex.title}</span>
+                      <span className="min-w-0 break-words leading-snug text-left">{ex.title}</span>
                     </Link>
                   );
                 })}

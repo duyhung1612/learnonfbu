@@ -32,6 +32,10 @@ import {
 import { CustomDatePicker } from "./CustomDatePicker";
 import { useColorTheme } from "./ColorThemeProvider";
 import {
+  WrappedYAxisTick,
+  computeWrappedBarChartHeight,
+} from "./ChartWrappedYAxisTick";
+import {
   type DailySubmissionPoint,
   diffInclusiveDays,
   formatDisplayDateFromKey,
@@ -411,6 +415,31 @@ export function AdminDashboardCharts({
   >("users");
 
   const activeTopItems = topTab === "exams" ? data.topExams : data.topClasses;
+  const activeTopChartData = activeTopItems.map((item) => ({
+    ...item,
+    displayLabel:
+      item.isDuplicateName && item.code
+        ? `${item.name} (${item.code})`
+        : item.name,
+  }));
+  const topLabelChars = isNarrow ? 18 : 28;
+  const topChartHeight = computeWrappedBarChartHeight(
+    activeTopChartData.map((item) => item.displayLabel),
+    topLabelChars,
+    250,
+    42
+  );
+  const classEnrollmentChartData = data.classEnrollments.map((item) => ({
+    ...item,
+    displayLabel: `${item.code} - ${item.name}`,
+  }));
+  const classLabelChars = isNarrow ? 18 : 28;
+  const classChartHeight = computeWrappedBarChartHeight(
+    classEnrollmentChartData.map((item) => item.displayLabel),
+    classLabelChars,
+    240,
+    40
+  );
   const activeTopViewAllHref =
     topTab === "exams" ? "/admin/exams" : "/admin/classes";
   const activeTopViewAllLabel =
@@ -715,13 +744,13 @@ export function AdminDashboardCharts({
                 </p>
               </div>
             ) : (
-              <div className="h-[250px] w-full">
+              <div className="w-full" style={{ height: `${topChartHeight}px` }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     key={`admin-top-${topTab}`}
                     layout="vertical"
-                    data={activeTopItems}
-                    margin={{ top: 4, right: 16, left: 4, bottom: 0 }}
+                    data={activeTopChartData}
+                    margin={{ top: 6, right: 16, left: 4, bottom: 4 }}
                     barGap={3}
                   >
                     <CartesianGrid
@@ -739,13 +768,17 @@ export function AdminDashboardCharts({
                     />
                     <YAxis
                       type="category"
-                      dataKey="shortName"
-                      width={isNarrow ? 128 : 178}
-                      tick={{
-                        fontSize: 11,
-                        fill: chartColors.categoryTick,
-                        fontWeight: 500,
-                      }}
+                      dataKey="displayLabel"
+                      width={isNarrow ? 132 : 202}
+                      interval={0}
+                      tick={
+                        <WrappedYAxisTick
+                          fill={chartColors.categoryTick}
+                          fontSize={10.5}
+                          maxCharsPerLine={topLabelChars}
+                          lineHeight={12.5}
+                        />
+                      }
                       tickLine={false}
                       axisLine={false}
                     />
@@ -1142,12 +1175,12 @@ export function AdminDashboardCharts({
                 </p>
               </div>
             ) : (
-              <div className="h-[240px] w-full">
+              <div className="w-full" style={{ height: `${classChartHeight}px` }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     layout="vertical"
-                    data={data.classEnrollments}
-                    margin={{ top: 4, right: 16, left: 4, bottom: 0 }}
+                    data={classEnrollmentChartData}
+                    margin={{ top: 6, right: 16, left: 4, bottom: 4 }}
                   >
                     <CartesianGrid
                       strokeDasharray="3 3"
@@ -1163,13 +1196,17 @@ export function AdminDashboardCharts({
                     />
                     <YAxis
                       type="category"
-                      dataKey="shortName"
-                      width={isNarrow ? 120 : 165}
-                      tick={{
-                        fontSize: 11,
-                        fill: chartColors.categoryTick,
-                        fontWeight: 500,
-                      }}
+                      dataKey="displayLabel"
+                      width={isNarrow ? 132 : 202}
+                      interval={0}
+                      tick={
+                        <WrappedYAxisTick
+                          fill={chartColors.categoryTick}
+                          fontSize={10.5}
+                          maxCharsPerLine={classLabelChars}
+                          lineHeight={12.5}
+                        />
+                      }
                       tickLine={false}
                       axisLine={false}
                     />

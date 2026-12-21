@@ -17,13 +17,20 @@ export type ToastType = "ok" | "err" | "warn" | "info";
 
 interface ToastItem {
   id: number;
+  key?: string;
   title: string;
   text: string;
   type: ToastType;
 }
 
 interface ToastContextValue {
-  showToast: (text: string, type?: ToastType, title?: string) => void;
+  showToast: (
+    text: string,
+    type?: ToastType,
+    title?: string,
+    options?: { key?: string }
+  ) => void;
+  dismissToastByKey: (key: string) => void;
 }
 
 const DEFAULT_TITLES: Record<ToastType, string> = {
@@ -37,6 +44,7 @@ const TOAST_DURATION_MS = 5000;
 
 const ToastContext = createContext<ToastContextValue>({
   showToast: () => {},
+  dismissToastByKey: () => {},
 });
 
 export function useToast() {
@@ -178,27 +186,43 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  const dismissToastByKey = useCallback((key: string) => {
+    setToasts((prev) => prev.filter((item) => item.key !== key));
+  }, []);
+
   const showToast = useCallback(
-    (text: string, type: ToastType = "ok", title?: string) => {
+    (
+      text: string,
+      type: ToastType = "ok",
+      title?: string,
+      options?: { key?: string }
+    ) => {
       idRef.current += 1;
+      const nextKey = options?.key;
       const next: ToastItem = {
         id: idRef.current,
+        key: nextKey,
         title: title?.trim() || DEFAULT_TITLES[type],
         text,
         type,
       };
-      setToasts((prev) => [next, ...prev].slice(0, 5));
+      setToasts((prev) => {
+        const filtered = nextKey
+          ? prev.filter((item) => item.key !== nextKey)
+          : prev;
+        return [next, ...filtered].slice(0, 5);
+      });
     },
     []
   );
 
   return (
-    <ToastContext.Provider value={{ showToast }}>
+    <ToastContext.Provider value={{ showToast, dismissToastByKey }}>
       {children}
       <div
         aria-live="polite"
         data-testid="toast-container"
-        className="pointer-events-none fixed bottom-24 left-1/2 z-[110] flex w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 flex-col gap-2.5 lg:bottom-5"
+        className="pointer-events-none fixed top-[4.5rem] left-1/2 z-[110] flex w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 flex-col gap-2.5"
       >
         <AnimatePresence initial={false}>
           {toasts.map((toast) => (

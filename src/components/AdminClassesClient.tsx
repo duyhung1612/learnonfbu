@@ -27,6 +27,7 @@ interface ClassItem {
   materialPaymentNote?: string | null;
   teacher: { id: string; fullName: string; username: string } | null;
   students: StudentOption[];
+  excludedEnrollmentCount?: number;
   _count: { enrollments: number; examAssignments: number };
 }
 
@@ -152,16 +153,21 @@ export function AdminClassesClient(props: {
       }
       const updated = data.class;
       setClasses((prev) =>
-        prev.map((item) =>
-          item.id === updated.id
-            ? {
-                ...updated,
-                students: updated.enrollments.map(
-                  (en: { student: StudentOption }) => en.student
-                ),
-              }
-            : item
-        )
+        prev.map((item) => {
+          if (item.id !== updated.id) return item;
+          const activeStudents: StudentOption[] = updated.enrollments.map(
+            (en: { student: StudentOption }) => en.student
+          );
+          return {
+            ...updated,
+            students: activeStudents,
+            excludedEnrollmentCount: item.excludedEnrollmentCount ?? 0,
+            _count: {
+              ...updated._count,
+              enrollments: activeStudents.length,
+            },
+          };
+        })
       );
       setEditingClass(null);
       setMsg({ type: "ok", text: `Đã cập nhật lớp ${updated.code}.` });
@@ -345,11 +351,16 @@ export function AdminClassesClient(props: {
                       : "Chưa gán"}
                   </td>
                   <td className="py-3 pr-3 align-middle text-xs font-semibold whitespace-nowrap">
-                    {c._count.enrollments} / {c.maxCapacity} học sinh
+                    {c.students.length} / {c.maxCapacity} học sinh
                     {!c.isOpen && (
                       <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
                         Đóng
                       </span>
+                    )}
+                    {Boolean(c.excludedEnrollmentCount && c.excludedEnrollmentCount > 0) && (
+                      <div className="mt-0.5 text-[10px] font-normal text-amber-700">
+                        (Chưa tính {c.excludedEnrollmentCount} TK không hoạt động/vai trò khác)
+                      </div>
                     )}
                   </td>
                   <td className="py-3 pr-3 align-middle text-xs text-slate-600 whitespace-nowrap">
@@ -443,7 +454,7 @@ export function AdminClassesClient(props: {
                 <span>
                   Sĩ số:{" "}
                   <strong className="text-slate-800">
-                    {c._count.enrollments} / {c.maxCapacity} HS
+                    {c.students.length} / {c.maxCapacity} HS
                   </strong>
                 </span>
                 <span>
@@ -603,6 +614,11 @@ export function AdminClassesClient(props: {
               <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                 <label className="text-xs font-semibold text-slate-700">
                   Danh sách học sinh trong lớp ({editStudentIds.length} đã chọn)
+                  {Boolean(editingClass.excludedEnrollmentCount && editingClass.excludedEnrollmentCount > 0) && (
+                    <span className="block text-[10.5px] font-normal text-amber-700">
+                      Đang tách riêng {editingClass.excludedEnrollmentCount} tài khoản không ở trạng thái SV hoạt động (giữ nguyên dữ liệu, không xóa).
+                    </span>
+                  )}
                 </label>
                 <input
                   type="text"

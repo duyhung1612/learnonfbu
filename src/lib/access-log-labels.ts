@@ -96,10 +96,10 @@ const ACTION_LABELS: Record<string, string> = {
   SEPAY_WEBHOOK_REJECTED: "SePay từ chối webhook",
   SEPAY_WEBHOOK_IGNORED: "SePay bỏ qua giao dịch",
   GOOGLE_FORM_AUTO_CREATE_USER: "Tự duyệt & tạo TK (Google Form)",
-  GOOGLE_FORM_PENDING_ADMIN: "Google Form chờ Admin kiểm tra (>2 MSSV)",
+  GOOGLE_FORM_PENDING_ADMIN: "Google Form chờ Admin kiểm tra (>2 MSV)",
   GOOGLE_FORM_CLASS_PENDING_ADMIN: "Google Form thêm yêu cầu lớp chờ duyệt",
   GOOGLE_FORM_RESEND_CREDENTIALS: "Gửi lại Gmail (Google Form)",
-  GOOGLE_FORM_CONFLICT_EMAIL: "Google Form trùng MSSV khác Gmail",
+  GOOGLE_FORM_CONFLICT_EMAIL: "Google Form trùng MSV khác Gmail",
   GOOGLE_FORM_REJECTED: "Chặn dòng Google Form lỗi",
   GOOGLE_FORM_AUTO_PAUSED: "Tự tạm dừng Google Form",
 };
@@ -186,6 +186,7 @@ export function formatAccessLogDetail(
     .replace(/->\s*RESOLVED\b/g, "→ Đã xử lý xong")
     .replace(/->\s*REPLIED\b/g, "→ Đã phản hồi")
     .replace(/->\s*NEW\b/g, "→ Mới")
+    .replace(/\bMSSV\b/g, "MSV")
     .replace(/\s{2,}/g, " ")
     .trim();
 

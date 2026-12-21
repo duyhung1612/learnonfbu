@@ -800,7 +800,7 @@ export function SupportFloatingWidget({
                       <div className="rounded-lg border border-amber-200/80 bg-white p-2.5 text-xs space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-slate-700">
-                            Học phí / Giá lớp {selectedClass.code}:
+                            {`Học phí / Giá lớp ${selectedClass.code}:`}
                           </span>
                           <span
                             className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-extrabold text-white ${

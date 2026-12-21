@@ -177,7 +177,7 @@ function getViewportMetrics(allowBottomNav = false) {
   const isMobile = vw < 640;
   const hasBottomNav = allowBottomNav && vw < 1024;
   const reserve = hasBottomNav ? getMobileBottomNavReservePx(vw, false) : 0;
-  const bottomInset = reserve > 0 ? reserve + 8 : isMobile ? 22 : 24;
+  const bottomInset = reserve > 0 ? reserve + 6 : isMobile ? 12 : 12;
   return {
     vw,
     vh,
@@ -208,8 +208,8 @@ function getDefaultPosition(
   isMobile: boolean,
   bottomInsetOverride?: number
 ) {
-  const leftInset = isMobile ? 10 : 12;
-  const bottomInset = bottomInsetOverride ?? (isMobile ? 12 : 14);
+  const leftInset = isMobile ? 8 : 10;
+  const bottomInset = bottomInsetOverride ?? (isMobile ? 10 : 12);
   return clampPosition(leftInset, vh - size - bottomInset, size, vw, vh, bottomInset);
 }
 
@@ -815,12 +815,16 @@ export function GlobalFloatingPet({
       avoidRectsRef.current = fresh;
       lastAvoidScanRef.current = Date.now();
       const cur = posRef.current;
-      const overlap = scorePositionPenalty(cur.x, cur.y, m.size, fresh) > 0.14;
+      const isDenseNow = isDenseWorkbenchPath(pathname);
+      const pad = isDenseNow
+        ? { right: 32, top: 8, bottom: 4, left: 4 }
+        : { top: 34, right: 6, bottom: 4, left: 6 };
+      const overlap = scorePositionPenalty(cur.x, cur.y, m.size, fresh, pad) > 0.06;
       setIsOverContent(overlap);
     };
     const onScroll = () => {
       if (scrollTimer !== undefined) window.clearTimeout(scrollTimer);
-      scrollTimer = window.setTimeout(refreshAvoid, 220);
+      scrollTimer = window.setTimeout(refreshAvoid, 80);
     };
     const initTimer = window.setTimeout(refreshAvoid, 180);
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -1161,11 +1165,15 @@ export function GlobalFloatingPet({
         const fresh = scanPageAvoidRects(m.vw, m.vh);
         avoidRectsRef.current = fresh;
         lastAvoidScanRef.current = Date.now();
+        const isDenseNow = isDenseWorkbenchPath(pathname);
+        const pad = isDenseNow
+          ? { right: 32, top: 8, bottom: 4, left: 4 }
+          : { top: 34, right: 6, bottom: 4, left: 6 };
         setIsOverContent(
-          scorePositionPenalty(posRef.current.x, posRef.current.y, m.size, fresh) >
-            0.08
+          scorePositionPenalty(posRef.current.x, posRef.current.y, m.size, fresh, pad) >
+            0.06
         );
-      }, 180);
+      }, 90);
     };
 
     window.addEventListener("fbu-modal-state-change", onModalChange);
@@ -1182,7 +1190,7 @@ export function GlobalFloatingPet({
       window.removeEventListener("scroll", onScrollOrResize);
       window.removeEventListener("resize", onScrollOrResize);
     };
-  }, [allowBottomNav, viewport.size]);
+  }, [allowBottomNav, pathname, viewport.size]);
 
   const scheduleSleepReset = useCallback(() => {
     clearTimer(sleepTimerRef);
@@ -2020,7 +2028,7 @@ export function GlobalFloatingPet({
   const isInteractingWithPet = settingsOpen || controlsOpen || isDragging;
   const shouldCompactDock =
     !isInteractingWithPet &&
-    (isOverFocusedField || (isDenseWorkbench && (isOverContent || isFormFocused)));
+    (isOverFocusedField || isDenseWorkbench || isFormFocused);
 
   const activeRoaming =
     isRoaming &&
@@ -2090,11 +2098,11 @@ export function GlobalFloatingPet({
         isModalOpen
           ? "pointer-events-none opacity-0"
           : isOverFocusedField && !isInteractingWithPet
-          ? "pointer-events-none opacity-25"
+          ? "pointer-events-none opacity-20"
           : isOverContent && !isInteractingWithPet
           ? isDenseWorkbench
-            ? "opacity-45 hover:opacity-100"
-            : "opacity-40 hover:opacity-100"
+            ? "pointer-events-none opacity-25 hover:pointer-events-auto hover:opacity-100"
+            : "opacity-35 hover:opacity-100"
           : "opacity-100"
       }`}
     >
@@ -2314,13 +2322,21 @@ export function GlobalFloatingPet({
         </div>
       )}
 
-      {/* Thanh điều khiển gắn sát cạnh pet — nút Cài đặt thú cưng luôn hiển thị, không bị che và bấm được ngay */}
+      {/* Thanh điều khiển gắn sát cạnh pet — nút Cài đặt thú cưng gọn gàng, trên trang quản trị đặt ngang để không chèn lên chữ phía trên */}
       {!isDragging && (
         <div
           data-pet-control="true"
-          className={`absolute z-40 flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/95 p-0.5 shadow-md backdrop-blur-xs pointer-events-auto ${
-            controlsOnLeft ? "right-0" : "left-0"
-          } ${controlsTopAligned ? "top-full mt-1" : "bottom-full mb-1"}`}
+          className={`absolute z-40 flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/95 p-0.5 shadow-md backdrop-blur-xs pointer-events-auto transition-opacity duration-200 ${
+            isOverContent && !isInteractingWithPet ? "opacity-55 hover:opacity-100" : "opacity-100"
+          } ${
+            isDenseWorkbench && !controlsOpen && !settingsOpen
+              ? controlsOnLeft
+                ? "right-full mr-1 bottom-0.5"
+                : "left-9 sm:left-11 bottom-0.5"
+              : `${controlsOnLeft ? "right-0" : "left-0"} ${
+                  controlsTopAligned ? "top-full mt-1" : "bottom-full mb-1"
+                }`
+          }`}
         >
           <button
             type="button"
@@ -2334,13 +2350,17 @@ export function GlobalFloatingPet({
             }}
             title="Cài đặt thú cưng & Trò trốn tìm"
             aria-label="Cài đặt thú cưng"
-            className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-full transition ${
+            className={`flex cursor-pointer items-center justify-center rounded-full transition ${
+              isDenseWorkbench && !controlsOpen && !settingsOpen
+                ? "h-6 w-6"
+                : "h-7 w-7"
+            } ${
               settingsOpen
                 ? "bg-indigo-600 text-white shadow-xs"
                 : "text-slate-700 hover:bg-indigo-50 hover:text-indigo-700"
             }`}
           >
-            <Settings className="h-3.5 w-3.5" />
+            <Settings className={isDenseWorkbench && !controlsOpen && !settingsOpen ? "h-3 w-3" : "h-3.5 w-3.5"} />
           </button>
           {(controlsOpen || settingsOpen) && (
             <>

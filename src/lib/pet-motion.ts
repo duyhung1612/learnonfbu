@@ -212,10 +212,10 @@ export function scanPageAvoidRects(vw: number, vh: number): AvoidRect[] {
     return rects;
   }
 
-  // Chỉ ưu tiên quét vùng dải dưới màn hình (nơi pet đứng/di chuyển) để tránh quét thừa hàng trăm dòng bảng ở trên cao
+  // Quét đủ vùng dải dưới màn hình bao gồm cả nút bánh răng phía trên/cạnh thú cưng
   const scanTopY = Math.max(
     TOP_SAFE_Y,
-    vh - (bottomReserve > 0 ? bottomReserve + 150 : 170)
+    vh - (bottomReserve > 0 ? bottomReserve + 220 : 240)
   );
 
   const pushIfVisible = (
@@ -261,12 +261,12 @@ export function scanPageAvoidRects(vw: number, vh: number): AvoidRect[] {
   }
 
   const textEls = document.querySelectorAll(
-    "table, td, th, h1, h2, h3, h4, p, li, label, pre, code, footer"
+    'table, td, th, h1, h2, h3, h4, p, li, label, pre, code, footer, span.rounded-full, span.rounded-md, span.rounded-lg'
   );
-  for (let i = 0; i < textEls.length && rects.length < 460; i++) {
+  for (let i = 0; i < textEls.length && rects.length < 520; i++) {
     const el = textEls[i];
     if (el.tagName !== "TABLE" && (!el.textContent || !el.textContent.trim())) continue;
-    pushIfVisible(el, "text", el.tagName === "TABLE" ? 4.4 : 3.2, 6);
+    pushIfVisible(el, "text", el.tagName === "TABLE" ? 4.4 : 3.4, 6);
   }
 
   return rects;
@@ -288,13 +288,18 @@ export function scorePositionPenalty(
   x: number,
   y: number,
   size: number,
-  avoidRects: AvoidRect[]
+  avoidRects: AvoidRect[],
+  extraPad?: { top?: number; right?: number; bottom?: number; left?: number }
 ): number {
   if (avoidRects.length === 0) return 0;
-  const petArea = Math.max(1, size * size);
+  const px = x - (extraPad?.left ?? 0);
+  const py = y - (extraPad?.top ?? 0);
+  const pw = size + (extraPad?.left ?? 0) + (extraPad?.right ?? 0);
+  const ph = size + (extraPad?.top ?? 0) + (extraPad?.bottom ?? 0);
+  const petArea = Math.max(1, pw * ph);
   let penalty = 0;
   for (const r of avoidRects) {
-    const area = rectOverlapArea(x, y, size, size, r);
+    const area = rectOverlapArea(px, py, pw, ph, r);
     if (area > 0) {
       penalty += (area / petArea) * r.weight;
     }

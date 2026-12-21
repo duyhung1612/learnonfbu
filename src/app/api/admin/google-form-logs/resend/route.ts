@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   const parsed = resendSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Thiếu MSSV cần gửi lại." },
+      { error: parsed.error.issues[0]?.message || "Thiếu MSV cần gửi lại." },
       { status: 400 }
     );
   }

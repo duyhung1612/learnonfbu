@@ -57,8 +57,8 @@ export function formatGoogleFormErrorVi(
   }
 
   if (notes.length > 0) {
-    return notes.join(" ");
+    return notes.join(" ").replace(/\bMSSV\b/g, "MSV");
   }
 
-  return raw;
+  return raw.replace(/\bMSSV\b/g, "MSV");
 }
