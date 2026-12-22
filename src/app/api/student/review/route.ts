@@ -29,7 +29,6 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const language = searchParams.get("language")?.trim() || "";
-  const includeAll = searchParams.get("all") === "true";
   const rawMode = (searchParams.get("mode") || "due").trim().toLowerCase();
   const examId = searchParams.get("examId")?.trim() || "";
   const rawQuickRound = Number(searchParams.get("quickRound") || 0);
@@ -62,7 +61,7 @@ export async function GET(request: Request) {
     modeWhere = {
       OR: [{ lastResultCorrect: false }, { isUnsure: true }],
     };
-  } else if (!includeAll) {
+  } else {
     modeWhere = { nextReviewAt: { lte: now } };
   }
 
@@ -191,7 +190,7 @@ export async function POST(request: Request) {
     where: { id: parsed.data.cardId },
     include: {
       exam: {
-        select: { status: true, revealMode: true, closeAt: true },
+        select: { deletedAt: true, status: true, revealMode: true, closeAt: true },
       },
       question: {
         include: { choices: true },
@@ -207,6 +206,7 @@ export async function POST(request: Request) {
 
   const now = new Date();
   if (
+    card.exam.deletedAt ||
     card.exam.status === "DRAFT" ||
     (card.exam.revealMode === "EXAM_AFTER_CLOSE" &&
       card.exam.closeAt &&

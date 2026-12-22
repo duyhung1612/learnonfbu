@@ -10,8 +10,6 @@ import {
   ReviewCardItem,
   StudentReviewClient,
 } from "@/components/StudentReviewClient";
-import { AVATAR_ITEM_BY_KEY } from "@/lib/avatar-shop";
-import { resolveStudentEffectiveEquippedCharacter } from "@/lib/avatar-shop-server";
 
 export const dynamic = "force-dynamic";
 
@@ -85,16 +83,6 @@ export default async function StudentReviewPage({
         : Promise.resolve(0),
     ]);
 
-  const effectiveCharacter = await resolveStudentEffectiveEquippedCharacter({
-    userId: user.id,
-    equippedCharacter: user.equippedCharacter,
-    gender: user.gender ?? "MALE",
-    isPremium,
-    currentStreak: user.currentStreak,
-    longestStreak: user.longestStreak,
-  });
-  const petItem = AVATAR_ITEM_BY_KEY.get(effectiveCharacter.pet);
-
   const selectedRaw = isQuickRound
     ? shuffleArray(initialCardsRaw).slice(0, rawQuickRound)
     : initialCardsRaw;
@@ -136,7 +124,7 @@ export default async function StudentReviewPage({
   }));
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-50">
+    <div data-protected-print="true" className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
@@ -157,8 +145,6 @@ export default async function StudentReviewPage({
           initialExamId={examId}
           initialWrongCount={wrongCount}
           initialUnsureCount={unsureCount}
-          equippedPetKey={effectiveCharacter.pet}
-          equippedPetName={petItem?.name || "Thú cưng đồng hành"}
         />
       </main>
     </div>

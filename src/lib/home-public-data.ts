@@ -133,7 +133,6 @@ export const getCachedHomePublicData = unstable_cache(
                   revealMode: true,
                   isMiniTest: true,
                   durationMinutes: true,
-                  sourceFileType: true,
                   status: true,
                   sections: {
                     orderBy: { orderIndex: "asc" },
@@ -225,7 +224,6 @@ export const getCachedHomePublicData = unstable_cache(
           revealMode: ea.exam.revealMode,
           isMiniTest: ea.exam.isMiniTest,
           durationMinutes: ea.exam.durationMinutes,
-          sourceFileType: ea.exam.sourceFileType,
           status: ea.exam.status === "CLOSED" ? "CLOSED" : "PUBLISHED",
           questionCount: ea.exam._count.questions,
           sections: ea.exam.sections,
@@ -251,7 +249,7 @@ export const getCachedHomePublicData = unstable_cache(
       ),
     };
   },
-  ["home-public-data-v7"],
+  ["home-public-data-v8"],
   {
     revalidate: CACHE_TTL_SECONDS.homePublic,
     tags: [CACHE_TAGS.homePublic],

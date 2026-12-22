@@ -1704,7 +1704,8 @@ body {
     display: none !important;
   }
   body.fbu-exam-active > *,
-  body.fbu-content-protected > * {
+  body.fbu-content-protected > *,
+  body:has([data-protected-print="true"]) > * {
     display: none !important;
   }
   body.fbu-exam-active::before {
@@ -1715,7 +1716,8 @@ body {
     font-weight: 700;
     color: #b91c1c;
   }
-  body.fbu-content-protected::before {
+  body.fbu-content-protected::before,
+  body:not(.fbu-exam-active):has([data-protected-print="true"])::before {
     content: "Chế độ bảo mật nội dung Learn on FBU: Nội dung câu hỏi và đáp án đã được ẩn khi in hoặc xuất PDF.";
     display: block;
     padding: 32px;

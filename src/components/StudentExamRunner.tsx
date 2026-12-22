@@ -133,8 +133,6 @@ export interface RunnerQuestion {
   audioKey?: string | null;
   audioFileName?: string | null;
   audioUrl?: string | null;
-  imageKey?: string | null;
-  imageFileName?: string | null;
   imageUrl?: string | null;
   timeSpentSeconds?: number;
   answeredAt?: string | null;
@@ -2308,12 +2306,38 @@ export function StudentExamRunner({
     window.addEventListener("blur", handleBlur);
     window.addEventListener("fbu:devtools-attempt", handleDevToolsAttempt);
     window.addEventListener("fbu:devtools-detected", handleDevToolsDetected);
+    const handleProtectedCopyShortcuts = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) {
+        return;
+      }
+      if (
+        event.target instanceof Element &&
+        event.target.closest("input, textarea, select, [contenteditable='true']")
+      ) {
+        return;
+      }
+      const key = (event.key || "").toLowerCase();
+      if (key === "c" || key === "x" || key === "a") {
+        event.preventDefault();
+        setAntiCheatWarning(
+          `Nội dung đề thi được bảo vệ: không được phép ${
+            key === "c"
+              ? "sao chép"
+              : key === "x"
+              ? "cắt nội dung"
+              : "chọn tất cả nội dung"
+          }.`
+        );
+      }
+    };
+    window.addEventListener("keydown", handleProtectedCopyShortcuts);
     return () => {
       document.body.classList.remove("fbu-exam-active");
       document.removeEventListener("visibilitychange", handleVisibility);
       window.removeEventListener("blur", handleBlur);
       window.removeEventListener("fbu:devtools-attempt", handleDevToolsAttempt);
       window.removeEventListener("fbu:devtools-detected", handleDevToolsDetected);
+      window.removeEventListener("keydown", handleProtectedCopyShortcuts);
     };
   }, [
     flushPendingBatch,
@@ -3589,6 +3613,7 @@ export function StudentExamRunner({
                 <img
                   src={q.imageUrl}
                   alt={`Hình minh họa Câu ${q.displayNumber}`}
+                  draggable={false}
                   onClick={() =>
                     setZoomedImage({
                       url: q.imageUrl!,
@@ -3708,6 +3733,7 @@ export function StudentExamRunner({
                 <img
                   src={q.imageUrl}
                   alt={`Hình minh họa Câu ${q.displayNumber}`}
+                  draggable={false}
                   onClick={() =>
                     setZoomedImage({
                       url: q.imageUrl!,
@@ -3907,7 +3933,7 @@ export function StudentExamRunner({
     );
   }
 
-  const blockClipboard = initialAttempt.exam.blockCopyPaste !== false;
+  const blockPaste = initialAttempt.exam.blockCopyPaste !== false;
   function isEditableElement(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
     return Boolean(
@@ -3917,13 +3943,14 @@ export function StudentExamRunner({
   function handleBlockedAction(
     e: React.SyntheticEvent,
     label: string,
-    allowInsideEditable = false
+    allowInsideEditable = false,
+    onlyWhenPasteBlocked = false
   ) {
-    if (!blockClipboard) return;
+    if (onlyWhenPasteBlocked && !blockPaste) return;
     if (allowInsideEditable && isEditableElement(e.target)) return;
     e.preventDefault();
     setAntiCheatWarning(
-      `Chế độ làm bài bảo mật đang bật: không được phép ${label} hoặc mở menu chuột phải.`
+      `Nội dung đề thi được bảo vệ: không được phép ${label} hoặc mở menu chuột phải.`
     );
   }
 
@@ -3932,8 +3959,10 @@ export function StudentExamRunner({
       ref={runnerRootRef}
       onCopy={(e) => handleBlockedAction(e, "sao chép", true)}
       onCut={(e) => handleBlockedAction(e, "cắt nội dung", true)}
-      onPaste={(e) => handleBlockedAction(e, "dán nội dung")}
+      onDragStart={(e) => handleBlockedAction(e, "kéo nội dung", true)}
+      onPaste={(e) => handleBlockedAction(e, "dán nội dung", false, true)}
       onContextMenu={(e) => handleBlockedAction(e, "mở chuột phải", true)}
+      style={{ WebkitTouchCallout: "none" }}
       className="min-h-screen flex flex-col bg-slate-50 select-none"
     >
       <div
@@ -4791,6 +4820,7 @@ export function StudentExamRunner({
             <img
               src={zoomedImage.url}
               alt={zoomedImage.title}
+              draggable={false}
               className="max-h-[78vh] w-auto rounded-lg object-contain"
             />
           </div>

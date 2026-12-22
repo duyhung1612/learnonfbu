@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
-import { guardApi } from "@/lib/auth/api-guard";
+import { guardApiLite } from "@/lib/auth/api-guard";
+import { canStudentAccessExam } from "@/lib/exam-access";
 import {
   buildActiveAttemptRunnerData,
   finalizeAttempt,
@@ -11,7 +12,7 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ attemptId: string }> }
 ) {
-  const guard = await guardApi(["STUDENT"]);
+  const guard = await guardApiLite(["STUDENT"]);
   if (!guard.ok) return guard.response;
 
   const { attemptId } = await context.params;
@@ -19,12 +20,13 @@ export async function GET(
     where: { id: attemptId },
     select: {
       id: true,
+      examId: true,
       studentId: true,
       status: true,
       startedAt: true,
       expiresAt: true,
       deletedAt: true,
-      exam: { select: { deletedAt: true } },
+      exam: { select: { deletedAt: true, status: true } },
     },
   });
 
@@ -42,11 +44,29 @@ export async function GET(
     );
   }
 
-  if (attempt.status === "IN_PROGRESS" && attempt.exam.deletedAt) {
+  if (attempt.status === "IN_PROGRESS" && (attempt.exam.deletedAt || attempt.exam.status === "DRAFT")) {
     return NextResponse.json(
-      { error: "Bài kiểm tra này đã được giảng viên chuyển vào thùng rác." },
+      { error: "Bài kiểm tra này đã được giảng viên thu hồi hoặc chuyển vào thùng rác." },
       { status: 403 }
     );
+  }
+
+  if (attempt.status === "IN_PROGRESS") {
+    const access = await canStudentAccessExam({
+      studentId: guard.user.id,
+      examId: attempt.examId,
+    });
+    if (!access.allowed) {
+      return NextResponse.json(
+        {
+          error:
+            access.reason ||
+            "Bạn không còn quyền truy cập bài kiểm tra này.",
+          ...(access.expiredByBatch ? { expiredByBatch: true } : {}),
+        },
+        { status: 403 }
+      );
+    }
   }
 
   const now = new Date();

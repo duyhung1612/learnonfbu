@@ -330,6 +330,7 @@ export default async function StudentResultPage({
 
   return (
     <div
+      data-protected-print="true"
       data-result-lite={initialIsMobile ? "true" : undefined}
       className="flex-1 flex flex-col bg-slate-50"
     >

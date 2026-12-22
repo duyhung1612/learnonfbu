@@ -52,22 +52,36 @@ export async function GET(
     }
   }
 
-  const full = await prisma.attempt.findUnique({
+  const summary = await prisma.attempt.findUnique({
     where: { id: attemptId },
-    include: {
+    select: {
+      id: true,
+      attemptNumber: true,
+      startedAt: true,
+      submittedAt: true,
+      durationSeconds: true,
+      score: true,
+      sectionScores: true,
+      essayGradingStatus: true,
+      correctCount: true,
+      totalQuestions: true,
+      status: true,
+      deletedAt: true,
+      questionOrder: true,
+      choiceOrders: true,
       exam: {
-        include: {
-          questions: {
-            orderBy: { orderIndex: "asc" },
-            include: { choices: { orderBy: { orderIndex: "asc" } } },
-          },
+        select: {
+          id: true,
+          title: true,
+          subject: true,
+          revealMode: true,
+          closeAt: true,
         },
       },
-      answers: true,
     },
   });
 
-  if (!full || full.deletedAt) {
+  if (!summary || summary.deletedAt) {
     return NextResponse.json(
       { error: "Không tìm thấy lượt làm bài." },
       { status: 404 }
@@ -75,109 +89,146 @@ export async function GET(
   }
 
   const isEssayPending = Boolean(
-    full.essayGradingStatus && full.essayGradingStatus !== "TEACHER_FINALIZED"
+    summary.essayGradingStatus &&
+      summary.essayGradingStatus !== "TEACHER_FINALIZED"
   );
 
   const canReveal = canRevealFullResult({
-    revealMode: full.exam.revealMode,
-    attemptStatus: full.status,
-    examCloseAt: full.exam.closeAt,
-    essayGradingStatus: full.essayGradingStatus,
+    revealMode: summary.exam.revealMode,
+    attemptStatus: summary.status,
+    examCloseAt: summary.exam.closeAt,
+    essayGradingStatus: summary.essayGradingStatus,
   });
 
-  const qById = new Map(full.exam.questions.map((q) => [q.id, q]));
-  const storedOrder = Array.isArray(full.questionOrder)
-    ? (full.questionOrder as string[])
-    : full.exam.questions.map((q) => q.id);
+  // Bảo mật: khi đề chưa mở đáp án (EXAM_AFTER_CLOSE trước closeAt) hoặc đang chờ chốt tự luận,
+  // KHÔNG truy vấn và KHÔNG trả mảng câu hỏi/đáp án để tránh lộ đề qua REST API.
+  const canReturnQuestions = !isEssayPending && canReveal;
 
-  const orderedQuestions = storedOrder
-    .map((qId) => qById.get(qId))
-    .filter((q): q is NonNullable<typeof q> => Boolean(q));
+  let formattedQuestions: Array<Record<string, unknown>> = [];
+  if (canReturnQuestions) {
+    const [examQuestions, attemptAnswers] = await Promise.all([
+      prisma.question.findMany({
+        where: { examId: summary.exam.id },
+        orderBy: { orderIndex: "asc" },
+        select: {
+          id: true,
+          questionType: true,
+          readingPassage: true,
+          content: true,
+          imageFileKey: true,
+          essaySubtype: true,
+          essaySampleAnswer: true,
+          matchingPairs: true,
+          correctOptionLabel: true,
+          explanation: true,
+          choices: {
+            orderBy: { orderIndex: "asc" },
+            select: { id: true, label: true, content: true, isCorrect: true },
+          },
+        },
+      }),
+      prisma.attemptAnswer.findMany({
+        where: { attemptId: summary.id },
+        select: {
+          questionId: true,
+          selectedChoiceId: true,
+          textAnswer: true,
+          matchingAnswers: true,
+          isCorrect: true,
+        },
+      }),
+    ]);
 
-  const choiceOrderMap =
-    full.choiceOrders && typeof full.choiceOrders === "object"
-      ? (full.choiceOrders as Record<string, string[]>)
-      : {};
+    const qById = new Map(examQuestions.map((q) => [q.id, q]));
+    const storedOrder = Array.isArray(summary.questionOrder)
+      ? (summary.questionOrder as string[])
+      : examQuestions.map((q) => q.id);
 
-  const answerMap = new Map(full.answers.map((a) => [a.questionId, a]));
-  const displayLabels = ["A", "B", "C", "D"];
+    const orderedQuestions = storedOrder
+      .map((qId) => qById.get(qId))
+      .filter((q): q is NonNullable<typeof q> => Boolean(q));
+
+    const choiceOrderMap =
+      summary.choiceOrders && typeof summary.choiceOrders === "object"
+        ? (summary.choiceOrders as Record<string, string[]>)
+        : {};
+
+    const answerMap = new Map(attemptAnswers.map((a) => [a.questionId, a]));
+    const displayLabels = ["A", "B", "C", "D"];
+
+    formattedQuestions = orderedQuestions.map((q, idx) => {
+      const cOrder = choiceOrderMap[q.id];
+      const cById = new Map(q.choices.map((c) => [c.id, c]));
+      const orderedChoices = Array.isArray(cOrder)
+        ? cOrder
+            .map((cId) => cById.get(cId))
+            .filter((c): c is NonNullable<typeof c> => Boolean(c))
+        : q.choices;
+
+      const ans = answerMap.get(q.id);
+      const correctIdx = orderedChoices.findIndex((c) => c.isCorrect);
+
+      return {
+        id: q.id,
+        displayNumber: idx + 1,
+        questionType: q.questionType,
+        readingPassage: q.readingPassage || null,
+        content: q.content,
+        imageUrl: q.imageFileKey
+          ? `/api/question-image?attemptId=${encodeURIComponent(
+              summary.id
+            )}&questionId=${encodeURIComponent(q.id)}`
+          : null,
+        selectedChoiceId: ans?.selectedChoiceId ?? null,
+        textAnswer: ans?.textAnswer ?? null,
+        matchingAnswers: ans?.matchingAnswers ?? null,
+        essaySubtype: q.essaySubtype,
+        essaySampleAnswer: q.essaySampleAnswer,
+        matchingPairs: q.matchingPairs,
+        isCorrect: Boolean(ans?.isCorrect),
+        correctChoiceId: orderedChoices.find((c) => c.isCorrect)?.id ?? null,
+        correctDisplayLabel:
+          correctIdx >= 0 ? displayLabels[correctIdx] : q.correctOptionLabel,
+        explanation: q.explanation || "",
+        choices: orderedChoices.map((c, cIdx) => ({
+          id: c.id,
+          displayLabel: displayLabels[cIdx] || c.label,
+          content: c.content,
+          isCorrect: c.isCorrect,
+        })),
+      };
+    });
+  }
 
   return NextResponse.json({
     result: {
-      id: full.id,
-      attemptNumber: full.attemptNumber,
-      startedAt: full.startedAt,
-      submittedAt: full.submittedAt,
-      durationSeconds: full.durationSeconds,
-      score: isEssayPending ? null : full.score,
-      sectionScores: isEssayPending ? null : full.sectionScores,
-      essayGradingStatus: full.essayGradingStatus,
+      id: summary.id,
+      attemptNumber: summary.attemptNumber,
+      startedAt: summary.startedAt,
+      submittedAt: summary.submittedAt,
+      durationSeconds: summary.durationSeconds,
+      score: isEssayPending ? null : summary.score,
+      sectionScores: isEssayPending ? null : summary.sectionScores,
+      essayGradingStatus: summary.essayGradingStatus,
       waitingEssayFinalization: isEssayPending,
-      correctCount: isEssayPending ? null : full.correctCount,
-      totalQuestions: full.totalQuestions,
+      correctCount: isEssayPending ? null : summary.correctCount,
+      totalQuestions: summary.totalQuestions,
       percentage:
         !isEssayPending &&
-        full.totalQuestions > 0 &&
-        full.correctCount !== null
-          ? Math.round((full.correctCount / full.totalQuestions) * 100)
+        summary.totalQuestions > 0 &&
+        summary.correctCount !== null
+          ? Math.round((summary.correctCount / summary.totalQuestions) * 100)
           : 0,
-      status: full.status,
-      canRevealAnswers: canReveal,
+      status: summary.status,
+      canRevealAnswers: canReturnQuestions,
       exam: {
-        id: full.exam.id,
-        title: full.exam.title,
-        subject: full.exam.subject,
-        revealMode: full.exam.revealMode,
-        closeAt: full.exam.closeAt,
+        id: summary.exam.id,
+        title: summary.exam.title,
+        subject: summary.exam.subject,
+        revealMode: summary.exam.revealMode,
+        closeAt: summary.exam.closeAt,
       },
-      questions: orderedQuestions.map((q, idx) => {
-        const cOrder = choiceOrderMap[q.id];
-        const cById = new Map(q.choices.map((c) => [c.id, c]));
-        const orderedChoices = Array.isArray(cOrder)
-          ? cOrder
-              .map((cId) => cById.get(cId))
-              .filter((c): c is NonNullable<typeof c> => Boolean(c))
-          : q.choices;
-
-        const ans = answerMap.get(q.id);
-        const correctIdx = orderedChoices.findIndex((c) => c.isCorrect);
-
-        return {
-          id: q.id,
-          displayNumber: idx + 1,
-          questionType: q.questionType,
-          readingPassage: q.readingPassage || null,
-          content: q.content,
-          imageFileName: q.imageFileName || null,
-          imageUrl: q.imageFileKey
-            ? `/api/question-image?attemptId=${encodeURIComponent(
-                full.id
-              )}&questionId=${encodeURIComponent(q.id)}`
-            : null,
-          selectedChoiceId: ans?.selectedChoiceId ?? null,
-          textAnswer: ans?.textAnswer ?? null,
-          matchingAnswers: ans?.matchingAnswers ?? null,
-          essaySubtype: q.essaySubtype,
-          essaySampleAnswer: canReveal ? q.essaySampleAnswer : null,
-          matchingPairs: canReveal ? q.matchingPairs : null,
-          isCorrect: canReveal ? Boolean(ans?.isCorrect) : null,
-          correctChoiceId: canReveal
-            ? orderedChoices.find((c) => c.isCorrect)?.id ?? null
-            : null,
-          correctDisplayLabel: canReveal
-            ? correctIdx >= 0
-              ? displayLabels[correctIdx]
-              : q.correctOptionLabel
-            : null,
-          explanation: canReveal ? q.explanation || "" : null,
-          choices: orderedChoices.map((c, cIdx) => ({
-            id: c.id,
-            displayLabel: displayLabels[cIdx] || c.label,
-            content: c.content,
-            isCorrect: canReveal ? c.isCorrect : null,
-          })),
-        };
-      }),
+      questions: formattedQuestions,
     },
   });
 }

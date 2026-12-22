@@ -40,8 +40,27 @@ export async function GET() {
       ],
     },
     orderBy: { createdAt: "desc" },
-    include: {
-      creator: { select: { fullName: true } },
+    select: {
+      id: true,
+      title: true,
+      subject: true,
+      language: true,
+      description: true,
+      coverImageUrl: true,
+      updatedAt: true,
+      durationMinutes: true,
+      maxAttempts: true,
+      displayMode: true,
+      revealMode: true,
+      antiCheatMode: true,
+      blockCopyPaste: true,
+      shuffleQuestions: true,
+      shuffleChoices: true,
+      isMiniTest: true,
+      openAt: true,
+      closeAt: true,
+      status: true,
+      shareCode: true,
       allowedClasses: {
         select: { class: { select: { id: true, code: true, name: true } } },
       },
@@ -53,6 +72,15 @@ export async function GET() {
       attempts: {
         where: { studentId, deletedAt: null },
         orderBy: { attemptNumber: "desc" },
+        select: {
+          id: true,
+          status: true,
+          startedAt: true,
+          expiresAt: true,
+          score: true,
+          attemptNumber: true,
+          essayGradingStatus: true,
+        },
       },
     },
   });
@@ -112,6 +140,11 @@ export async function GET() {
       }
 
       const bestScore = submittedAttempts
+        .filter(
+          (a) =>
+            !a.essayGradingStatus ||
+            a.essayGradingStatus === "TEACHER_FINALIZED"
+        )
         .map((a) => a.score)
         .filter((s): s is number => s !== null)
         .reduce<number | null>((max, cur) => (max === null || cur > max ? cur : max), null);

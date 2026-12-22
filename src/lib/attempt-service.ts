@@ -364,15 +364,19 @@ export async function finalizeAttempt(
       where: { id: attemptId },
     });
 
-    const reviewItems = evaluatedAnswers
-      .filter((ea) => {
-        const qObj = attempt.exam.questions.find((q) => q.id === ea.questionId);
-        return qObj && qObj.questionType !== "ESSAY";
-      })
-      .map((ea) => ({
-        questionId: ea.questionId,
-        isCorrect: Boolean(ea.isCorrect),
-      }));
+    const reviewItems = isAwaitingEssayReview
+      ? []
+      : evaluatedAnswers
+          .filter((ea) => {
+            const qObj = attempt.exam.questions.find(
+              (q) => q.id === ea.questionId
+            );
+            return qObj && qObj.questionType !== "ESSAY";
+          })
+          .map((ea) => ({
+            questionId: ea.questionId,
+            isCorrect: Boolean(ea.isCorrect),
+          }));
     const unsureQuestionIds = parseStringArrayJson(attempt.unsureQuestionIds);
 
     return {
@@ -487,6 +491,17 @@ export async function finalizeAttempt(
   return txOutcome.finalAttempt;
 }
 
+export function buildOpaqueAudioToken(
+  attemptId: string,
+  rawAudioKey: string
+): string {
+  return crypto
+    .createHmac("sha256", attemptId)
+    .update(rawAudioKey)
+    .digest("hex")
+    .slice(0, 16);
+}
+
 export async function buildActiveAttemptRunnerData(
   attemptId: string
 ): Promise<RunnerAttemptData | null> {
@@ -573,10 +588,11 @@ export async function buildActiveAttemptRunnerData(
   const answerByQ = new Map(attempt.answers.map((a) => [a.questionId, a]));
   const audioPlayMap: Record<string, number> = {};
   for (const ap of attempt.audioPlays) {
+    const opaqueAudioKey = buildOpaqueAudioToken(attempt.id, ap.audioKey);
     if (ap.questionKey) {
-      audioPlayMap[`${ap.audioKey}:${ap.questionKey}`] = ap.playCount;
+      audioPlayMap[`${opaqueAudioKey}:${ap.questionKey}`] = ap.playCount;
     } else {
-      audioPlayMap[ap.audioKey] = ap.playCount;
+      audioPlayMap[opaqueAudioKey] = ap.playCount;
     }
   }
 
@@ -664,6 +680,14 @@ export async function buildActiveAttemptRunnerData(
       ? computeMatchingRatio(savedMatchMap, pairs)
       : null;
 
+    const isAlreadyLockedInPractice =
+      showMcqPracticeFeedback ||
+      showEssayPracticeFeedback ||
+      showMatchingPracticeFeedback;
+    const opaqueAudioKey = q.audioFileKey
+      ? buildOpaqueAudioToken(attempt.id, q.audioFileKey)
+      : null;
+
     return {
       id: q.id,
       displayNumber: idx + 1,
@@ -680,15 +704,13 @@ export async function buildActiveAttemptRunnerData(
       matchingAnswers: savedMatchMap,
       matchingLeftItems: pairs.map((p) => ({ id: p.id, left: p.left })),
       matchingRightOptions,
-      audioKey: q.audioFileKey || null,
-      audioFileName: q.audioFileName || null,
+      audioKey: opaqueAudioKey,
+      audioFileName: null,
       audioUrl: q.audioFileKey
         ? `/api/audio?attemptId=${encodeURIComponent(
             attempt.id
           )}&questionId=${encodeURIComponent(q.id)}`
         : null,
-      imageKey: q.imageFileKey || null,
-      imageFileName: q.imageFileName || null,
       imageUrl: q.imageFileKey
         ? `/api/question-image?attemptId=${encodeURIComponent(
             attempt.id
@@ -702,9 +724,9 @@ export async function buildActiveAttemptRunnerData(
         displayLabel: displayLabels[cIdx] || c.label,
         content: c.content,
       })),
-      // Chỉ cấp khóa phản hồi tức thì cho chế độ Ôn tập (PRACTICE_IMMEDIATE) để học sinh nhận phản hồi 0ms và gom nhiều đáp án vào 1 lần gửi /answer.
-      // Tuyệt đối KHÔNG gửi xuống chế độ thi thật (EXAM_AFTER_SUBMIT / EXAM_AFTER_CLOSE).
-      ...(isPractice
+      // Chỉ cấp khóa phản hồi tức thì cho câu chưa khóa ở chế độ Ôn tập (PRACTICE_IMMEDIATE) để phản hồi 0ms và gom 10 câu vào 1 lần gửi /answer.
+      // Tuyệt đối KHÔNG gửi xuống chế độ thi thật (EXAM_AFTER_SUBMIT / EXAM_AFTER_CLOSE) hay câu đã chốt.
+      ...(isPractice && !isAlreadyLockedInPractice
         ? {
             practiceKey:
               q.questionType === "ESSAY"

@@ -844,7 +844,7 @@ export function StudentResultReviewClient({
                 value={bugDescription}
                 onChange={(e) => setBugDescription(e.target.value)}
                 placeholder="Mô tả lỗi sai đề, sai đáp án mẫu, thiếu audio hoặc sai chính tả..."
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-amber-600"
+                className="w-full select-text rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-amber-600"
               />
               <div className="flex justify-end gap-2">
                 <button

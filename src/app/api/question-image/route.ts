@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
+import { canRevealFullResult, isAttemptHardExpired } from "@/lib/grading";
+import { parseStringArrayJson } from "@/lib/premium-shuffle";
 import {
   hasStorageObjectPrefix,
   parseAndValidateStorageKey,
@@ -38,7 +40,25 @@ export async function GET(request: Request) {
   if (attemptId && questionId) {
     const attempt = await prisma.attempt.findUnique({
       where: { id: attemptId },
-      select: { id: true, studentId: true, examId: true, status: true, deletedAt: true },
+      select: {
+        id: true,
+        studentId: true,
+        examId: true,
+        status: true,
+        startedAt: true,
+        expiresAt: true,
+        deletedAt: true,
+        essayGradingStatus: true,
+        questionOrder: true,
+        exam: {
+          select: {
+            deletedAt: true,
+            status: true,
+            revealMode: true,
+            closeAt: true,
+          },
+        },
+      },
     });
     if (!attempt) {
       return NextResponse.json(
@@ -60,7 +80,47 @@ export async function GET(request: Request) {
           { status: 403 }
         );
       }
-      inProgressStudentAttempt = attempt.status === "IN_PROGRESS";
+      if (attempt.exam.deletedAt || attempt.exam.status === "DRAFT") {
+        return NextResponse.json(
+          { error: "Bài kiểm tra này đã bị ẩn hoặc thu hồi." },
+          { status: 403 }
+        );
+      }
+      const allowedOrderIds = parseStringArrayJson(attempt.questionOrder);
+      if (
+        allowedOrderIds.length > 0 &&
+        !allowedOrderIds.includes(questionId)
+      ) {
+        return NextResponse.json(
+          { error: "Câu hỏi này không thuộc lượt làm bài của bạn." },
+          { status: 403 }
+        );
+      }
+      if (attempt.status === "IN_PROGRESS") {
+        if (isAttemptHardExpired(attempt)) {
+          return NextResponse.json(
+            {
+              error:
+                "Lượt làm bài đã hết giờ, không thể tải lại ảnh câu hỏi.",
+            },
+            { status: 403 }
+          );
+        }
+        inProgressStudentAttempt = true;
+      } else {
+        const canReveal = canRevealFullResult({
+          revealMode: attempt.exam.revealMode,
+          attemptStatus: attempt.status,
+          examCloseAt: attempt.exam.closeAt,
+          essayGradingStatus: attempt.essayGradingStatus,
+        });
+        if (!canReveal) {
+          return NextResponse.json(
+            { error: "Bài kiểm tra này chưa mở xem lại nội dung câu hỏi." },
+            { status: 403 }
+          );
+        }
+      }
     } else {
       const access = await canTeacherManageExam({
         userId: user.id,
@@ -105,6 +165,14 @@ export async function GET(request: Request) {
             imageFileKey: true,
             imageFileName: true,
             imageMimeType: true,
+            exam: {
+              select: {
+                deletedAt: true,
+                status: true,
+                revealMode: true,
+                closeAt: true,
+              },
+            },
           },
         },
       },
@@ -115,11 +183,27 @@ export async function GET(request: Request) {
         { status: 404 }
       );
     }
-    if (user.role === "STUDENT" && card.userId !== user.id) {
-      return NextResponse.json(
-        { error: "Không có quyền truy cập." },
-        { status: 403 }
-      );
+    if (user.role === "STUDENT") {
+      if (card.userId !== user.id) {
+        return NextResponse.json(
+          { error: "Không có quyền truy cập." },
+          { status: 403 }
+        );
+      }
+      if (
+        card.question.exam.deletedAt ||
+        card.question.exam.status === "DRAFT" ||
+        !canRevealFullResult({
+          revealMode: card.question.exam.revealMode,
+          attemptStatus: "SUBMITTED",
+          examCloseAt: card.question.exam.closeAt,
+        })
+      ) {
+        return NextResponse.json(
+          { error: "Bài kiểm tra này chưa mở xem lại nội dung câu hỏi." },
+          { status: 403 }
+        );
+      }
     }
     if (user.role === "TEACHER") {
       const access = await canTeacherManageExam({

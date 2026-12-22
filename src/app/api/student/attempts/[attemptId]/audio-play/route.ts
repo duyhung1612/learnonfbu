@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApiLite } from "@/lib/auth/api-guard";
+import { buildOpaqueAudioToken } from "@/lib/attempt-service";
 import {
   burstRateLimitResponse,
   consumeLocalMemoryRateLimit,
@@ -29,10 +30,72 @@ function computeActivePlayWindowMs(
   );
 }
 
-const audioPlaySchema = z.object({
-  audioKey: z.string().trim().min(1),
-  questionId: z.string().trim().optional(),
-});
+const audioPlaySchema = z
+  .object({
+    audioKey: z.string().trim().min(1).optional(),
+    questionId: z.string().trim().min(1).optional(),
+  })
+  .refine((d) => Boolean(d.questionId || d.audioKey), {
+    message: "Thiếu mã câu hỏi hoặc tệp nghe.",
+  });
+
+async function resolveListeningAudioQuestion(params: {
+  attemptId: string;
+  examId: string;
+  questionId?: string;
+  audioKey?: string;
+}) {
+  if (params.questionId) {
+    const q = await prisma.question.findFirst({
+      where: {
+        id: params.questionId,
+        examId: params.examId,
+        questionType: "LISTENING",
+        audioFileKey: { not: null },
+      },
+      select: {
+        id: true,
+        audioFileKey: true,
+        audioFileSize: true,
+        audioMimeType: true,
+      },
+    });
+    if (!q?.audioFileKey) return null;
+    if (params.audioKey) {
+      const opaque = buildOpaqueAudioToken(params.attemptId, q.audioFileKey);
+      if (params.audioKey !== opaque && params.audioKey !== q.audioFileKey) {
+        return null;
+      }
+    }
+    return {
+      id: q.id,
+      audioFileKey: q.audioFileKey,
+      audioFileSize: q.audioFileSize,
+      audioMimeType: q.audioMimeType,
+    };
+  }
+  if (!params.audioKey) return null;
+  const q = await prisma.question.findFirst({
+    where: {
+      examId: params.examId,
+      questionType: "LISTENING",
+      audioFileKey: params.audioKey,
+    },
+    select: {
+      id: true,
+      audioFileKey: true,
+      audioFileSize: true,
+      audioMimeType: true,
+    },
+  });
+  if (!q?.audioFileKey) return null;
+  return {
+    id: q.id,
+    audioFileKey: q.audioFileKey,
+    audioFileSize: q.audioFileSize,
+    audioMimeType: q.audioMimeType,
+  };
+}
 
 export async function POST(
   request: Request,
@@ -94,15 +157,11 @@ export async function POST(
     );
   }
 
-  const questionKey = parsed.data.questionId || "";
-  const validQuestion = await prisma.question.findFirst({
-    where: {
-      ...(questionKey ? { id: questionKey } : {}),
-      examId: attempt.examId,
-      questionType: "LISTENING",
-      audioFileKey: parsed.data.audioKey,
-    },
-    select: { id: true, audioFileSize: true, audioMimeType: true },
+  const validQuestion = await resolveListeningAudioQuestion({
+    attemptId: attempt.id,
+    examId: attempt.examId,
+    questionId: parsed.data.questionId,
+    audioKey: parsed.data.audioKey,
   });
 
   if (!validQuestion) {
@@ -112,6 +171,8 @@ export async function POST(
     );
   }
 
+  const questionKey = parsed.data.questionId || "";
+  const resolvedAudioKey = validQuestion.audioFileKey;
   const activeUntil = new Date(
     Date.now() +
       computeActivePlayWindowMs(
@@ -125,7 +186,7 @@ export async function POST(
       where: {
         attemptId_audioKey_questionKey: {
           attemptId: attempt.id,
-          audioKey: parsed.data.audioKey,
+          audioKey: resolvedAudioKey,
           questionKey,
         },
       },
@@ -151,7 +212,7 @@ export async function POST(
     const createdPlay = await tx.attemptAudioPlay.create({
       data: {
         attemptId: attempt.id,
-        audioKey: parsed.data.audioKey,
+        audioKey: resolvedAudioKey,
         questionKey,
         playCount: 1,
         activePlayExpiresAt: activeUntil,
@@ -195,17 +256,27 @@ export async function PATCH(
 
   const attempt = await prisma.attempt.findUnique({
     where: { id: attemptId },
-    select: { studentId: true, deletedAt: true },
+    select: { id: true, examId: true, studentId: true, deletedAt: true },
   });
   if (!attempt || attempt.deletedAt || attempt.studentId !== guard.user.id) {
     return NextResponse.json({ error: "Không có quyền." }, { status: 403 });
+  }
+
+  const validQuestion = await resolveListeningAudioQuestion({
+    attemptId: attempt.id,
+    examId: attempt.examId,
+    questionId: parsed.data.questionId,
+    audioKey: parsed.data.audioKey,
+  });
+  if (!validQuestion) {
+    return NextResponse.json({ ok: true });
   }
 
   const questionKey = parsed.data.questionId || "";
   await prisma.attemptAudioPlay.updateMany({
     where: {
       attemptId,
-      audioKey: parsed.data.audioKey,
+      audioKey: validQuestion.audioFileKey,
       questionKey,
     },
     data: { activePlayExpiresAt: null },

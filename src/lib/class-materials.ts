@@ -24,7 +24,6 @@ export interface PublicClassExamPreviewItem {
   revealMode: "PRACTICE_IMMEDIATE" | "EXAM_AFTER_SUBMIT" | "EXAM_AFTER_CLOSE";
   isMiniTest: boolean;
   durationMinutes: number;
-  sourceFileType: string | null;
   status: "PUBLISHED" | "CLOSED";
   questionCount: number;
   sections: Array<{ type: ExamSectionType; title: string }>;

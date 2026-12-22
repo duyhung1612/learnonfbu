@@ -92,11 +92,13 @@ export default async function StudentAttemptPage({
       : null;
 
   return (
-    <StudentExamRunner
-      initialAttempt={initialAttempt}
-      courseExams={courseNavExams}
-      initialSection={initialSection}
-      initialUnit={initialUnit}
-    />
+    <div data-protected-print="true">
+      <StudentExamRunner
+        initialAttempt={initialAttempt}
+        courseExams={courseNavExams}
+        initialSection={initialSection}
+        initialUnit={initialUnit}
+      />
+    </div>
   );
 }

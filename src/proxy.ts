@@ -171,7 +171,8 @@ export async function proxy(request: NextRequest) {
           );
         }
         if (
-          pathname.startsWith("/api/teacher") &&
+          (pathname.startsWith("/api/teacher") ||
+            pathname.startsWith("/api/files")) &&
           session.role !== "TEACHER" &&
           session.role !== "ADMIN"
         ) {

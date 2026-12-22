@@ -263,17 +263,21 @@ export async function POST(
   });
 
   if (parsed.data.finalize) {
+    // Sau khi GV chốt Tự luận mới đồng bộ toàn bộ thẻ ôn tập của lượt làm bài (tránh lộ đáp án các phần khác trước khi chốt)
+    const answerByQId = new Map(
+      result.updatedAnswers.map((a) => [a.questionId, a])
+    );
+    const allReviewResults = attempt.exam.questions
+      .filter((q) => answerByQId.has(q.id))
+      .map((q) => ({
+        questionId: q.id,
+        isCorrect: Boolean(answerByQId.get(q.id)?.isCorrect),
+      }));
     await syncAttemptReviewCards(prisma, {
       userId: attempt.student.id,
       examId: attempt.examId,
       language: attempt.exam.language || attempt.exam.subject || "Tiếng Anh",
-      results: essayQuestions.map((eq) => {
-        const ua = result.updatedAnswers.find((a) => a.questionId === eq.id);
-        return {
-          questionId: eq.id,
-          isCorrect: Boolean(ua?.isCorrect),
-        };
-      }),
+      results: allReviewResults,
     });
 
     const submittedAt = attempt.submittedAt || now;
