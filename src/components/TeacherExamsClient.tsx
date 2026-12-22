@@ -24,6 +24,14 @@ import { PaginationBar } from "./PaginationBar";
 import { RouteActionLink } from "./RouteActionLink";
 import { useToast } from "./ToastProvider";
 
+const UNASSIGNED_CLASS_FILTER = "__unassigned__";
+
+export interface TeacherExamClassOption {
+  id: string;
+  code: string;
+  name: string;
+}
+
 export interface TeacherExamRowItem {
   id: string;
   title: string;
@@ -57,6 +65,8 @@ export function TeacherExamsClient(props: {
   trashCount: number;
   closing72hFilter: boolean;
   closing72hCount: number;
+  classOptions: TeacherExamClassOption[];
+  initialClassFilter: string;
   initialLangFilter: string;
   initialSearch: string;
   initialStatus: "" | "PUBLISHED" | "DRAFT" | "CLOSED";
@@ -81,6 +91,7 @@ export function TeacherExamsClient(props: {
   const [busyExamId, setBusyExamId] = useState<string | null>(null);
 
   const isTrashTab = props.activeTab === "trash";
+  const classFilter = props.initialClassFilter;
   const statusFilter = props.initialStatus;
   const modeFilter = props.initialMode;
   const langFilter = props.initialLangFilter;
@@ -98,6 +109,7 @@ export function TeacherExamsClient(props: {
     nextPage: number,
     overrides?: {
       q?: string;
+      classId?: string;
       status?: "" | "PUBLISHED" | "DRAFT" | "CLOSED";
       mode?: "" | "PRACTICE" | "EXAM";
       lang?: string;
@@ -107,6 +119,7 @@ export function TeacherExamsClient(props: {
   ) {
     const nextTab = overrides?.tab ?? props.activeTab;
     const nextQ = (overrides?.q ?? searchQuery).trim();
+    const nextClassId = (overrides?.classId ?? classFilter).trim();
     const nextStatus = overrides?.status ?? statusFilter;
     const nextMode = overrides?.mode ?? modeFilter;
     const nextLang = (overrides?.lang ?? langFilter).trim();
@@ -119,6 +132,7 @@ export function TeacherExamsClient(props: {
     } else {
       if (nextClosing72h) sp.set("filter", "closing72h");
       if (nextQ) sp.set("q", nextQ);
+      if (nextClassId) sp.set("classId", nextClassId);
       if (nextStatus) sp.set("status", nextStatus);
       if (nextMode) sp.set("mode", nextMode);
       if (nextLang) sp.set("lang", nextLang);
@@ -132,6 +146,7 @@ export function TeacherExamsClient(props: {
     nextPage: number,
     overrides?: {
       q?: string;
+      classId?: string;
       status?: "" | "PUBLISHED" | "DRAFT" | "CLOSED";
       mode?: "" | "PRACTICE" | "EXAM";
       lang?: string;
@@ -155,6 +170,7 @@ export function TeacherExamsClient(props: {
       lastSubmittedRef.current = trimmed;
       const nextUrl = buildExamUrl(1, {
         q: trimmed,
+        classId: props.initialClassFilter,
         status: props.initialStatus,
         mode: props.initialMode,
         lang: props.initialLangFilter,
@@ -167,7 +183,7 @@ export function TeacherExamsClient(props: {
     }, 120);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchQuery, props.initialStatus, props.initialMode, props.initialLangFilter, props.closing72hFilter, props.activeTab]);
+  }, [searchQuery, props.initialClassFilter, props.initialStatus, props.initialMode, props.initialLangFilter, props.closing72hFilter, props.activeTab]);
 
   const displayedExams = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -186,6 +202,7 @@ export function TeacherExamsClient(props: {
   const hasActiveFilter = !isTrashTab
     ? Boolean(
         searchQuery.trim() ||
+          classFilter ||
           statusFilter ||
           modeFilter ||
           langFilter ||
@@ -401,13 +418,13 @@ export function TeacherExamsClient(props: {
             </div>
           )}
 
-          <div className="flex flex-1 flex-wrap items-center gap-2 xl:justify-end">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 xl:justify-end">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 navigateExams(1, { q: searchQuery });
               }}
-              className="relative w-full sm:min-w-[220px] sm:flex-1 xl:max-w-[280px]"
+              className="relative w-full sm:min-w-[200px] sm:flex-1 xl:max-w-[260px]"
             >
               {isFilteringPending ? (
                 <Loader2 className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-blue-600" />
@@ -449,6 +466,32 @@ export function TeacherExamsClient(props: {
 
             {!isTrashTab && (
               <>
+                <AnimatedSelect
+                  ariaLabel="Lọc theo lớp"
+                  size="sm"
+                  value={classFilter}
+                  fallbackLabel="Lớp đã chọn"
+                  minMenuWidth={240}
+                  onChange={(v) => {
+                    navigateExams(1, { classId: v });
+                  }}
+                  className="w-full sm:w-auto sm:min-w-[144px] sm:max-w-[200px]"
+                  buttonClassName="h-[38px]"
+                  options={[
+                    { value: "", label: "Tất cả lớp" },
+                    ...props.classOptions.map((c) => {
+                      const trimmedName = c.name.trim();
+                      const label =
+                        trimmedName &&
+                        trimmedName.toLowerCase() !== c.code.trim().toLowerCase()
+                          ? `${c.code} — ${trimmedName}`
+                          : c.code;
+                      return { value: c.id, label };
+                    }),
+                    { value: UNASSIGNED_CLASS_FILTER, label: "Chưa gán lớp" },
+                  ]}
+                />
+
                 <AnimatedSelect
                   ariaLabel="Lọc theo trạng thái"
                   size="sm"

@@ -28,12 +28,14 @@ export default async function TeacherExamsPage({
     tab?: string;
     filter?: string;
     lang?: string;
+    classId?: string;
     q?: string;
     status?: string;
     mode?: string;
     page?: string;
   }>;
 }) {
+  const UNASSIGNED_CLASS_FILTER = "__unassigned__";
   const [user, resolvedParams] = await Promise.all([
     requireRole(["TEACHER", "ADMIN"]),
     searchParams,
@@ -46,6 +48,10 @@ export default async function TeacherExamsPage({
     activeTab === "active" && resolvedParams.filter === "closing72h";
   const langFilter =
     activeTab === "active" ? (resolvedParams.lang || "").trim() : "";
+  const classFilter =
+    activeTab === "active"
+      ? (resolvedParams.classId || "").trim().slice(0, 64)
+      : "";
   const qFilter = (resolvedParams.q || "").trim().slice(0, 100);
   const rawStatus = (resolvedParams.status || "").trim().toUpperCase();
   const statusFilter: "" | "PUBLISHED" | "DRAFT" | "CLOSED" =
@@ -128,6 +134,13 @@ export default async function TeacherExamsPage({
       OR: [{ language: langFilter }, { subject: langFilter }],
     });
   }
+  if (classFilter === UNASSIGNED_CLASS_FILTER) {
+    activeWhereParts.push({ allowedClasses: { none: {} } });
+  } else if (classFilter) {
+    activeWhereParts.push({
+      allowedClasses: { some: { classId: classFilter } },
+    });
+  }
   if (qWhere) {
     activeWhereParts.push(qWhere);
   }
@@ -147,6 +160,7 @@ export default async function TeacherExamsPage({
     activeTab === "active" &&
     !closing72hFilter &&
     !langFilter &&
+    !classFilter &&
     !statusFilter &&
     !modeFilter &&
     !qFilter;
@@ -195,6 +209,7 @@ export default async function TeacherExamsPage({
     trashCount,
     closing72hCount,
     testSummary,
+    classOptions,
     initialExams,
   ] = await Promise.all([
     isUnfilteredActive
@@ -206,6 +221,32 @@ export default async function TeacherExamsPage({
       : Promise.resolve(0),
     prisma.exam.count({ where: closing72hWhere }),
     getTestAccountStatsSummary(),
+    activeTab === "active"
+      ? prisma.class.findMany({
+          where: isAdmin
+            ? undefined
+            : {
+                OR: [
+                  { teacherId: user.id },
+                  {
+                    examAssignments: {
+                      some: {
+                        exam: {
+                          deletedAt: null,
+                          OR: [
+                            { creatorId: user.id },
+                            { collaborators: { some: { teacherId: user.id } } },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+          orderBy: { code: "asc" },
+          select: { id: true, code: true, name: true },
+        })
+      : Promise.resolve<Array<{ id: string; code: string; name: string }>>([]),
     prisma.exam.findMany({
       where: currentListWhere,
       orderBy: examOrderBy,
@@ -312,6 +353,8 @@ export default async function TeacherExamsPage({
           trashCount={trashCount}
           closing72hFilter={closing72hFilter}
           closing72hCount={closing72hCount}
+          classOptions={classOptions}
+          initialClassFilter={classFilter}
           initialLangFilter={langFilter}
           initialSearch={qFilter}
           initialStatus={statusFilter}
