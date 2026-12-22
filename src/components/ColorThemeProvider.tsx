@@ -106,42 +106,171 @@ export function ColorThemeProvider({
   );
 
   const transitionTimerRef = useRef<number | null>(null);
+  const activeTransitionRef = useRef<{ skipTransition?: () => void } | null>(null);
+  const vtSafetyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (transitionTimerRef.current !== null) {
         window.clearTimeout(transitionTimerRef.current);
       }
+      if (vtSafetyTimerRef.current !== null) {
+        window.clearTimeout(vtSafetyTimerRef.current);
+      }
+      try {
+        activeTransitionRef.current?.skipTransition?.();
+      } catch {
+        // ignore
+      }
+      activeTransitionRef.current = null;
     };
   }, []);
 
   const runCircularReveal = useCallback(
-    (nextMode: ColorThemeMode, _origin?: { x: number; y: number }) => {
-      void _origin;
+    (nextMode: ColorThemeMode, origin?: { x: number; y: number }) => {
       if (typeof window === "undefined" || typeof document === "undefined") {
         setThemeState(nextMode);
         return;
       }
 
-      // Dùng chuyển màu CSS ngắn, nhẹ máy thay vì startViewTransition để tránh treo trình duyệt/khung xương
       const root = document.documentElement;
       const reduced =
         root.getAttribute("data-reduce-motion") === "true" ||
         window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      const isResultLite = Boolean(
+        document.querySelector('[data-result-lite="true"]')
+      );
 
-      if (!reduced) {
-        root.classList.add("fbu-theme-switching");
-        if (transitionTimerRef.current !== null) {
-          window.clearTimeout(transitionTimerRef.current);
+      const applyCssFadeFallback = () => {
+        if (!reduced) {
+          root.classList.add("fbu-theme-switching");
+          if (transitionTimerRef.current !== null) {
+            window.clearTimeout(transitionTimerRef.current);
+          }
+          transitionTimerRef.current = window.setTimeout(() => {
+            root.classList.remove("fbu-theme-switching");
+            transitionTimerRef.current = null;
+          }, 280);
         }
-        transitionTimerRef.current = window.setTimeout(() => {
-          root.classList.remove("fbu-theme-switching");
-          transitionTimerRef.current = null;
-        }, 280);
+        applyThemeToDocument(nextMode);
+        setThemeState(nextMode);
+      };
+
+      // Tắt hiệu ứng loang khi người dùng bật Giảm chuyển động hoặc trên chế độ siêu nhẹ mobile
+      if (reduced || isResultLite) {
+        if (reduced) {
+          applyThemeToDocument(nextMode);
+          setThemeState(nextMode);
+        } else {
+          applyCssFadeFallback();
+        }
+        return;
       }
 
-      setThemeState(nextMode);
-      applyThemeToDocument(nextMode);
+      const doc = document as Document & {
+        startViewTransition?: (cb: () => void) => {
+          ready: Promise<void>;
+          finished?: Promise<void>;
+          skipTransition?: () => void;
+        };
+      };
+
+      if (typeof doc.startViewTransition !== "function") {
+        applyCssFadeFallback();
+        return;
+      }
+
+      // Hủy chuyển cảnh cũ nếu người dùng bấm liên tục để tránh treo/giật
+      if (vtSafetyTimerRef.current !== null) {
+        window.clearTimeout(vtSafetyTimerRef.current);
+        vtSafetyTimerRef.current = null;
+      }
+      if (activeTransitionRef.current) {
+        try {
+          activeTransitionRef.current.skipTransition?.();
+        } catch {
+          // ignore
+        }
+        activeTransitionRef.current = null;
+      }
+      root.classList.remove("fbu-theme-switching");
+
+      const x =
+        typeof origin?.x === "number" && Number.isFinite(origin.x)
+          ? origin.x
+          : window.innerWidth - 64;
+      const y =
+        typeof origin?.y === "number" && Number.isFinite(origin.y)
+          ? origin.y
+          : 32;
+      const endRadius = Math.hypot(
+        Math.max(x, window.innerWidth - x),
+        Math.max(y, window.innerHeight - y)
+      );
+
+      let domApplied = false;
+      const applyDomNow = () => {
+        if (domApplied) return;
+        domApplied = true;
+        applyThemeToDocument(nextMode);
+        setThemeState(nextMode);
+      };
+
+      try {
+        const vt = doc.startViewTransition(() => {
+          applyDomNow();
+        });
+        activeTransitionRef.current = vt;
+
+        // Khóa an toàn tối đa 900ms để không bao giờ kẹt khung hình trên máy yếu/WebView
+        vtSafetyTimerRef.current = window.setTimeout(() => {
+          applyDomNow();
+          try {
+            vt.skipTransition?.();
+          } catch {
+            // ignore
+          }
+          if (activeTransitionRef.current === vt) {
+            activeTransitionRef.current = null;
+          }
+          vtSafetyTimerRef.current = null;
+        }, 900);
+
+        vt.ready
+          .then(() => {
+            if (activeTransitionRef.current !== vt) return;
+            document.documentElement.animate(
+              {
+                clipPath: [
+                  `circle(0px at ${x}px ${y}px)`,
+                  `circle(${endRadius}px at ${x}px ${y}px)`,
+                ],
+              },
+              {
+                duration: 500,
+                easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+                pseudoElement: "::view-transition-new(root)",
+              }
+            );
+          })
+          .catch(() => {
+            applyDomNow();
+          });
+
+        vt.finished
+          ?.finally(() => {
+            if (vtSafetyTimerRef.current !== null) {
+              window.clearTimeout(vtSafetyTimerRef.current);
+              vtSafetyTimerRef.current = null;
+            }
+            if (activeTransitionRef.current === vt) {
+              activeTransitionRef.current = null;
+            }
+          })
+          .catch(() => {});
+      } catch {
+        applyCssFadeFallback();
+      }
     },
     []
   );
@@ -342,10 +471,10 @@ export function ThemeModeSwitcher(props: {
         <AnimatePresence mode="wait" initial={false}>
           <motion.span
             key={theme}
-            initial={{ rotate: -70, scale: 0.55, opacity: 0 }}
+            initial={{ rotate: -80, scale: 0.5, opacity: 0 }}
             animate={{ rotate: 0, scale: 1, opacity: 1 }}
-            exit={{ rotate: 70, scale: 0.55, opacity: 0 }}
-            transition={{ duration: 0.22, ease: UX_SPRING }}
+            exit={{ rotate: 80, scale: 0.5, opacity: 0 }}
+            transition={{ duration: 0.24, ease: UX_SPRING }}
             className="flex items-center justify-center"
           >
             {theme === "DARK" ? (
