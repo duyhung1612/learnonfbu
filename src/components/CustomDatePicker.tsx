@@ -24,6 +24,8 @@ export function CustomDatePicker(props: {
   value: string;
   maxDateKey: string;
   hasError?: boolean;
+  compact?: boolean;
+  align?: "left" | "right" | "start-compact";
   onChange: (nextDateKey: string) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -113,10 +115,31 @@ export function CustomDatePicker(props: {
   const displayText = isValidDateKey(props.value)
     ? formatDisplayDateFromKey(props.value)
     : "Chọn ngày";
+  const popoverAlignClass =
+    props.align === "right"
+      ? "right-0"
+      : props.align === "start-compact"
+      ? "left-0 sm:left-auto sm:right-0"
+      : props.align === "left"
+      ? "left-0"
+      : "right-0 sm:left-0 sm:right-auto";
 
   return (
-    <div ref={rootRef} className="relative inline-flex items-center gap-1.5 text-xs">
-      <span className="whitespace-nowrap font-medium text-slate-600">
+    <div
+      ref={rootRef}
+      className={
+        props.compact
+          ? "relative flex min-w-0 flex-col gap-0.5 text-[11px]"
+          : "relative inline-flex items-center gap-1.5 text-xs"
+      }
+    >
+      <span
+        className={
+          props.compact
+            ? "whitespace-nowrap text-[10px] font-medium leading-none text-slate-500"
+            : "whitespace-nowrap font-medium text-slate-600"
+        }
+      >
         {props.label}
       </span>
 
@@ -136,21 +159,39 @@ export function CustomDatePicker(props: {
           setOpen((v) => !v);
           setTypedInput(displayText);
         }}
-        className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-all duration-150 focus:outline-none ${
-          props.hasError
-            ? "border-red-400 bg-red-50/40 text-red-700"
-            : open
-            ? "border-blue-600 bg-white text-blue-700 ring-2 ring-blue-500/15"
-            : "border-slate-200 bg-slate-50 text-slate-800 hover:border-blue-300 hover:bg-white"
-        }`}
+        className={
+          props.compact
+            ? `inline-flex h-8 w-full items-center justify-center gap-1 rounded-lg border px-2 text-[11px] font-semibold transition-all duration-150 focus:outline-none sm:w-auto ${
+                props.hasError
+                  ? "border-red-400 bg-red-50/40 text-red-700"
+                  : open
+                  ? "border-blue-600 bg-white text-blue-700 ring-2 ring-blue-500/15"
+                  : "border-slate-200 bg-slate-50 text-slate-800 hover:border-blue-300 hover:bg-white"
+              }`
+            : `inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition-all duration-150 focus:outline-none ${
+                props.hasError
+                  ? "border-red-400 bg-red-50/40 text-red-700"
+                  : open
+                  ? "border-blue-600 bg-white text-blue-700 ring-2 ring-blue-500/15"
+                  : "border-slate-200 bg-slate-50 text-slate-800 hover:border-blue-300 hover:bg-white"
+              }`
+        }
       >
-        <Calendar className="h-3.5 w-3.5 shrink-0 text-blue-600" />
-        <span className="tabular-nums whitespace-nowrap">{displayText}</span>
-        <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-150 ${
-            open ? "rotate-180 text-blue-600" : ""
-          }`}
+        <Calendar
+          className={
+            props.compact
+              ? "h-3 w-3 shrink-0 text-blue-600"
+              : "h-3.5 w-3.5 shrink-0 text-blue-600"
+          }
         />
+        <span className="tabular-nums whitespace-nowrap">{displayText}</span>
+        {!props.compact && (
+          <ChevronDown
+            className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform duration-150 ${
+              open ? "rotate-180 text-blue-600" : ""
+            }`}
+          />
+        )}
       </button>
 
       <AnimatePresence>
@@ -162,7 +203,7 @@ export function CustomDatePicker(props: {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.97 }}
             transition={{ duration: 0.16, ease: UX_EASE }}
-            className="fbu-popover absolute right-0 top-full z-40 mt-2 w-72 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl sm:left-0 sm:right-auto"
+            className={`fbu-popover absolute top-full z-40 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xl ${popoverAlignClass}`}
           >
             {/* Header tháng & điều hướng */}
             <div className="mb-2.5 flex items-center justify-between gap-2">

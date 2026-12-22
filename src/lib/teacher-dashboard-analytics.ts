@@ -1,4 +1,10 @@
-import { type DailySubmissionPoint } from "@/lib/dashboard-analytics";
+import {
+  type DailySubmissionPoint,
+  diffInclusiveDays,
+  isValidDateKey,
+  MAX_CUSTOM_RANGE_DAYS,
+  shiftVietnamDateKey,
+} from "@/lib/dashboard-analytics";
 import {
   type BreakdownSlice,
   type ClassEnrollmentPoint,
@@ -21,11 +27,25 @@ export interface ExamAvgScorePoint {
   href: string;
 }
 
-export interface TeacherDashboardAnalyticsData {
-  todayKey: string;
-  series30Days: DailySubmissionPoint[];
-  topExams: TopActivityItem[];
-  topClasses: TopActivityItem[];
+export interface TeacherClassEnrollmentItem extends ClassEnrollmentPoint {
+  totalStudentCount: number;
+}
+
+export interface TeacherDashboardRangeData {
+  fromKey: string;
+  toKey: string;
+  submissions: {
+    series: DailySubmissionPoint[];
+    total: number;
+  };
+  topActivity: {
+    exams: TopActivityItem[];
+    classes: TopActivityItem[];
+    totalExamAttempts: number;
+    totalExamSubmitted: number;
+    totalClassAttempts: number;
+    totalClassSubmitted: number;
+  };
   scoreDistribution: {
     bands: ScoreBandPoint[];
     totalGraded: number;
@@ -34,29 +54,121 @@ export interface TeacherDashboardAnalyticsData {
   };
   hourlyActivity: {
     slots: HourlyActivityPoint[];
-    totalAttempts30d: number;
+    totalAttempts: number;
     peakSlot: string | null;
     peakCount: number;
   };
-  classEnrollments: ClassEnrollmentPoint[];
-  examAvgScores: ExamAvgScorePoint[];
-  orders30d: {
+  classEnrollments: {
+    items: TeacherClassEnrollmentItem[];
+    totalNewStudents: number;
+  };
+  examAvgScores: {
+    items: ExamAvgScorePoint[];
+    totalGradedExams: number;
+  };
+  orders: {
     series: DailyOrderPoint[];
-    totalConfirmedOrders30d: number;
-    totalRevenue30d: number;
-    pendingOrdersCount: number;
+    totalConfirmedOrders: number;
+    totalRevenue: number;
   };
-  breakdowns: {
-    exams: {
-      total: number;
-      slices: BreakdownSlice[];
-    };
-    feedback: {
-      total: number;
-      slices: BreakdownSlice[];
-      unhandledCount: number;
-    };
+  examBreakdown: {
+    total: number;
+    publishedPercent: number;
+    slices: BreakdownSlice[];
   };
+  feedbackBreakdown: {
+    total: number;
+    resolvedPercent: number;
+    unhandledCount: number;
+    slices: BreakdownSlice[];
+  };
+}
+
+export interface TeacherDashboardAnalyticsData {
+  todayKey: string;
+  defaultRange: TeacherDashboardRangeData;
+}
+
+export function validateTeacherAnalyticsRange(
+  fromKey: string,
+  rawToKey: string,
+  todayKey: string
+): { ok: true; fromKey: string; toKey: string } | { ok: false; error: string } {
+  const cleanFrom = fromKey.trim();
+  const cleanRawTo = rawToKey.trim();
+
+  if (!isValidDateKey(cleanFrom) || !isValidDateKey(cleanRawTo)) {
+    return { ok: false, error: "Định dạng ngày không hợp lệ." };
+  }
+
+  const toKey = cleanRawTo > todayKey ? todayKey : cleanRawTo;
+  if (cleanFrom > toKey) {
+    return {
+      ok: false,
+      error: "Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.",
+    };
+  }
+
+  if (diffInclusiveDays(cleanFrom, toKey) > MAX_CUSTOM_RANGE_DAYS) {
+    return {
+      ok: false,
+      error: `Vui lòng chọn khoảng thời gian tối đa ${MAX_CUSTOM_RANGE_DAYS} ngày.`,
+    };
+  }
+
+  return { ok: true, fromKey: cleanFrom, toKey };
+}
+
+export function buildDailySubmissionSeriesFromCountsForRange(
+  countMap: Map<string, number>,
+  fromKey: string,
+  toKey: string
+): DailySubmissionPoint[] {
+  const totalDays = Math.min(
+    Math.max(diffInclusiveDays(fromKey, toKey), 1),
+    MAX_CUSTOM_RANGE_DAYS
+  );
+  const series: DailySubmissionPoint[] = [];
+
+  for (let i = 0; i < totalDays; i++) {
+    const key = shiftVietnamDateKey(fromKey, i);
+    const [yyyy, mm, dd] = key.split("-");
+    series.push({
+      dateKey: key,
+      label: `${dd}/${mm}`,
+      fullDate: `${dd}/${mm}/${yyyy}`,
+      count: Number(countMap.get(key)) || 0,
+    });
+  }
+
+  return series;
+}
+
+export function buildDailyOrderSeriesForRange(
+  orderMap: Map<string, { orderCount: number; revenueVnd: number }>,
+  fromKey: string,
+  toKey: string
+): DailyOrderPoint[] {
+  const totalDays = Math.min(
+    Math.max(diffInclusiveDays(fromKey, toKey), 1),
+    MAX_CUSTOM_RANGE_DAYS
+  );
+  const series: DailyOrderPoint[] = [];
+
+  for (let i = 0; i < totalDays; i++) {
+    const key = shiftVietnamDateKey(fromKey, i);
+    const [yyyy, mm, dd] = key.split("-");
+    const entry = orderMap.get(key);
+    series.push({
+      dateKey: key,
+      label: `${dd}/${mm}`,
+      fullDate: `${dd}/${mm}/${yyyy}`,
+      orderCount: Number(entry?.orderCount) || 0,
+      revenueVnd: Number(entry?.revenueVnd) || 0,
+    });
+  }
+
+  return series;
 }
 
 function getAvgScoreColor(avgScore: number): string {
