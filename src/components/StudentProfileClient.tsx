@@ -1673,8 +1673,7 @@ export function StudentProfileClient(props: ProfileProps) {
                           (tự reset 00:00 giờ VN).
                         </li>
                         <li>
-                          • Học đủ 100% tài liệu, bài ôn &amp; đề kiểm tra, chấm
-                          điểm chuẩn 10/10.
+                          • Học đủ 100% tài liệu, bài ôn &amp; đề kiểm tra.
                         </li>
                         <li>
                           • Xem &amp; mặc thử vật phẩm{" "}

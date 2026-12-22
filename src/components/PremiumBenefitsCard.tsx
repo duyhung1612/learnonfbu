@@ -117,7 +117,7 @@ export function PremiumBenefitsCard({
               </li>
               <li>
                 • Học đủ 100% tài liệu, bài ôn &amp; đề kiểm tra — không khóa nội
-                dung học, chấm điểm chuẩn 10/10.
+                dung học.
               </li>
               {!isCompact && (
                 <li>

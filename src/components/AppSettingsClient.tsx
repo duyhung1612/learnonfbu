@@ -854,7 +854,7 @@ export function AppSettingsClient({
                 </div>
 
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5 text-xs leading-relaxed text-emerald-950">
-                  Sinh viên <strong>Free và Premium</strong> đều xem đủ điểm thật tối đa <strong>10/10</strong> (không chặn điểm ở 8). Giới hạn lượt làm bài áp dụng riêng cho từng bài, tự reset <strong>00:00 giờ Việt Nam</strong>, không cộng dồn.
+                  Giới hạn lượt làm bài áp dụng riêng cho từng bài, tự reset <strong>00:00 giờ Việt Nam</strong>, không cộng dồn.
                 </div>
               </div>
             </div>
