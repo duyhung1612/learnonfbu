@@ -133,13 +133,11 @@ export function formatScoreVi(val: number): string {
 export function formatLeaderboardScoreParts(val: number): {
   valueText: string;
   unitText: string;
-  isException999: boolean;
 } {
-  const isException999 = val > 10;
+  const safeVal = Math.min(10, Math.max(0, Number.isFinite(val) ? val : 0));
   return {
-    valueText: formatScoreVi(val),
-    unitText: isException999 ? "điểm" : "/ 10",
-    isException999,
+    valueText: formatScoreVi(safeVal),
+    unitText: "/ 10",
   };
 }
 

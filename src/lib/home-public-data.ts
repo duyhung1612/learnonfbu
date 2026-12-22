@@ -249,7 +249,7 @@ export const getCachedHomePublicData = unstable_cache(
       ),
     };
   },
-  ["home-public-data-v8"],
+  ["home-public-data-v9"],
   {
     revalidate: CACHE_TTL_SECONDS.homePublic,
     tags: [CACHE_TAGS.homePublic],

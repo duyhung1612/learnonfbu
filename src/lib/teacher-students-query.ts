@@ -131,7 +131,7 @@ function buildTeacherAttemptScopeSql(viewerId: string, isAdmin: boolean): Prisma
 
 /**
  * Tổng hợp thống kê làm bài trực tiếp trong PostgreSQL chỉ cho danh sách studentIds được yêu cầu.
- * Không cắt trần điểm (giữ nguyên ngoại lệ 999).
+ * Chuẩn hóa điểm về thang 0-10 khi tổng hợp.
  */
 async function fetchStatsForStudentIds(
   studentIds: string[],
@@ -152,14 +152,14 @@ async function fetchStatsForStudentIds(
           AND a."essayGradingStatus" <> 'TEACHER_FINALIZED'
       )::int AS "pendingEssayCount",
       ROUND(
-        AVG(a."score") FILTER (
+        AVG(LEAST(10, GREATEST(0, a."score"))) FILTER (
           WHERE (a."essayGradingStatus" IS NULL OR a."essayGradingStatus" = 'TEACHER_FINALIZED')
             AND a."score" IS NOT NULL
         )::numeric,
         2
       )::double precision AS "avgScore",
       ROUND(
-        MAX(a."score") FILTER (
+        MAX(LEAST(10, GREATEST(0, a."score"))) FILTER (
           WHERE (a."essayGradingStatus" IS NULL OR a."essayGradingStatus" = 'TEACHER_FINALIZED')
             AND a."score" IS NOT NULL
         )::numeric,
@@ -378,14 +378,14 @@ export async function queryTeacherStudentsPage(params: {
               AND a."essayGradingStatus" <> 'TEACHER_FINALIZED'
           )::int AS "pendingEssayCount",
           ROUND(
-            AVG(a."score") FILTER (
+            AVG(LEAST(10, GREATEST(0, a."score"))) FILTER (
               WHERE (a."essayGradingStatus" IS NULL OR a."essayGradingStatus" = 'TEACHER_FINALIZED')
                 AND a."score" IS NOT NULL
             )::numeric,
             2
           )::double precision AS "avgScore",
           ROUND(
-            MAX(a."score") FILTER (
+            MAX(LEAST(10, GREATEST(0, a."score"))) FILTER (
               WHERE (a."essayGradingStatus" IS NULL OR a."essayGradingStatus" = 'TEACHER_FINALIZED')
                 AND a."score" IS NOT NULL
             )::numeric,
@@ -601,7 +601,7 @@ export async function queryTeacherStudentsPage(params: {
     };
   }
 
-  // Enrolled mode with scoreBand filter or score/attempts sorting (single SQL CTE + NULLS LAST, no score clamping -> preserves 999)
+  // Enrolled mode with scoreBand filter or score/attempts sorting (single SQL CTE + NULLS LAST, clamped to 0-10 scale)
   const teacherAttemptScope = buildTeacherAttemptScopeSql(viewerId, isAdmin);
   const bandSql = buildScoreBandSql(scoreBand);
   const orderSql =
@@ -673,14 +673,14 @@ export async function queryTeacherStudentsPage(params: {
             AND a."essayGradingStatus" <> 'TEACHER_FINALIZED'
         )::int AS "pendingEssayCount",
         ROUND(
-          AVG(a."score") FILTER (
+          AVG(LEAST(10, GREATEST(0, a."score"))) FILTER (
             WHERE (a."essayGradingStatus" IS NULL OR a."essayGradingStatus" = 'TEACHER_FINALIZED')
               AND a."score" IS NOT NULL
           )::numeric,
           2
         )::double precision AS "avgScore",
         ROUND(
-          MAX(a."score") FILTER (
+          MAX(LEAST(10, GREATEST(0, a."score"))) FILTER (
             WHERE (a."essayGradingStatus" IS NULL OR a."essayGradingStatus" = 'TEACHER_FINALIZED')
               AND a."score" IS NOT NULL
           )::numeric,

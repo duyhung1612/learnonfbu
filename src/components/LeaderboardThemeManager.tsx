@@ -114,7 +114,6 @@ export function LeaderboardThemeManager() {
   const [previewViewport, setPreviewViewport] = useState<"desktop" | "mobile">(
     "desktop"
   );
-  const [previewScore999, setPreviewScore999] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,7 +158,7 @@ export function LeaderboardThemeManager() {
         gender: "FEMALE",
         streakDays: 21,
         diligencePoints: 1850,
-        avgScore: previewScore999 ? 999 : 9.8,
+        avgScore: 9.8,
         equipped: buildSamplePreviewEquipped(1),
       },
       {
@@ -185,7 +184,7 @@ export function LeaderboardThemeManager() {
         equipped: buildSamplePreviewEquipped(3),
       },
     ],
-    [previewScore999]
+    []
   );
 
   const selectPreset = (themeType: LeaderboardThemePresetId) => {
@@ -643,19 +642,6 @@ export function LeaderboardThemeManager() {
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  data-testid="lb-preview-999-toggle"
-                  onClick={() => setPreviewScore999((v) => !v)}
-                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
-                    previewScore999
-                      ? "border-amber-400 bg-amber-100 text-amber-950"
-                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  {previewScore999 ? "Đang thử 999đ" : "Thử ngoại lệ 999"}
-                </button>
-
                 <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5">
                   <button
                     type="button"

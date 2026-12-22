@@ -508,11 +508,7 @@ function resolveStudentLeaderboardTitle(params: {
   if (hasActivity && params.rank === 3) {
     return { label: "Thám Hoa FBU", icon: "🥉", tier: "bronze" };
   }
-  if (
-    params.bestExamScore > 10 ||
-    params.examAvgScore > 10 ||
-    (params.examAvgScore >= 9.5 && params.completedExamsCount >= 2)
-  ) {
+  if (params.examAvgScore >= 9.5 && params.completedExamsCount >= 2) {
     return { label: "Thủ Khoa Huyền Thoại", icon: "💠", tier: "mythic" };
   }
   if (
@@ -905,14 +901,15 @@ const getCachedLeaderboardCore = unstable_cache(
     es.totalQuestions += att.totalQuestions ?? 0;
 
     if (typeof att.score === "number" && Number.isFinite(att.score)) {
+      const clampedScore = Math.min(10, Math.max(0, att.score));
       const prevBest = es.bestScoreByExam.get(att.examId);
-      if (prevBest === undefined || att.score > prevBest) {
-        es.bestScoreByExam.set(att.examId, att.score);
+      if (prevBest === undefined || clampedScore > prevBest) {
+        es.bestScoreByExam.set(att.examId, clampedScore);
       }
-      if (att.score > es.bestExamScore) {
-        es.bestExamScore = att.score;
+      if (clampedScore > es.bestExamScore) {
+        es.bestExamScore = clampedScore;
       }
-      if (att.score >= 5) {
+      if (clampedScore >= 5) {
         es.qualifiedAttemptsCount += 1;
       }
     }
@@ -958,8 +955,6 @@ const getCachedLeaderboardCore = unstable_cache(
       const weightedExamAvg =
         scoredExamCount === 0
           ? 0
-          : examAvgScore > 10
-          ? examAvgScore
           : round2((examTotalScore + 2 * 5) / (scoredExamCount + 2));
 
       const displayGender = resolveDisplayGender(
@@ -1247,7 +1242,7 @@ const getCachedLeaderboardCore = unstable_cache(
       }),
     };
   },
-  ["leaderboard-core-v6"],
+  ["leaderboard-core-v7"],
   {
     revalidate: CACHE_TTL_SECONDS.leaderboard,
     tags: [CACHE_TAGS.leaderboard],

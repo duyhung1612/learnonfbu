@@ -1204,7 +1204,7 @@ export function LeaderboardClient(props: Props) {
                       )}
                     </div>
 
-                    {/* Chữ điểm rõ ràng, nổi bật & giữ ngoại lệ 999 */}
+                    {/* Chữ điểm rõ ràng, nổi bật theo thang 10 */}
                     <div className="fbu-lb-score-box rounded-xl px-3 py-2 space-y-0.5">
                       <div
                         data-testid={`leaderboard-top-score-${rank}`}
