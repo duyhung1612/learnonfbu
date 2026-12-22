@@ -61,14 +61,43 @@ export function validateRealVietnameseFullName(
 }
 
 /**
+ * Tách các từ chỉ gồm chữ cái từ họ và tên.
+ * Ưu tiên bỏ phần ghi chú trong ngoặc `()`, `[]`, `{}` nếu bên ngoài vẫn còn chữ;
+ * đồng thời loại bỏ dấu ngoặc và ký tự đặc biệt để không xuất hiện trên avatar.
+ */
+export function extractNameLetterWords(fullName: string): string[] {
+  const normalized = fullName.normalize("NFC").trim();
+  if (!normalized) return [];
+  let withoutBrackets = normalized;
+  for (let i = 0; i < 4; i++) {
+    const next = withoutBrackets
+      .replace(/\([^()]*\)/g, " ")
+      .replace(/\[[^[\]]*\]/g, " ")
+      .replace(/\{[^{}]*\}/g, " ");
+    if (next === withoutBrackets) break;
+    withoutBrackets = next;
+  }
+  const outerWords = withoutBrackets.match(/[\p{L}\p{M}]+/gu);
+  if (outerWords && outerWords.length > 0) {
+    return outerWords;
+  }
+  return normalized.match(/[\p{L}\p{M}]+/gu) ?? [];
+}
+
+/**
  * Lấy 2 chữ cái viết tắt từ họ và tên (chữ đầu từ đầu tiên + chữ đầu từ cuối cùng).
- * Ví dụ: "Test QA" -> "TQ", "Nguyễn Duy Hưng" -> "NH".
+ * Chỉ lấy chữ cái, bỏ qua dấu ngoặc/ký tự đặc biệt và phần ghi chú trong ngoặc nếu còn tên bên ngoài.
+ * Ví dụ: "Test QA" -> "TQ", "Nguyễn Duy Hưng" -> "NH", "ND Hưng (QTV)" -> "NH".
  */
 export function getInitials(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/).filter(Boolean);
+  const parts = extractNameLetterWords(fullName);
   if (parts.length === 0) return "U";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  if (parts.length === 1) {
+    return Array.from(parts[0]).slice(0, 2).join("").toUpperCase();
+  }
+  const first = Array.from(parts[0])[0] ?? "";
+  const last = Array.from(parts[parts.length - 1])[0] ?? "";
+  return `${first}${last}`.toUpperCase();
 }
 
 /**

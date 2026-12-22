@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
+import { extractNameLetterWords } from "@/lib/auth/password";
 import { parseBuyerContact } from "@/lib/class-materials";
 import {
   maskContact,
@@ -35,9 +36,9 @@ export interface TeacherDashboardOrderItem {
 }
 
 function getStudentInitial(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const lastWord = parts[parts.length - 1] || name.trim();
-  return lastWord.charAt(0).toUpperCase() || "?";
+  const parts = extractNameLetterWords(name);
+  const lastWord = parts[parts.length - 1] || "";
+  return (Array.from(lastWord)[0] || "").toUpperCase() || "?";
 }
 
 export function TeacherDashboardOrdersBanner({
