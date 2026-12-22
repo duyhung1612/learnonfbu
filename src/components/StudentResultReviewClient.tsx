@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Bug,
@@ -197,6 +197,63 @@ export function StudentResultReviewClient({
   const isMobileLite = useIsMobileLite(initialIsMobile);
   const { showToast } = useToast();
   const sectionRef = useRef<HTMLElement>(null);
+  const lastBlockToastAtRef = useRef(0);
+
+  const warnBlocked = useCallback(
+    (label: string) => {
+      const now = Date.now();
+      if (now - lastBlockToastAtRef.current < 2000) return;
+      lastBlockToastAtRef.current = now;
+      showToast(
+        `Nội dung đề và đáp án được bảo vệ: không được phép ${label}.`,
+        "err"
+      );
+    },
+    [showToast]
+  );
+
+  function isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return false;
+    if (bugModalRef.current?.contains(target)) return true;
+    return Boolean(
+      target.closest("input, textarea, select, [contenteditable='true']")
+    );
+  }
+
+  function handleBlockedAction(
+    e: React.SyntheticEvent,
+    label: string
+  ) {
+    if (isEditableTarget(e.target)) return;
+    e.preventDefault();
+    warnBlocked(label);
+  }
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (isEditableTarget(e.target)) return;
+      const key = e.key.toLowerCase();
+      if (key === "c") {
+        e.preventDefault();
+        warnBlocked("sao chép");
+      } else if (key === "x") {
+        e.preventDefault();
+        warnBlocked("cắt nội dung");
+      } else if (key === "a") {
+        e.preventDefault();
+        warnBlocked("chọn tất cả nội dung");
+      } else if (key === "s") {
+        e.preventDefault();
+        warnBlocked("lưu trang");
+      } else if (key === "p") {
+        e.preventDefault();
+        warnBlocked("in / xuất PDF trang kết quả");
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [warnBlocked]);
 
   const [filter, setFilter] = useState<ReviewFilter>("ALL");
   const [page, setPage] = useState(1);
@@ -349,8 +406,15 @@ export function StudentResultReviewClient({
       ref={sectionRef}
       id="result-review-section"
       data-testid="result-review-section"
-      className="space-y-4"
     >
+      <div
+        onCopy={(e) => handleBlockedAction(e, "sao chép")}
+        onCut={(e) => handleBlockedAction(e, "cắt nội dung")}
+        onContextMenu={(e) => handleBlockedAction(e, "mở chuột phải")}
+        onDragStart={(e) => handleBlockedAction(e, "kéo nội dung")}
+        style={{ WebkitTouchCallout: "none" }}
+        className="space-y-4 select-none"
+      >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-lg font-bold text-slate-900">
@@ -637,6 +701,7 @@ export function StudentResultReviewClient({
                         alt={`Ảnh minh họa Câu ${q.questionNumber}`}
                         loading="lazy"
                         decoding="async"
+                        draggable={false}
                         className="mx-auto max-h-60 w-auto rounded-lg object-contain"
                       />
                       {isMobileLite && (
@@ -731,6 +796,7 @@ export function StudentResultReviewClient({
         totalItems={filteredItems.length}
         onPageChange={handlePageChange}
       />
+      </div>
 
       {bugModalItem && (
         <div
