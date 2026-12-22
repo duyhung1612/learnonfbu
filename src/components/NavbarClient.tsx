@@ -56,7 +56,7 @@ import { FeedbackComposerModal } from "./FeedbackModal";
 import { NotificationBellButton } from "./AnnouncementCenter";
 import { useColorTheme } from "./ColorThemeProvider";
 import { clearSavedPendingOrderStorage } from "@/lib/pending-order-storage";
-import { PremiumBadge } from "./PremiumBadge";
+import { MultiColorPremiumCrown } from "./PremiumBadge";
 import { COLOR_THEME_META } from "@/lib/color-theme";
 import { isCskhVisibleOnPath } from "@/lib/cskh";
 
@@ -1223,22 +1223,31 @@ export function NavbarClient({
                 {user.isPremium ? (
                   <span className="fbu-premium-avatar-wrap">
                     {user.avatarUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={user.avatarUrl}
-                        alt={
-                          user.role === "STUDENT"
-                            ? `${user.fullName} (Tài khoản Premium)`
-                            : user.fullName
-                        }
-                        className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-white/85"
-                      />
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={user.avatarUrl}
+                          alt={
+                            user.role === "STUDENT"
+                              ? `${user.fullName} (Tài khoản Premium)`
+                              : user.fullName
+                          }
+                          className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-white/85"
+                        />
+                        <span
+                          aria-hidden="true"
+                          className="fbu-premium-crest-surface absolute -right-1 -bottom-1 z-10 flex h-3.5 w-3.5 items-center justify-center rounded-full ring-1 ring-white"
+                        >
+                          <MultiColorPremiumCrown className="h-2.5 w-2.5" />
+                        </span>
+                      </>
                     ) : (
                       <span
                         data-avatar-inner="true"
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-600 via-amber-700 to-amber-900 text-[11px] font-extrabold text-amber-50 ring-1 ring-amber-200/70"
+                        aria-hidden="true"
+                        className="fbu-premium-crest-surface flex h-7 w-7 shrink-0 items-center justify-center rounded-full"
                       >
-                        {getInitials(user.fullName)}
+                        <MultiColorPremiumCrown className="h-[18px] w-[18px]" />
                       </span>
                     )}
                     <span aria-hidden="true" className="fbu-premium-avatar-glint h-2.5 w-2.5 -top-0.5 -right-0.5" />
@@ -1270,7 +1279,6 @@ export function NavbarClient({
                     >
                       {user.fullName}
                     </span>
-                    {user.isPremium && <PremiumBadge size="xs" />}
                   </div>
                   <div className="hidden items-center gap-1 text-[11px] text-slate-500 sm:flex">
                     {!isDenseAdminNav && (
@@ -1321,22 +1329,31 @@ export function NavbarClient({
                         {user.isPremium ? (
                           <span className="fbu-premium-avatar-wrap">
                             {user.avatarUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={user.avatarUrl}
-                                alt={
-                                  user.role === "STUDENT"
-                                    ? `${user.fullName} (Tài khoản Premium)`
-                                    : user.fullName
-                                }
-                                className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-white/90"
-                              />
+                              <>
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={user.avatarUrl}
+                                  alt={
+                                    user.role === "STUDENT"
+                                      ? `${user.fullName} (Tài khoản Premium)`
+                                      : user.fullName
+                                  }
+                                  className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-white/90"
+                                />
+                                <span
+                                  aria-hidden="true"
+                                  className="fbu-premium-crest-surface absolute -right-1 -bottom-1 z-10 flex h-4.5 w-4.5 items-center justify-center rounded-full ring-1.5 ring-white"
+                                >
+                                  <MultiColorPremiumCrown className="h-3 w-3" />
+                                </span>
+                              </>
                             ) : (
                               <span
                                 data-avatar-inner="true"
-                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-600 via-amber-700 to-amber-900 text-sm font-extrabold text-amber-50 ring-1 ring-amber-200/75"
+                                aria-hidden="true"
+                                className="fbu-premium-crest-surface flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
                               >
-                                {getInitials(user.fullName)}
+                                <MultiColorPremiumCrown className="h-6 w-6" />
                               </span>
                             )}
                             <span aria-hidden="true" className="fbu-premium-avatar-glint" />
@@ -1368,7 +1385,6 @@ export function NavbarClient({
                             >
                               {user.fullName}
                             </span>
-                            {user.isPremium && <PremiumBadge size="xs" />}
                           </div>
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
                             <span className="rounded bg-white/90 px-1.5 py-0.5 font-mono font-semibold text-slate-700 ring-1 ring-slate-200/80">
@@ -1944,9 +1960,10 @@ export function NavbarClient({
                           ) : (
                             <span
                               data-avatar-inner="true"
-                              className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-amber-600 via-amber-800 to-[#2a1203] text-lg font-black text-amber-50 shadow-lg ring-1 ring-amber-200/70"
+                              aria-hidden="true"
+                              className="fbu-premium-crest-surface flex h-14 w-14 items-center justify-center rounded-full shadow-lg"
                             >
-                              {getInitials(user.fullName)}
+                              <MultiColorPremiumCrown className="h-8 w-8" />
                             </span>
                           )}
                           <span aria-hidden="true" className="fbu-premium-avatar-glint" />
@@ -1967,12 +1984,12 @@ export function NavbarClient({
                           {getInitials(user.fullName)}
                         </span>
                       )}
-                      {user.isPremium && (
+                      {user.isPremium && user.avatarUrl && (
                         <span
                           aria-hidden="true"
-                          className="absolute -right-0.5 -bottom-0.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#3b1502] bg-gradient-to-br from-yellow-200 via-amber-400 to-amber-600 text-[#3b1502] shadow-sm"
+                          className="fbu-premium-crest-surface absolute -right-0.5 -bottom-0.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#3b1502] shadow-sm"
                         >
-                          <Crown className="h-3.5 w-3.5" />
+                          <MultiColorPremiumCrown className="h-3.5 w-3.5" />
                         </span>
                       )}
                     </div>
@@ -1988,7 +2005,6 @@ export function NavbarClient({
                         >
                           {user.fullName}
                         </span>
-                        {user.isPremium && <PremiumBadge size="xs" />}
                       </div>
                       <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
                         <span className="inline-flex items-center rounded-lg bg-white/20 px-2 py-0.5 font-mono font-bold text-white backdrop-blur-xs">

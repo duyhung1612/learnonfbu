@@ -25,6 +25,7 @@ import {
   type LeaderboardThemeConfig,
 } from "@/lib/leaderboard-theme";
 import { AvatarCharacter, StyledUserName } from "./AvatarCharacter";
+import { MultiColorPremiumCrown } from "./PremiumBadge";
 import { StudentNickname } from "./StudentNickname";
 import {
   LeaderboardStageWrapper,
@@ -161,18 +162,35 @@ function AvatarCircle({
         }`}
       >
         {avatarUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={avatarUrl}
-            alt={fullName}
-            className={`${cls} shrink-0 rounded-full object-cover ring-1 ring-white/90`}
-          />
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={avatarUrl}
+              alt={fullName}
+              className={`${cls} shrink-0 rounded-full object-cover ring-1 ring-white/90`}
+            />
+            <span
+              aria-hidden="true"
+              className="fbu-premium-crest-surface absolute -right-0.5 -bottom-0.5 z-10 flex h-3.5 w-3.5 items-center justify-center rounded-full ring-1 ring-white"
+            >
+              <MultiColorPremiumCrown className="h-2.5 w-2.5" />
+            </span>
+          </>
         ) : (
           <span
             data-avatar-inner="true"
-            className={`${cls} inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-600 via-amber-700 to-amber-950 font-bold text-amber-50 ring-1 ring-amber-200/75`}
+            aria-hidden="true"
+            className={`${cls} fbu-premium-crest-surface inline-flex shrink-0 items-center justify-center rounded-full`}
           >
-            {initials || "F"}
+            <MultiColorPremiumCrown
+              className={
+                size === "lg"
+                  ? "h-8 w-8"
+                  : size === "xs"
+                  ? "h-4.5 w-4.5"
+                  : "h-5 w-5"
+              }
+            />
           </span>
         )}
         {size !== "xs" && (

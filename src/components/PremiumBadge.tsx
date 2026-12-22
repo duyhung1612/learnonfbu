@@ -2,7 +2,7 @@
 
 import { useId } from "react";
 
-function MultiColorPremiumCrown({ className }: { className: string }) {
+export function MultiColorPremiumCrown({ className }: { className: string }) {
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, "");
   const gradId = `fbu-crown-gold-${safeId}`;

@@ -94,7 +94,7 @@ import {
   type NicknameColorKey,
   type NicknameIconKey,
 } from "@/lib/nickname";
-import { PremiumBadge } from "./PremiumBadge";
+import { MultiColorPremiumCrown, PremiumBadge } from "./PremiumBadge";
 import { AnimatedModal, StaggerCard, UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
 import { ProfileSloganControl } from "./ProfileSloganControl";
@@ -1442,11 +1442,15 @@ export function StudentProfileClient(props: ProfileProps) {
                   }
                   className={`flex h-full w-full items-center justify-center rounded-full text-xl font-extrabold text-white transition group-hover:brightness-95 ${
                     isPremium
-                      ? "bg-gradient-to-br from-amber-600 via-amber-700 to-amber-950 text-amber-50 ring-1 ring-amber-200/75"
+                      ? "fbu-premium-crest-surface"
                       : "bg-blue-700 ring-2 ring-blue-200"
                   }`}
                 >
-                  {getInitials(fullName || props.user.fullName)}
+                  {isPremium ? (
+                    <MultiColorPremiumCrown className="h-9 w-9 sm:h-10 sm:w-10" />
+                  ) : (
+                    getInitials(fullName || props.user.fullName)
+                  )}
                 </div>
               )}
 
@@ -1506,8 +1510,8 @@ export function StudentProfileClient(props: ProfileProps) {
                 name={fullName || props.user.fullName}
                 effectKey={activeEquippedCharacter.nameEffect}
                 isPremium={isPremium}
-                showPremiumBadge={isPremium && !isStudent}
-                suppressLeadingCrown={isPremium && isStudent}
+                showPremiumBadge={false}
+                suppressLeadingCrown={isPremium}
                 badgeSize="sm"
                 className="text-lg font-extrabold break-words sm:text-xl"
               />
