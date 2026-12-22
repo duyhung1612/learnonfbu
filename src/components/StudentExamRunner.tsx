@@ -40,7 +40,7 @@ import {
 import { useScrollLock } from "@/lib/scroll-lock";
 import { stripDocumentHeaderFooterNoise } from "@/lib/question-text-sanitizer";
 import {
-  ESSAY_SUBTYPE_LABELS,
+  getEssaySubtypeLabel,
   SECTION_LABELS,
   SECTION_ORDER,
 } from "@/lib/exam-sections";
@@ -3916,7 +3916,10 @@ export function StudentExamRunner({
             )}
             {q.questionType === "ESSAY" && q.essaySubtype && (
               <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-800">
-                {ESSAY_SUBTYPE_LABELS[q.essaySubtype]}
+                {getEssaySubtypeLabel(q.essaySubtype, {
+                  content: q.content,
+                  promptHint: q.essayPromptHint,
+                })}
               </span>
             )}
           </div>
@@ -4924,7 +4927,11 @@ export function StudentExamRunner({
 
                     {isNewEssaySub && q.essaySubtype && (
                       <div className="rounded-xl border border-purple-200 bg-purple-50/50 px-3.5 py-2 text-xs font-bold text-purple-900">
-                        Dạng bài: {ESSAY_SUBTYPE_LABELS[q.essaySubtype]}
+                        Dạng bài:{" "}
+                        {getEssaySubtypeLabel(q.essaySubtype, {
+                          content: q.content,
+                          promptHint: q.essayPromptHint,
+                        })}
                       </div>
                     )}
 

@@ -13,6 +13,7 @@ import {
   isAttemptHardExpired,
   isEssayAutoMatch,
   resolveAttemptQuestionTimings,
+  roundScore2,
 } from "@/lib/grading";
 import { MatchingPairItem } from "@/lib/parsers/types";
 import { SECTION_LABELS } from "@/lib/exam-sections";
@@ -182,12 +183,15 @@ export default async function TeacherAttemptDetailPage({
     (q) => q.questionType === "ESSAY"
   );
   const essaySec = breakdown.sectionBreakdown.find((s) => s.type === "ESSAY");
+  const essaySectionMaxPoints = roundScore2(
+    essaySec ? essaySec.maxPoints : essayQuestions.length > 0 ? 2 : 0
+  );
   const maxPerEssayQuestion =
-    essayQuestions.length > 0 && essaySec
-      ? essaySec.maxPoints / essayQuestions.length
-      : essayQuestions.length > 0
-      ? 2 / essayQuestions.length
-      : 0;
+    essayQuestions.length > 0 ? essaySectionMaxPoints / essayQuestions.length : 0;
+  const maxPerEssayDisplay =
+    Math.abs(roundScore2(maxPerEssayQuestion) - maxPerEssayQuestion) > 0.0001
+      ? Number(maxPerEssayQuestion.toFixed(4))
+      : roundScore2(maxPerEssayQuestion);
 
   const essayRows: EssayGradingRow[] = essayQuestions.map((q) => {
     const ans = answerMap.get(q.id);
@@ -199,10 +203,22 @@ export default async function TeacherAttemptDetailPage({
       q.essaySampleAnswer,
       acceptable
     );
-    const effectiveRatio =
-      ans?.manualScoreRatio !== null && ans?.manualScoreRatio !== undefined
-        ? ans.manualScoreRatio
-        : ans?.autoScoreRatio ?? (autoMatched ? 1 : 0);
+    const effectiveRatio = Math.max(
+      0,
+      Math.min(
+        1,
+        ans?.manualScoreRatio !== null && ans?.manualScoreRatio !== undefined
+          ? ans.manualScoreRatio
+          : autoMatched
+          ? 1
+          : ans?.autoScoreRatio ?? 0
+      )
+    );
+    const rawEarned = effectiveRatio * maxPerEssayQuestion;
+    const earnedDisplay =
+      Math.abs(roundScore2(rawEarned) - rawEarned) > 0.0001
+        ? Number(rawEarned.toFixed(4))
+        : roundScore2(rawEarned);
 
     return {
       questionId: q.id,
@@ -216,8 +232,10 @@ export default async function TeacherAttemptDetailPage({
       studentAnswer: ans?.textAnswer || "",
       autoMatched,
       essayStatus: ans?.essayStatus || null,
-      initialPoints: Math.round(effectiveRatio * maxPerEssayQuestion * 100) / 100,
-      maxPoints: Math.round(maxPerEssayQuestion * 100) / 100,
+      initialRatio: effectiveRatio,
+      initialPoints: earnedDisplay,
+      maxPoints: maxPerEssayDisplay,
+      maxPointsRaw: maxPerEssayQuestion,
       initialFeedback: ans?.teacherFeedback || "",
       timeSpentSeconds: ans?.timeSpentSeconds ?? 0,
     };
@@ -410,35 +428,69 @@ export default async function TeacherAttemptDetailPage({
 
               {tabSummary.events.length > 0 ? (
                 <div className="overflow-hidden rounded-xl border border-amber-200 bg-white">
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[560px] text-left text-xs">
+                  <div className="divide-y divide-slate-200 md:hidden">
+                    {tabSummary.events.map((ev, idx) => (
+                      <div key={`m-${ev.id}-${idx}`} className="space-y-1.5 p-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900">Lần {idx + 1}</span>
+                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-mono text-[11px] font-bold text-amber-950">
+                            Thời gian rời: {formatTabLeaveDurationVerbose(ev.durationSeconds)}
+                          </span>
+                        </div>
+                        <div className="space-y-0.5 text-[11px] text-slate-700">
+                          <div className="flex flex-wrap justify-between gap-x-2">
+                            <span className="font-semibold text-slate-500">Rời lúc:</span>
+                            <span className="font-mono text-slate-900 tabular-nums">
+                              {formatTabEventTimestamp(ev.leftAt)}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap justify-between gap-x-2">
+                            <span className="font-semibold text-slate-500">Quay lại lúc:</span>
+                            <span className="font-mono text-slate-800 tabular-nums">
+                              {ev.returnedAt
+                                ? formatTabEventTimestamp(ev.returnedAt)
+                                : "Chưa ghi nhận quay lại"}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap justify-between gap-x-2">
+                            <span className="font-semibold text-slate-500">Ghi chú:</span>
+                            <span className="min-w-0 break-words text-right text-slate-600">
+                              {ev.reason}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="hidden md:block overflow-x-hidden">
+                    <table className="w-full table-auto text-left text-xs">
                       <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase text-slate-500">
                         <tr>
-                          <th className="px-3 py-2 whitespace-nowrap">Lần</th>
-                          <th className="px-3 py-2 whitespace-nowrap">Rời lúc</th>
-                          <th className="px-3 py-2 whitespace-nowrap">Quay lại lúc</th>
-                          <th className="px-3 py-2 whitespace-nowrap">Thời gian rời</th>
-                          <th className="px-3 py-2 whitespace-nowrap">Ghi chú</th>
+                          <th className="px-2.5 py-2 whitespace-nowrap">Lần</th>
+                          <th className="px-2.5 py-2 whitespace-nowrap">Rời lúc</th>
+                          <th className="px-2.5 py-2 whitespace-nowrap">Quay lại lúc</th>
+                          <th className="px-2.5 py-2 whitespace-nowrap">Thời gian rời</th>
+                          <th className="px-2.5 py-2">Ghi chú</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {tabSummary.events.map((ev, idx) => (
                           <tr key={`${ev.id}-${idx}`}>
-                            <td className="px-3 py-2 font-bold text-slate-800 whitespace-nowrap">
+                            <td className="px-2.5 py-2 font-bold text-slate-800 whitespace-nowrap">
                               Lần {idx + 1}
                             </td>
-                            <td className="px-3 py-2 font-mono text-slate-800 whitespace-nowrap">
+                            <td className="px-2.5 py-2 font-mono text-slate-800 whitespace-nowrap tabular-nums">
                               {formatTabEventTimestamp(ev.leftAt)}
                             </td>
-                            <td className="px-3 py-2 font-mono text-slate-700 whitespace-nowrap">
+                            <td className="px-2.5 py-2 font-mono text-slate-700 whitespace-nowrap tabular-nums">
                               {ev.returnedAt
                                 ? formatTabEventTimestamp(ev.returnedAt)
                                 : "Chưa ghi nhận quay lại"}
                             </td>
-                            <td className="px-3 py-2 font-mono font-bold text-amber-900 whitespace-nowrap">
+                            <td className="px-2.5 py-2 font-mono font-bold text-amber-900 whitespace-nowrap tabular-nums">
                               {formatTabLeaveDurationVerbose(ev.durationSeconds)}
                             </td>
-                            <td className="px-3 py-2 text-slate-600">{ev.reason}</td>
+                            <td className="px-2.5 py-2 break-words text-slate-600">{ev.reason}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -535,6 +587,7 @@ export default async function TeacherAttemptDetailPage({
               attemptId={full.id}
               essayGradingStatus={full.essayGradingStatus}
               userRole={user.role}
+              essaySectionMaxPoints={essaySectionMaxPoints}
               essayGradingHistory={
                 Array.isArray(full.essayGradingHistory)
                   ? (full.essayGradingHistory as unknown as EssayGradingHistoryEntry[])

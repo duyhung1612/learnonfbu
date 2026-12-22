@@ -16,6 +16,7 @@ import {
   computeAttemptBreakdown,
   computeMatchingRatio,
   formatDuration,
+  isEssayAutoMatch,
 } from "@/lib/grading";
 import { MatchingPairItem } from "@/lib/parsers/types";
 import { SECTION_LABELS } from "@/lib/exam-sections";
@@ -214,16 +215,31 @@ export default async function StudentResultPage({
               essaySec && essayQsCount > 0
                 ? essaySec.maxPoints / essayQsCount
                 : 0;
+            const acceptable = Array.isArray(q.essayAcceptableAnswers)
+              ? (q.essayAcceptableAnswers as string[])
+              : [];
+            const autoMatched = isEssayAutoMatch(
+              ans?.textAnswer,
+              q.essaySampleAnswer,
+              acceptable
+            );
             const ratio =
               ans?.manualScoreRatio !== null &&
               ans?.manualScoreRatio !== undefined
                 ? ans.manualScoreRatio
+                : autoMatched
+                ? 1
                 : ans?.autoScoreRatio ?? 0;
             const clampedRatio = Math.max(0, Math.min(1, ratio));
-            const earned = Math.round(ratio * maxPts * 100) / 100;
-            const acceptable = Array.isArray(q.essayAcceptableAnswers)
-              ? (q.essayAcceptableAnswers as string[])
-              : [];
+            const rawEarned = clampedRatio * maxPts;
+            const earned =
+              Math.abs(Math.round(rawEarned * 100) / 100 - rawEarned) > 0.0001
+                ? Number(rawEarned.toFixed(4))
+                : Math.round(rawEarned * 100) / 100;
+            const maxPtsDisplay =
+              Math.abs(Math.round(maxPts * 100) / 100 - maxPts) > 0.0001
+                ? Number(maxPts.toFixed(4))
+                : Math.round(maxPts * 100) / 100;
 
             return {
               id: q.id,
@@ -234,7 +250,7 @@ export default async function StudentResultPage({
               isCorrect: clampedRatio >= 0.999,
               essaySubtype: q.essaySubtype,
               essayEarned: earned,
-              essayMaxPts: Math.round(maxPts * 100) / 100,
+              essayMaxPts: maxPtsDisplay,
               essayTextAnswer: ans?.textAnswer?.trim() || "",
               essaySampleAnswer: q.essaySampleAnswer,
               essayAcceptable: acceptable,

@@ -23,15 +23,55 @@ export const PROTECTED_SHORTCUT_LABELS: Record<
  * chọn chữ, copy/cắt hoặc chuột phải bên trong ô tự luận / góp ý / chọn đáp án.
  */
 export function isEditableContentTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false;
-  if (target instanceof HTMLElement && target.isContentEditable) return true;
-  if (target.closest("[contenteditable='true']")) return true;
-  const formEl = target.closest("input, textarea, select");
+  let el: Element | null = null;
+  if (target instanceof Element) {
+    el = target;
+  } else if (target instanceof Node) {
+    el = target.parentElement;
+  }
+  if (!el) return false;
+  if (el instanceof HTMLElement && el.isContentEditable) return true;
+  if (el.closest("[contenteditable='true']")) return true;
+  const formEl = el.closest("input, textarea, select");
   if (!formEl) return false;
   if (formEl.tagName === "INPUT") {
     return (formEl as HTMLInputElement).type !== "hidden";
   }
   return true;
+}
+
+export function isCopyProtectedContentPath(rawPathname: string | null | undefined): boolean {
+  const path = rawPathname || "/";
+  if (path === "/") return true;
+  if (path.startsWith("/teacher") || path.startsWith("/admin")) {
+    return false;
+  }
+  return (
+    path === "/student" ||
+    path.startsWith("/student/") ||
+    path === "/kho-de" ||
+    path.startsWith("/kho-de/") ||
+    path === "/exams" ||
+    path.startsWith("/exams/") ||
+    path === "/exam-bank" ||
+    path.startsWith("/exam-bank/") ||
+    path === "/bank" ||
+    path.startsWith("/bank/") ||
+    path === "/practice" ||
+    path.startsWith("/practice/") ||
+    path === "/mock-exam" ||
+    path.startsWith("/mock-exam/") ||
+    path === "/thi-thu" ||
+    path.startsWith("/thi-thu/") ||
+    path === "/bang-phong-than" ||
+    path.startsWith("/bang-phong-than/") ||
+    path === "/leaderboard" ||
+    path.startsWith("/leaderboard/") ||
+    path === "/results" ||
+    path.startsWith("/results/") ||
+    path === "/ket-qua" ||
+    path.startsWith("/ket-qua/")
+  );
 }
 
 /**

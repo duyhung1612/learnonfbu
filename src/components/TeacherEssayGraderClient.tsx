@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2, Save, ShieldCheck } from "lucide-react";
 import { EssaySubtypeKind } from "@/lib/parsers/types";
-import { ESSAY_SUBTYPE_LABELS } from "@/lib/exam-sections";
+import { getEssaySubtypeLabel } from "@/lib/exam-sections";
 import { useToast } from "./ToastProvider";
 
 export interface EssayGradingRow {
@@ -19,8 +19,10 @@ export interface EssayGradingRow {
   studentAnswer: string;
   autoMatched: boolean;
   essayStatus: string | null;
+  initialRatio?: number;
   initialPoints: number;
   maxPoints: number;
+  maxPointsRaw?: number;
   initialFeedback: string;
   timeSpentSeconds: number;
 }
@@ -43,6 +45,7 @@ export function TeacherEssayGraderClient(props: {
   attemptId: string;
   essayGradingStatus: string | null;
   userRole: string;
+  essaySectionMaxPoints?: number;
   essayGradingHistory?: EssayGradingHistoryEntry[];
   rows: EssayGradingRow[];
 }) {
@@ -55,9 +58,34 @@ export function TeacherEssayGraderClient(props: {
   const isLockedForTeacher = isFinalized && props.userRole !== "ADMIN";
   const historyList = props.essayGradingHistory || [];
 
+  function getRowMaxRaw(row: EssayGradingRow): number {
+    return typeof row.maxPointsRaw === "number" && row.maxPointsRaw > 0
+      ? row.maxPointsRaw
+      : row.maxPoints;
+  }
+
+  function getRowRatio(row: EssayGradingRow): number {
+    if (typeof row.initialRatio === "number" && Number.isFinite(row.initialRatio)) {
+      return Math.max(0, Math.min(1, row.initialRatio));
+    }
+    const maxRaw = getRowMaxRaw(row);
+    if (maxRaw <= 0) return 0;
+    return Math.max(0, Math.min(1, row.initialPoints / maxRaw));
+  }
+
+  function formatPerQuestionMax(val: number): string {
+    const r2 = Math.round(val * 100) / 100;
+    if (Math.abs(r2 - val) > 0.0001) {
+      return val.toFixed(4);
+    }
+    return r2.toFixed(2);
+  }
+
   function updateItem(
     questionId: string,
-    patch: Partial<Pick<EssayGradingRow, "initialPoints" | "initialFeedback">>
+    patch: Partial<
+      Pick<EssayGradingRow, "initialPoints" | "initialRatio" | "initialFeedback">
+    >
   ) {
     setItems((prev) =>
       prev.map((row) =>
@@ -77,14 +105,16 @@ export function TeacherEssayGraderClient(props: {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             finalize,
-            grades: items.map((row) => ({
-              questionId: row.questionId,
-              scorePoints: Math.max(
-                0,
-                Math.min(row.maxPoints, row.initialPoints)
-              ),
-              feedback: row.initialFeedback,
-            })),
+            grades: items.map((row) => {
+              const ratio = getRowRatio(row);
+              const maxRaw = getRowMaxRaw(row);
+              return {
+                questionId: row.questionId,
+                scorePoints: Number((ratio * maxRaw).toFixed(4)),
+                scoreRatio: ratio,
+                feedback: row.initialFeedback,
+              };
+            }),
           }),
         }
       );
@@ -102,10 +132,19 @@ export function TeacherEssayGraderClient(props: {
     }
   }
 
-  const totalEssayScore =
-    Math.round(items.reduce((s, r) => s + r.initialPoints, 0) * 100) / 100;
   const maxTotalEssay =
-    Math.round(items.reduce((s, r) => s + r.maxPoints, 0) * 100) / 100;
+    typeof props.essaySectionMaxPoints === "number" &&
+    Number.isFinite(props.essaySectionMaxPoints)
+      ? Math.round(props.essaySectionMaxPoints * 100) / 100
+      : Math.round(items.reduce((s, r) => s + getRowMaxRaw(r), 0) * 100) / 100;
+  const totalEssayScore =
+    items.length > 0
+      ? Math.round(
+          (items.reduce((s, r) => s + getRowRatio(r), 0) / items.length) *
+            maxTotalEssay *
+            100
+        ) / 100
+      : 0;
 
   return (
     <section className="rounded-2xl border border-purple-200 bg-white p-6 shadow-sm space-y-5">
@@ -164,7 +203,11 @@ export function TeacherEssayGraderClient(props: {
                 </span>
                 {item.subtype && (
                   <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-semibold text-purple-800">
-                    {ESSAY_SUBTYPE_LABELS[item.subtype]}
+                    {getEssaySubtypeLabel(item.subtype, {
+                      content: item.content,
+                      promptHint: item.promptHint,
+                      sampleAnswer: item.sampleAnswer,
+                    })}
                   </span>
                 )}
                 {item.timeSpentSeconds > 0 && (
@@ -227,20 +270,26 @@ export function TeacherEssayGraderClient(props: {
             <div className="grid gap-3 sm:grid-cols-[240px_1fr] items-end pt-1">
               <div>
                 <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Điểm câu này (tối đa {item.maxPoints.toFixed(2)}đ)
+                  Điểm câu này (tối đa {formatPerQuestionMax(getRowMaxRaw(item))}đ)
                 </label>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="number"
-                    step="0.05"
+                    step="0.01"
                     min={0}
-                    max={item.maxPoints}
+                    max={Number(getRowMaxRaw(item).toFixed(4))}
                     disabled={isLockedForTeacher}
                     value={item.initialPoints}
                     onChange={(e) => {
                       const val = Number.parseFloat(e.target.value);
+                      const maxRaw = getRowMaxRaw(item);
+                      const safeVal = Number.isFinite(val)
+                        ? Math.max(0, Math.min(maxRaw, val))
+                        : 0;
                       updateItem(item.questionId, {
-                        initialPoints: Number.isFinite(val) ? val : 0,
+                        initialPoints: safeVal,
+                        initialRatio:
+                          maxRaw > 0 ? Math.max(0, Math.min(1, safeVal / maxRaw)) : 0,
                       });
                     }}
                     className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-bold text-blue-700 outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
@@ -248,11 +297,13 @@ export function TeacherEssayGraderClient(props: {
                   <button
                     type="button"
                     disabled={isLockedForTeacher}
-                    onClick={() =>
+                    onClick={() => {
+                      const maxRaw = getRowMaxRaw(item);
                       updateItem(item.questionId, {
-                        initialPoints: Number(item.maxPoints.toFixed(2)),
-                      })
-                    }
+                        initialPoints: Number(formatPerQuestionMax(maxRaw)),
+                        initialRatio: 1,
+                      });
+                    }}
                     className="whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
                   >
                     Đúng (Max)
@@ -261,7 +312,10 @@ export function TeacherEssayGraderClient(props: {
                     type="button"
                     disabled={isLockedForTeacher}
                     onClick={() =>
-                      updateItem(item.questionId, { initialPoints: 0 })
+                      updateItem(item.questionId, {
+                        initialPoints: 0,
+                        initialRatio: 0,
+                      })
                     }
                     className="whitespace-nowrap rounded-lg border border-red-200 bg-red-50 px-2 py-1.5 text-[11px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
                   >

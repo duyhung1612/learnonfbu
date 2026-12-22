@@ -712,7 +712,7 @@ export async function saveAttemptAnswers(params: {
       const textVal = item.textAnswer ?? existing?.textAnswer ?? "";
       const shouldLockPractice =
         attempt.exam.revealMode === "PRACTICE_IMMEDIATE" &&
-        (Boolean(item.lockPractice) || item.isDraft !== true);
+        (Boolean(item.lockPractice) || item.isDraft === false);
 
       let autoMatched: boolean | null = null;
       if (shouldLockPractice) {

@@ -73,9 +73,10 @@ export function normalizeFillBlankForMatch(
     .replace(/([$€£¥₫])\s+(?=\d)/g, "$1")
     .replace(/(\d)\s+%/g, "$1%")
     .replace(/(\d)\s*[,.]\s*(?=\d)/g, "$1.")
-    .replace(/\s+([.,;?!])/g, "$1")
+    .replace(/\s+([.,;?!:])/g, "$1")
     .replace(/\s*[,;]+\s*/g, ", ")
-    .replace(/[.,;\s]+$/g, "")
+    .replace(/^[“"]([^“”"]+)[”"]$/g, "$1")
+    .replace(/[.,;?!:\s]+$/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -136,9 +137,10 @@ export function normalizeNumericTokensForMatch(
     .replace(/\d+(?:[.,]\d+|\s\d{3})+/g, (match) =>
       normalizeSingleNumericToken(match)
     )
-    .replace(/\s+([.,;?!])/g, "$1")
+    .replace(/\s+([.,;?!:])/g, "$1")
     .replace(/\s*[,;]+\s*/g, ", ")
-    .replace(/[.,;\s]+$/g, "")
+    .replace(/^[“"]([^“”"]+)[”"]$/g, "$1")
+    .replace(/[.,;?!:\s]+$/g, "")
     .replace(/\s+/g, " ")
     .trim();
 
@@ -232,9 +234,12 @@ export function computeAttemptBreakdown(params: {
     sectionId?: string | null;
     questionType: ExamSectionType;
     matchingPairs?: unknown;
+    essaySampleAnswer?: string | null;
+    essayAcceptableAnswers?: unknown;
   }>;
   answers: Array<{
     questionId: string;
+    textAnswer?: string | null;
     isCorrect: boolean | null;
     autoScoreRatio: number | null;
     manualScoreRatio: number | null;
@@ -293,9 +298,21 @@ export function computeAttemptBreakdown(params: {
         if (!ans || ans.essayStatus === "NEEDS_TEACHER_REVIEW" || !ans.essayStatus) {
           anyEssayNeedsReview = true;
         }
+        const hasEssayKey =
+          q.essaySampleAnswer !== undefined ||
+          q.essayAcceptableAnswers !== undefined;
+        const liveMatched = hasEssayKey
+          ? isEssayAutoMatch(
+              ans?.textAnswer,
+              q.essaySampleAnswer,
+              q.essayAcceptableAnswers
+            )
+          : false;
         const ratio =
           ans?.manualScoreRatio !== null && ans?.manualScoreRatio !== undefined
             ? ans.manualScoreRatio
+            : liveMatched
+            ? 1
             : ans?.autoScoreRatio ?? 0;
         const clamped = Math.max(0, Math.min(1, ratio));
         ratioSum += clamped;

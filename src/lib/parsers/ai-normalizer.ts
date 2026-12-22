@@ -35,6 +35,10 @@ import {
   stripDocumentHeaderFooterNoise,
 } from "../question-text-sanitizer";
 import {
+  isLikelySentenceRewritePrompt,
+  isSentenceReorderPrompt,
+} from "../exam-sections";
+import {
   AiImportReport,
   ChoiceLabel,
   finalizeAiUncertainty,
@@ -651,9 +655,13 @@ export async function runAiExamImportNormalizer(params: {
       ) {
         essaySubtype = "VI_TO_EN";
         changes.push("Nhận diện dạng Tự luận: Việt → Anh");
-      } else if (/rewrite|viết\s*lại/i.test(instructionPart)) {
+      } else if (isLikelySentenceRewritePrompt(q.content, essaySampleAnswer)) {
         essaySubtype = "SENTENCE_REWRITE";
-        changes.push("Nhận diện dạng Tự luận: Viết lại câu");
+        changes.push(
+          isSentenceReorderPrompt(q.content, essaySampleAnswer)
+            ? "Nhận diện dạng Tự luận: Sắp xếp câu tiếng Anh"
+            : "Nhận diện dạng Tự luận: Viết lại câu"
+        );
       } else if (!essaySubtype) {
         if (/\b(?:dịch|translate)\b/i.test(instructionPart)) {
           essaySubtype = /english|anh/i.test(instructionPart)

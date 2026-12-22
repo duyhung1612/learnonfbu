@@ -1739,6 +1739,26 @@ body {
   }
 }
 
+/* Chống kéo chuột bôi đen / nhấn giữ chọn / copy nội dung với khách & học sinh
+   (Giáo viên / Admin có data-copy-role="staff" nên không bị chặn);
+   luôn cho phép gõ và chọn chữ bình thường trong ô nhập liệu / tự luận / tìm kiếm. */
+html[data-copy-role="restricted"] body.fbu-copy-locked,
+html[data-copy-role="restricted"] body.fbu-copy-locked *:not(input):not(textarea):not(select):not([contenteditable="true"]):not([contenteditable="true"] *) {
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
+html[data-copy-role="restricted"] body.fbu-copy-locked input,
+html[data-copy-role="restricted"] body.fbu-copy-locked textarea,
+html[data-copy-role="restricted"] body.fbu-copy-locked select,
+html[data-copy-role="restricted"] body.fbu-copy-locked [contenteditable="true"],
+html[data-copy-role="restricted"] body.fbu-copy-locked [contenteditable="true"] * {
+  -webkit-touch-callout: default !important;
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+
 /* Chống nhấn giữ chọn/copy/lưu ảnh trên điện thoại (iOS Safari, Android Chrome, Zalo WebView)
    nhưng luôn cho phép gõ và chọn chữ trong ô nhập liệu / tự luận. */
 [data-protected-print="true"],

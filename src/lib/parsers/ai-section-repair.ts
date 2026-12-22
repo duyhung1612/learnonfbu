@@ -23,6 +23,7 @@ import {
   QuestionKind,
   validateParsedQuestion,
 } from "./types";
+import { isLikelySentenceRewritePrompt } from "../exam-sections";
 
 const VIETNAMESE_DIACRITIC_RE =
   /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
@@ -482,12 +483,14 @@ function repairMcqOrListeningSnippet(params: {
 }
 
 function inferEssaySubtype(stem: string, answer: string, fallback: EssaySubtypeKind): EssaySubtypeKind {
-  if (/(?:viết\s*lại|rewrite|rephrase)/i.test(stem)) return "SENTENCE_REWRITE";
   if (/(?:sang\s*tiếng\s*anh|to\s*english|việt\s*(?:->|→|-|sang)\s*anh)/i.test(stem)) {
     return "VI_TO_EN";
   }
   if (/(?:sang\s*tiếng\s*việt|to\s*vietnamese|anh\s*(?:->|→|-|sang)\s*việt)/i.test(stem)) {
     return "EN_TO_VI";
+  }
+  if (isLikelySentenceRewritePrompt(stem, answer)) {
+    return "SENTENCE_REWRITE";
   }
   const stemVi = VIETNAMESE_DIACRITIC_RE.test(stem);
   const ansVi = VIETNAMESE_DIACRITIC_RE.test(answer);

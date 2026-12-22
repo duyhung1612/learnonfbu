@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { useToast } from "./ToastProvider";
 import {
   PROTECTED_SHORTCUT_LABELS,
   classifyProtectedContentShortcut,
+  isCopyProtectedContentPath,
   isEditableContentTarget,
 } from "@/lib/content-protection";
 
@@ -129,7 +131,7 @@ function silenceProductionDebugConsole(): void {
   }
 }
 
-function isCopyProtectedContentPath(): boolean {
+function isCopyProtectedHere(pathname?: string | null): boolean {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return false;
   }
@@ -139,37 +141,7 @@ function isCopyProtectedContentPath(): boolean {
   ) {
     return true;
   }
-  const path = window.location.pathname || "/";
-  if (path === "/") return true;
-  if (path.startsWith("/teacher") || path.startsWith("/admin")) {
-    return false;
-  }
-  return (
-    path === "/student" ||
-    path.startsWith("/student/") ||
-    path === "/kho-de" ||
-    path.startsWith("/kho-de/") ||
-    path === "/exams" ||
-    path.startsWith("/exams/") ||
-    path === "/exam-bank" ||
-    path.startsWith("/exam-bank/") ||
-    path === "/bank" ||
-    path.startsWith("/bank/") ||
-    path === "/practice" ||
-    path.startsWith("/practice/") ||
-    path === "/mock-exam" ||
-    path.startsWith("/mock-exam/") ||
-    path === "/thi-thu" ||
-    path.startsWith("/thi-thu/") ||
-    path === "/bang-phong-than" ||
-    path.startsWith("/bang-phong-than/") ||
-    path === "/leaderboard" ||
-    path.startsWith("/leaderboard/") ||
-    path === "/results" ||
-    path.startsWith("/results/") ||
-    path === "/ket-qua" ||
-    path.startsWith("/ket-qua/")
-  );
+  return isCopyProtectedContentPath(pathname ?? window.location.pathname);
 }
 
 /**
@@ -183,11 +155,24 @@ export function DevToolsGuard({
   userRole?: "ADMIN" | "TEACHER" | "STUDENT" | null;
 }) {
   const { showToast } = useToast();
+  const pathname = usePathname();
   const lastWarnAtRef = useRef(0);
   const lastDockedWarnAtRef = useRef(0);
   const dockedWasOpenRef = useRef(false);
   const consoleWarnedRef = useRef(false);
   const isStaff = userRole === "TEACHER" || userRole === "ADMIN";
+
+  useEffect(() => {
+    const html = document.documentElement;
+    html.dataset.copyRole = isStaff ? "staff" : "restricted";
+    const shouldLock = !isStaff && isCopyProtectedHere(pathname);
+    document.body.classList.toggle("fbu-copy-locked", shouldLock);
+    return () => {
+      if (isStaff) {
+        document.body.classList.remove("fbu-copy-locked");
+      }
+    };
+  }, [isStaff, pathname]);
 
   useEffect(() => {
     if (!consoleWarnedRef.current) {
@@ -221,7 +206,7 @@ export function DevToolsGuard({
         (contentKind === "COPY" ||
           contentKind === "CUT" ||
           contentKind === "SELECT_ALL") &&
-        isCopyProtectedContentPath()
+        isCopyProtectedHere(window.location.pathname)
       ) {
         if (isEditableContentTarget(event.target)) return;
         event.preventDefault();
@@ -378,7 +363,7 @@ export function DevToolsGuard({
 
     const handleClipboardGuard = (event: ClipboardEvent) => {
       if (isStaff) return;
-      if (!isCopyProtectedContentPath()) return;
+      if (!isCopyProtectedHere(window.location.pathname)) return;
       if (isEditableContentTarget(event.target)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -393,14 +378,29 @@ export function DevToolsGuard({
       notifyRestricted(`Nội dung được bảo vệ: không được phép ${label}.`);
     };
 
+    const handleSelectStart = (event: Event) => {
+      if (isStaff) return;
+      if (!isCopyProtectedHere(window.location.pathname)) return;
+      if (isEditableContentTarget(event.target)) return;
+      event.preventDefault();
+    };
+
     const handleDragStart = (event: DragEvent) => {
       if (isStaff) return;
       if (event.target instanceof HTMLImageElement) {
+        event.preventDefault();
+        return;
+      }
+      if (
+        isCopyProtectedHere(window.location.pathname) &&
+        !isEditableContentTarget(event.target)
+      ) {
         event.preventDefault();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown, { capture: true });
+    window.addEventListener("selectstart", handleSelectStart, { capture: true });
     window.addEventListener("copy", handleClipboardGuard, { capture: true });
     window.addEventListener("cut", handleClipboardGuard, { capture: true });
     window.addEventListener("contextmenu", handleContextMenu, { capture: true });
@@ -415,6 +415,9 @@ export function DevToolsGuard({
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown, { capture: true });
+      window.removeEventListener("selectstart", handleSelectStart, {
+        capture: true,
+      });
       window.removeEventListener("copy", handleClipboardGuard, { capture: true });
       window.removeEventListener("cut", handleClipboardGuard, { capture: true });
       window.removeEventListener("contextmenu", handleContextMenu, {

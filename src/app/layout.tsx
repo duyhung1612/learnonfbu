@@ -232,18 +232,24 @@ export default async function RootLayout({
     /</g,
     "\\u003c"
   );
+  const isStaffRole = user?.role === "TEACHER" || user?.role === "ADMIN";
 
   return (
     <html
       lang="vi"
       data-scroll-behavior="smooth"
       data-color-theme={initialTheme}
+      data-copy-role={isStaffRole ? "staff" : "restricted"}
       data-reduce-motion={reduceMotion ? "true" : undefined}
       className={`${beVietnam.variable} ${plusJakarta.variable} ${jetbrainsMono.variable} h-full antialiased${
         initialTheme === "DARK" ? " dark" : ""
       }`}
     >
-      <body className="min-h-full flex flex-col bg-[var(--background)] text-[var(--foreground)]">
+      <body
+        className={`${
+          isStaffRole ? "" : "fbu-copy-locked "
+        }min-h-full flex flex-col bg-[var(--background)] text-[var(--foreground)]`}
+      >
         <script
           type="application/ld+json"
           nonce={nonce}

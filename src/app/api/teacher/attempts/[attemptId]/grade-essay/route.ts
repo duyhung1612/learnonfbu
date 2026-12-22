@@ -16,6 +16,7 @@ const gradeEssaySchema = z.object({
     z.object({
       questionId: z.string().min(1),
       scorePoints: z.number().min(0).max(10),
+      scoreRatio: z.number().min(0).max(1).optional(),
       feedback: z.string().max(1000).optional().default(""),
     })
   ),
@@ -165,7 +166,9 @@ export async function POST(
       const input = gradesByQ.get(eq.id);
       const roundedMax2 = Math.round(maxPerQuestion * 100) / 100;
       const nextRatio = input
-        ? maxPerQuestion > 0
+        ? typeof input.scoreRatio === "number" && Number.isFinite(input.scoreRatio)
+          ? Math.max(0, Math.min(1, input.scoreRatio))
+          : maxPerQuestion > 0
           ? input.scorePoints >= roundedMax2 - 0.001 &&
             Math.abs(maxPerQuestion - roundedMax2) <= 0.01
             ? 1

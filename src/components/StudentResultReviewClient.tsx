@@ -15,7 +15,7 @@ import {
   XCircle,
 } from "lucide-react";
 import type { EssaySubtypeKind, QuestionKind } from "@/lib/parsers/types";
-import { ESSAY_SUBTYPE_LABELS } from "@/lib/exam-sections";
+import { getEssaySubtypeLabel } from "@/lib/exam-sections";
 import { stripDocumentHeaderFooterNoise } from "@/lib/question-text-sanitizer";
 import { useIsMobileLite } from "@/lib/use-mobile-result-lite";
 import { useToast } from "./ToastProvider";
@@ -508,7 +508,10 @@ export function StudentResultReviewClient({
                     </span>
                     {q.essaySubtype && (
                       <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-800">
-                        {ESSAY_SUBTYPE_LABELS[q.essaySubtype]}
+                        {getEssaySubtypeLabel(q.essaySubtype, {
+                          content: q.content,
+                          sampleAnswer: q.essaySampleAnswer,
+                        })}
                       </span>
                     )}
                   </div>

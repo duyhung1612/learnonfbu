@@ -62,7 +62,7 @@ export function TeacherTabSwitchModal({
       <div
         ref={panelRef}
         data-scroll-lock-surface="true"
-        className="fbu-modal-panel flex max-h-[min(90dvh,calc(100dvh-1.5rem))] w-full min-w-0 max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+        className="fbu-modal-panel flex max-h-[min(90dvh,calc(100dvh-1.5rem))] w-full min-w-0 max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 p-4 sm:p-5">
           <div className="min-w-0">
@@ -129,43 +129,92 @@ export function TeacherTabSwitchModal({
             </div>
           ) : (
             <div className="overflow-hidden rounded-xl border border-slate-200">
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px] text-left text-xs">
+              {/* Mobile: stacked cards so every field fits with zero horizontal scroll */}
+              <div className="divide-y divide-slate-200 md:hidden">
+                {target.events.map((ev, idx) => (
+                  <div
+                    key={`m-${ev.id}-${idx}`}
+                    className="space-y-2 p-3 text-xs bg-white"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-slate-900">
+                          Lần {idx + 1}
+                        </span>
+                        {hasAttemptColumn && ev.attemptNumber ? (
+                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600">
+                            Lượt {ev.attemptNumber}
+                          </span>
+                        ) : null}
+                      </div>
+                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 font-mono text-[11px] font-bold text-amber-950">
+                        Thời gian rời: {formatTabLeaveDurationVerbose(ev.durationSeconds)}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-1 text-[11px] text-slate-700">
+                      <div className="flex flex-wrap justify-between gap-x-2">
+                        <span className="font-semibold text-slate-500">Rời lúc:</span>
+                        <span className="font-mono text-slate-900 tabular-nums">
+                          {formatTabEventTimestamp(ev.leftAt)}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap justify-between gap-x-2">
+                        <span className="font-semibold text-slate-500">Quay lại lúc:</span>
+                        <span className="font-mono text-slate-800 tabular-nums">
+                          {ev.returnedAt
+                            ? formatTabEventTimestamp(ev.returnedAt)
+                            : "Chưa ghi nhận quay lại"}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap justify-between gap-x-2">
+                        <span className="font-semibold text-slate-500">Ghi chú:</span>
+                        <span className="min-w-0 break-words text-right text-slate-600">
+                          {ev.reason}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Laptop / Tablet: full-width table without forced min-width clipping */}
+              <div className="hidden md:block overflow-x-hidden">
+                <table className="w-full table-auto text-left text-xs">
                   <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase text-slate-500">
                     <tr>
-                      <th className="px-3 py-2.5 whitespace-nowrap">Lần</th>
+                      <th className="px-2.5 py-2.5 whitespace-nowrap">Lần</th>
                       {hasAttemptColumn && (
-                        <th className="px-3 py-2.5 whitespace-nowrap">Lượt làm</th>
+                        <th className="px-2.5 py-2.5 whitespace-nowrap">Lượt làm</th>
                       )}
-                      <th className="px-3 py-2.5 whitespace-nowrap">Rời lúc</th>
-                      <th className="px-3 py-2.5 whitespace-nowrap">Quay lại lúc</th>
-                      <th className="px-3 py-2.5 whitespace-nowrap">Thời gian rời</th>
-                      <th className="px-3 py-2.5 whitespace-nowrap">Ghi chú</th>
+                      <th className="px-2.5 py-2.5 whitespace-nowrap">Rời lúc</th>
+                      <th className="px-2.5 py-2.5 whitespace-nowrap">Quay lại lúc</th>
+                      <th className="px-2.5 py-2.5 whitespace-nowrap">Thời gian rời</th>
+                      <th className="px-2.5 py-2.5">Ghi chú</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {target.events.map((ev, idx) => (
                       <tr key={`${ev.id}-${idx}`} className="hover:bg-slate-50/80">
-                        <td className="px-3 py-2.5 font-bold text-slate-800 whitespace-nowrap">
+                        <td className="px-2.5 py-2.5 font-bold text-slate-800 whitespace-nowrap">
                           Lần {idx + 1}
                         </td>
                         {hasAttemptColumn && (
-                          <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
+                          <td className="px-2.5 py-2.5 text-slate-600 whitespace-nowrap">
                             {ev.attemptNumber ? `Lượt ${ev.attemptNumber}` : "—"}
                           </td>
                         )}
-                        <td className="px-3 py-2.5 font-mono text-slate-800 whitespace-nowrap">
+                        <td className="px-2.5 py-2.5 font-mono text-slate-800 whitespace-nowrap tabular-nums">
                           {formatTabEventTimestamp(ev.leftAt)}
                         </td>
-                        <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">
+                        <td className="px-2.5 py-2.5 font-mono text-slate-700 whitespace-nowrap tabular-nums">
                           {ev.returnedAt
                             ? formatTabEventTimestamp(ev.returnedAt)
                             : "Chưa ghi nhận quay lại"}
                         </td>
-                        <td className="px-3 py-2.5 font-mono font-bold text-amber-900 whitespace-nowrap">
+                        <td className="px-2.5 py-2.5 font-mono font-bold text-amber-900 whitespace-nowrap tabular-nums">
                           {formatTabLeaveDurationVerbose(ev.durationSeconds)}
                         </td>
-                        <td className="px-3 py-2.5 text-slate-600">
+                        <td className="px-2.5 py-2.5 break-words text-slate-600">
                           {ev.reason}
                         </td>
                       </tr>
@@ -178,13 +227,13 @@ export function TeacherTabSwitchModal({
                 className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950"
               >
                 <span className="font-bold">
-                  Tổng số lần chuyển tab: {target.count} lần
+                  Tổng: {target.count} lần
                   {unreturnedCount > 0
                     ? ` (${unreturnedCount} lần chưa quay lại)`
                     : ""}
                 </span>
-                <span className="font-mono font-bold">
-                  Tổng thời gian chuyển tab:{" "}
+                <span className="font-mono font-bold tabular-nums">
+                  Tổng thời gian rời:{" "}
                   {formatTabSummaryDuration({
                     totalDurationSeconds: target.totalDurationSeconds,
                     count: target.count,
