@@ -2234,9 +2234,33 @@ export function TeacherClassesClient(props: {
                           delay: rowDelay,
                           ease: "easeOut",
                         }}
+                        onClick={
+                          editable
+                            ? (e) => {
+                                if (
+                                  e.target instanceof Element &&
+                                  e.target.closest(
+                                    "button, a, input, select, textarea, label"
+                                  )
+                                ) {
+                                  return;
+                                }
+                                const selection = window.getSelection();
+                                if (
+                                  selection &&
+                                  selection.toString().trim().length > 0 &&
+                                  selection.anchorNode &&
+                                  e.currentTarget.contains(selection.anchorNode)
+                                ) {
+                                  return;
+                                }
+                                openClassWorkspace(cls, "all");
+                              }
+                            : undefined
+                        }
                         data-testid={`class-row-${cls.code}`}
                         className={`transition-colors duration-200 ${
-                          editable ? "group" : ""
+                          editable ? "group cursor-pointer" : ""
                         } ${
                           isJustCreated
                             ? "bg-blue-50"
@@ -2252,9 +2276,12 @@ export function TeacherClassesClient(props: {
                           {editable ? (
                             <button
                               type="button"
-                              onClick={() => openClassWorkspace(cls, "all")}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openClassWorkspace(cls, "all");
+                              }}
                               aria-label={`Mở quản lý sinh viên và bài giao lớp ${cls.code} — ${formatClassDisplayName(cls.name, cls.code)}`}
-                              className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-0.5 text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                             >
                               <span>{cls.code}</span>
                               <ChevronRight className="h-3.5 w-3.5 text-blue-500 opacity-0 -translate-x-1 transition-all duration-150 group-hover:opacity-100 group-hover:translate-x-0" />
@@ -2269,8 +2296,11 @@ export function TeacherClassesClient(props: {
                           {editable ? (
                             <button
                               type="button"
-                              onClick={() => openClassWorkspace(cls, "all")}
-                              className="text-left font-medium text-slate-900 transition-colors hover:text-blue-700 group-hover:text-blue-700 focus-visible:outline-none focus-visible:underline"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openClassWorkspace(cls, "all");
+                              }}
+                              className="cursor-pointer text-left font-medium text-slate-900 transition-colors hover:text-blue-700 group-hover:text-blue-700 focus-visible:outline-none focus-visible:underline"
                             >
                               {formatClassDisplayName(cls.name, cls.code)}
                             </button>
