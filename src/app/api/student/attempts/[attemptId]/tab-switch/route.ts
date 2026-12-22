@@ -10,6 +10,8 @@ import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
   mergeTabSwitchLogs,
   normalizeTabSwitchReason,
+  tabSwitchEventSchema,
+  type IncomingTabSwitchEvent,
 } from "@/lib/tab-switch-log";
 import {
   burstRateLimitResponse,
@@ -23,6 +25,8 @@ const tabSwitchSchema = z
     returnedAt: z.string().trim().min(1).max(60).nullable().optional(),
     durationSeconds: z.number().int().min(0).max(86400).nullable().optional(),
     reason: z.string().max(100).optional(),
+    events: z.array(tabSwitchEventSchema).max(100).optional(),
+    source: z.enum(["sync"]).optional(),
   })
   .optional();
 
@@ -47,6 +51,9 @@ export async function POST(
   }
   const rawBody = await request.json().catch(() => ({}));
   const parsed = tabSwitchSchema.safeParse(rawBody);
+  const isBatchSync =
+    parsed.success &&
+    (parsed.data?.source === "sync" || Array.isArray(parsed.data?.events));
   const reason = normalizeTabSwitchReason(
     parsed.success ? parsed.data?.reason : undefined
   );
@@ -105,7 +112,7 @@ export async function POST(
     });
   }
 
-  if (attempt.exam.antiCheatMode === "OFF") {
+  if (attempt.exam.antiCheatMode === "OFF" && !isBatchSync) {
     return NextResponse.json({
       tabSwitchCount: attempt.tabSwitchCount,
       forceAutoSubmit: false,
@@ -113,18 +120,32 @@ export async function POST(
   }
 
   const nowIso = now.toISOString();
+  const incomingEvents: IncomingTabSwitchEvent[] = isBatchSync
+    ? parsed.data?.events ?? []
+    : [
+        {
+          id: parsed.success ? parsed.data?.id : undefined,
+          leftAt: (parsed.success && parsed.data?.leftAt) || nowIso,
+          returnedAt: parsed.success ? parsed.data?.returnedAt ?? null : null,
+          durationSeconds: parsed.success ? parsed.data?.durationSeconds ?? null : null,
+          reason,
+        },
+      ];
+
+  if (incomingEvents.length === 0) {
+    return NextResponse.json({
+      saved: true,
+      tabEventsSaved: true,
+      tabSwitchCount: attempt.tabSwitchCount,
+      antiCheatMode: attempt.exam.antiCheatMode,
+      forceAutoSubmit: false,
+    });
+  }
+
   const merged = mergeTabSwitchLogs({
     existingRaw: attempt.tabSwitchLogs,
     existingCount: attempt.tabSwitchCount,
-    incoming: [
-      {
-        id: parsed.success ? parsed.data?.id : undefined,
-        leftAt: (parsed.success && parsed.data?.leftAt) || nowIso,
-        returnedAt: parsed.success ? parsed.data?.returnedAt ?? null : null,
-        durationSeconds: parsed.success ? parsed.data?.durationSeconds ?? null : null,
-        reason,
-      },
-    ],
+    incoming: incomingEvents,
     minMs: attempt.startedAt.getTime() - 60_000,
     maxMs: now.getTime() + 15_000,
   });
@@ -139,17 +160,26 @@ export async function POST(
     tabSwitchCount: nextCount,
   });
 
-  await prisma.attempt.update({
-    where: { id: attempt.id },
-    data: {
-      tabSwitchCount: nextCount,
-      tabSwitchLogs: merged.logs as unknown as Prisma.InputJsonValue,
-      antiCheatFlags: flags as unknown as Prisma.InputJsonValue,
-    },
-  });
+  if (merged.changed) {
+    await prisma.attempt.updateMany({
+      where: {
+        id: attempt.id,
+        deletedAt: null,
+        status: "IN_PROGRESS",
+      },
+      data: {
+        tabSwitchCount: nextCount,
+        tabSwitchLogs: merged.logs as unknown as Prisma.InputJsonValue,
+        antiCheatFlags: flags as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
 
+  // Đồng bộ nhật ký chuyển tab khi reload/đóng trang không bao giờ tự nộp bài hoặc trừ điểm (Thường & Premium như nhau)
   const shouldAutoSubmit =
-    attempt.exam.antiCheatMode === "AUTO_SUBMIT_3" && nextCount >= 3;
+    !isBatchSync &&
+    attempt.exam.antiCheatMode === "AUTO_SUBMIT_3" &&
+    nextCount >= 3;
 
   if (shouldAutoSubmit) {
     await finalizeAttempt(attempt.id, "AUTO_SUBMITTED");
@@ -164,6 +194,8 @@ export async function POST(
   }
 
   return NextResponse.json({
+    saved: true,
+    tabEventsSaved: true,
     tabSwitchCount: nextCount,
     antiCheatMode: attempt.exam.antiCheatMode,
     forceAutoSubmit: shouldAutoSubmit,

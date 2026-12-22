@@ -180,18 +180,22 @@ export function mergeTabSwitchLogs(params: {
           : prev.durationSeconds !== null
           ? prev.durationSeconds
           : durationSeconds;
+      const shouldUpgradeReason =
+        prev.reason === "Rời cửa sổ / chuyển ứng dụng" &&
+        reason === "Chuyển tab / thu nhỏ trình duyệt";
       const upgraded =
         (prev.returnedAt === null && nextReturnedAt !== null) ||
         (prev.durationSeconds === null && nextDuration !== null) ||
         (nextDuration !== null &&
           prev.durationSeconds !== null &&
-          nextDuration > prev.durationSeconds);
+          nextDuration > prev.durationSeconds) ||
+        shouldUpgradeReason;
       if (upgraded) {
         byIndex[matchIdx] = {
           ...prev,
           returnedAt: nextReturnedAt,
           durationSeconds: nextDuration,
-          reason: prev.reason || reason,
+          reason: shouldUpgradeReason ? reason : prev.reason || reason,
         };
         changed = true;
       }
@@ -260,6 +264,17 @@ export function formatTabLeaveDuration(seconds: number | null | undefined): stri
     return `${h}g ${String(m).padStart(2, "0")}p ${String(remS).padStart(2, "0")}s`;
   }
   return `${m}p ${String(remS).padStart(2, "0")}s`;
+}
+
+export function formatTabLeaveDurationVerbose(
+  seconds: number | null | undefined
+): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) {
+    return "Chưa ghi nhận quay lại";
+  }
+  const s = Math.max(0, Math.round(seconds));
+  if (s < 60) return `${s} giây`;
+  return `${formatTabLeaveDuration(s)} (${s} giây)`;
 }
 
 export function formatTabEventTimestamp(iso: string | null | undefined): string {

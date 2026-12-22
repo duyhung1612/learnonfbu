@@ -618,6 +618,16 @@ export function StudentExamRunner({
     new Map()
   );
   const tabEventSeqRef = useRef(0);
+  const isUnloadingRef = useRef(false);
+  const unloadResetTimerRef = useRef<number | null>(null);
+  const tabSyncInFlightRef = useRef(false);
+  const lastKeepaliveTabSyncRef = useRef<{ sig: string; atMs: number }>({
+    sig: "",
+    atMs: 0,
+  });
+  const flushTabSwitchEventsOnlyRef = useRef<
+    ((options?: { keepalive?: boolean }) => Promise<boolean>) | null
+  >(null);
   const crossTabChannelName = createCrossTabChannelName(initialAttempt.id);
   const crossTabStorageKey = createCrossTabStorageKey(initialAttempt.id);
   const tabIdRef = useRef<string>("");
@@ -907,6 +917,84 @@ export function StudentExamRunner({
     },
     [persistPendingTabEvents]
   );
+
+  const clearConfirmedTabEvents = useCallback(
+    (sentSnapshots: Map<string, string>) => {
+      if (sentSnapshots.size === 0) return;
+      let removedAnyTab = false;
+      for (const [evKey, snap] of sentSnapshots.entries()) {
+        const cur = pendingTabEventsRef.current.get(evKey);
+        const curSnap = cur
+          ? `${cur.returnedAt ?? "OPEN"}|${cur.reason ?? ""}`
+          : "";
+        if (cur && curSnap === snap) {
+          pendingTabEventsRef.current.delete(evKey);
+          removedAnyTab = true;
+        }
+      }
+      if (removedAnyTab) {
+        persistPendingTabEvents();
+      }
+    },
+    [persistPendingTabEvents]
+  );
+
+  const flushTabSwitchEventsOnly = useCallback(
+    async (options?: { keepalive?: boolean }): Promise<boolean> => {
+      if (attemptFinishedRef.current) return false;
+      if (tabSyncInFlightRef.current && !options?.keepalive) return false;
+      const events = Array.from(pendingTabEventsRef.current.values()).slice(-100);
+      if (events.length === 0) return false;
+      const bodyStr = JSON.stringify({ events, source: "sync" });
+      if (options?.keepalive) {
+        const nowMs = Date.now();
+        if (
+          lastKeepaliveTabSyncRef.current.sig === bodyStr &&
+          nowMs - lastKeepaliveTabSyncRef.current.atMs < 1500
+        ) {
+          return true;
+        }
+        if (bodyStr.length >= MAX_KEEPALIVE_BODY_BYTES) {
+          persistPendingTabEvents();
+          return false;
+        }
+        lastKeepaliveTabSyncRef.current = { sig: bodyStr, atMs: nowMs };
+      }
+      const sentSnapshots = new Map<string, string>(
+        events.map((ev) => [
+          ev.id || ev.leftAt,
+          `${ev.returnedAt ?? "OPEN"}|${ev.reason ?? ""}`,
+        ])
+      );
+      tabSyncInFlightRef.current = true;
+      try {
+        const res = await fetch(
+          `/api/student/attempts/${initialAttempt.id}/tab-switch`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: bodyStr,
+            ...(options?.keepalive ? { keepalive: true } : {}),
+          }
+        );
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.tabEventsSaved !== false) {
+          clearConfirmedTabEvents(sentSnapshots);
+          return true;
+        }
+        return false;
+      } catch {
+        return false;
+      } finally {
+        tabSyncInFlightRef.current = false;
+      }
+    },
+    [clearConfirmedTabEvents, initialAttempt.id, persistPendingTabEvents]
+  );
+
+  useEffect(() => {
+    flushTabSwitchEventsOnlyRef.current = flushTabSwitchEventsOnly;
+  }, [flushTabSwitchEventsOnly]);
 
   const openTabLeaveEvent = useCallback(
     (reason: string) => {
@@ -1297,7 +1385,7 @@ export function StudentExamRunner({
         const sentTabSnapshots = new Map<string, string>(
           tabEventsPayload.map((ev) => [
             ev.id || ev.leftAt,
-            ev.returnedAt ?? "OPEN",
+            `${ev.returnedAt ?? "OPEN"}|${ev.reason ?? ""}`,
           ])
         );
         const bodyStr = JSON.stringify({
@@ -1413,18 +1501,8 @@ export function StudentExamRunner({
             }
             setFirewallChallengeBlocked(false);
 
-            if (sentTabSnapshots.size > 0) {
-              let removedAnyTab = false;
-              for (const [evKey, snap] of sentTabSnapshots.entries()) {
-                const cur = pendingTabEventsRef.current.get(evKey);
-                if (cur && (cur.returnedAt ?? "OPEN") === snap) {
-                  pendingTabEventsRef.current.delete(evKey);
-                  removedAnyTab = true;
-                }
-              }
-              if (removedAnyTab) {
-                persistPendingTabEvents();
-              }
+            if (sentTabSnapshots.size > 0 && data?.tabEventsSaved === true) {
+              clearConfirmedTabEvents(sentTabSnapshots);
             }
 
             const savedIds = new Set<string>(
@@ -1568,10 +1646,10 @@ export function StudentExamRunner({
       applyLatestServerAnswers,
       broadcastCrossTab,
       buildTabSwitchEventsPayload,
+      clearConfirmedTabEvents,
       clearOfflinePending,
       flushOfflineStorageNow,
       initialAttempt.id,
-      persistPendingTabEvents,
       router,
       stopAllAutosave,
     ]
@@ -1760,6 +1838,14 @@ export function StudentExamRunner({
         timeSpentSeconds,
       });
 
+      const tabEventsPayload = buildTabSwitchEventsPayload(false);
+      const sentTabSnapshots = new Map<string, string>(
+        tabEventsPayload.map((ev) => [
+          ev.id || ev.leftAt,
+          `${ev.returnedAt ?? "OPEN"}|${ev.reason ?? ""}`,
+        ])
+      );
+
       try {
         const res = await fetch(
           `/api/student/attempts/${initialAttempt.id}/answer`,
@@ -1771,6 +1857,9 @@ export function StudentExamRunner({
               timeSpentSeconds,
               clientUpdatedAt,
               ...payload,
+              ...(tabEventsPayload.length > 0
+                ? { tabSwitchEvents: tabEventsPayload }
+                : {}),
             }),
           }
         );
@@ -1855,6 +1944,10 @@ export function StudentExamRunner({
         retryAttemptRef.current = 0;
         retryAfterUntilRef.current = 0;
         setFirewallChallengeBlocked(false);
+
+        if (sentTabSnapshots.size > 0 && data?.tabEventsSaved === true) {
+          clearConfirmedTabEvents(sentTabSnapshots);
+        }
 
         if (data?.latestAnswers && typeof data.latestAnswers === "object") {
           applyLatestServerAnswers(data.latestAnswers);
@@ -1949,6 +2042,8 @@ export function StudentExamRunner({
     [
       applyLatestServerAnswers,
       broadcastCrossTab,
+      buildTabSwitchEventsPayload,
+      clearConfirmedTabEvents,
       clearOfflinePending,
       flushQuestionTiming,
       getServerNowMs,
@@ -2044,7 +2139,15 @@ export function StudentExamRunner({
     try {
       const pending = readOfflineMap();
       const entries = Object.entries(pending);
-      if (entries.length === 0) return;
+      if (entries.length === 0) {
+        if (
+          !attemptFinishedRef.current &&
+          pendingTabEventsRef.current.size > 0
+        ) {
+          await flushTabSwitchEventsOnly({ keepalive: false });
+        }
+        return;
+      }
 
       let addedAny = false;
       for (const [questionId, payload] of entries) {
@@ -2119,6 +2222,11 @@ export function StudentExamRunner({
 
       if (addedAny && Date.now() >= retryAfterUntilRef.current) {
         await flushPendingBatch({ silent: true });
+      } else if (
+        !attemptFinishedRef.current &&
+        pendingTabEventsRef.current.size > 0
+      ) {
+        await flushTabSwitchEventsOnly({ keepalive: false });
       }
     } catch {
       // ignore
@@ -2126,6 +2234,7 @@ export function StudentExamRunner({
   }, [
     clearOfflinePending,
     flushPendingBatch,
+    flushTabSwitchEventsOnly,
     getServerNowMs,
     initialAttempt.exam.revealMode,
     readOfflineMap,
@@ -2247,6 +2356,7 @@ export function StudentExamRunner({
 
   useEffect(() => {
     const pendingBatch = pendingBatchRef.current;
+    const pendingTabEvents = pendingTabEventsRef.current;
     return () => {
       if (batchTimerRef.current !== null) {
         window.clearTimeout(batchTimerRef.current);
@@ -2257,13 +2367,17 @@ export function StudentExamRunner({
         retryTimerRef.current = null;
       }
       flushOfflineStorageNow();
-      // Khi chuyển trang nội bộ (SPA unmount / bấm Back), vẫn xả hết đáp án còn chờ bằng keepalive để không mất bài
-      if (!attemptFinishedRef.current && pendingBatch.size > 0) {
-        void flushPendingBatchRef.current?.({
-          keepalive: true,
-          silent: true,
-          forceIgnoreBackoff: true,
-        });
+      // Khi chuyển trang nội bộ (SPA unmount / bấm Back), vẫn xả hết đáp án hoặc nhật ký chuyển tab còn chờ bằng keepalive để không mất dữ liệu
+      if (!attemptFinishedRef.current) {
+        if (pendingBatch.size > 0) {
+          void flushPendingBatchRef.current?.({
+            keepalive: true,
+            silent: true,
+            forceIgnoreBackoff: true,
+          });
+        } else if (pendingTabEvents.size > 0) {
+          void flushTabSwitchEventsOnlyRef.current?.({ keepalive: true });
+        }
       }
     };
   }, [flushOfflineStorageNow]);
@@ -2453,6 +2567,8 @@ export function StudentExamRunner({
       if (savedRaw) {
         const parsed = JSON.parse(savedRaw) as unknown;
         if (Array.isArray(parsed)) {
+          const nowMs = Date.now();
+          let updatedAny = false;
           for (const item of parsed) {
             if (
               item &&
@@ -2462,20 +2578,44 @@ export function StudentExamRunner({
               const ev = item as IncomingTabSwitchEvent;
               const key = ev.id || ev.leftAt;
               if (!pendingTabEventsRef.current.has(key)) {
-                pendingTabEventsRef.current.set(key, ev);
+                const leftMs = Date.parse(ev.leftAt);
+                if (!ev.returnedAt && Number.isFinite(leftMs)) {
+                  const durationSeconds = Math.max(
+                    0,
+                    Math.round((nowMs - leftMs) / 1000)
+                  );
+                  pendingTabEventsRef.current.set(key, {
+                    ...ev,
+                    returnedAt: new Date(nowMs).toISOString(),
+                    durationSeconds,
+                  });
+                  updatedAny = true;
+                } else {
+                  pendingTabEventsRef.current.set(key, ev);
+                }
               }
             }
+          }
+          if (updatedAny) {
+            persistPendingTabEvents();
           }
         }
       }
     } catch {
       // ignore invalid session cache
     }
-  }, [tabSwitchStorageKey]);
+  }, [persistPendingTabEvents, tabSwitchStorageKey]);
 
   useEffect(() => {
+    const clearUnloadResetTimer = () => {
+      if (unloadResetTimerRef.current !== null) {
+        window.clearTimeout(unloadResetTimerRef.current);
+        unloadResetTimerRef.current = null;
+      }
+    };
     const handleVisibility = () => {
       if (document.hidden) {
+        if (isUnloadingRef.current) return;
         flushQuestionTiming(undefined, true);
         // Ghi sự kiện rời tab trước khi flush keepalive để gửi gộp chung cùng request lưu đáp án (0 thêm API).
         openTabLeaveEvent("Chuyển tab / thu nhỏ trình duyệt");
@@ -2483,6 +2623,8 @@ export function StudentExamRunner({
           void flushPendingBatch({ keepalive: true, silent: true });
         }
       } else {
+        isUnloadingRef.current = false;
+        clearUnloadResetTimer();
         closeTabLeaveEvent();
         if (activeFocusRef.current) {
           activeFocusRef.current.sinceMs = Date.now();
@@ -2490,11 +2632,14 @@ export function StudentExamRunner({
       }
     };
     const handleBlur = () => {
+      if (isUnloadingRef.current) return;
       if (typeof document !== "undefined" && !document.hidden) {
         openTabLeaveEvent("Rời cửa sổ / chuyển ứng dụng");
       }
     };
     const handleFocus = () => {
+      isUnloadingRef.current = false;
+      clearUnloadResetTimer();
       if (typeof document !== "undefined" && !document.hidden) {
         closeTabLeaveEvent();
         if (activeFocusRef.current) {
@@ -2587,17 +2732,32 @@ export function StudentExamRunner({
     const handlePageHide = () => {
       if (!autoSubmittedRef.current && !attemptFinishedRef.current) {
         flushQuestionTiming(undefined, true);
-        openTabLeaveEvent("Chuyển tab / thu nhỏ trình duyệt");
+        // Không tạo thêm lần chuyển tab giả khi học sinh bấm Reload / Ctrl+F5 (beforeunload đã đánh dấu đang tải lại)
+        if (!isUnloadingRef.current) {
+          openTabLeaveEvent("Chuyển tab / thu nhỏ trình duyệt");
+        }
         if (pendingBatchRef.current.size > 0) {
           void flushPendingBatch({
             keepalive: true,
             silent: true,
             forceIgnoreBackoff: true,
           });
+        } else if (pendingTabEventsRef.current.size > 0) {
+          void flushTabSwitchEventsOnly({ keepalive: true });
         }
       }
     };
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      isUnloadingRef.current = true;
+      if (unloadResetTimerRef.current !== null) {
+        window.clearTimeout(unloadResetTimerRef.current);
+      }
+      unloadResetTimerRef.current = window.setTimeout(() => {
+        unloadResetTimerRef.current = null;
+        if (typeof document !== "undefined" && !document.hidden) {
+          isUnloadingRef.current = false;
+        }
+      }, 2500);
       if (!autoSubmittedRef.current && !attemptFinishedRef.current && !submitting) {
         flushQuestionTiming(undefined, true);
         if (pendingBatchRef.current.size > 0) {
@@ -2608,6 +2768,8 @@ export function StudentExamRunner({
           });
           e.preventDefault();
           e.returnValue = "";
+        } else if (pendingTabEventsRef.current.size > 0) {
+          void flushTabSwitchEventsOnly({ keepalive: true });
         }
       }
     };
@@ -2616,8 +2778,18 @@ export function StudentExamRunner({
     return () => {
       window.removeEventListener("pagehide", handlePageHide);
       window.removeEventListener("beforeunload", handleBeforeUnload);
+      if (unloadResetTimerRef.current !== null) {
+        window.clearTimeout(unloadResetTimerRef.current);
+        unloadResetTimerRef.current = null;
+      }
     };
-  }, [flushPendingBatch, flushQuestionTiming, openTabLeaveEvent, submitting]);
+  }, [
+    flushPendingBatch,
+    flushQuestionTiming,
+    flushTabSwitchEventsOnly,
+    openTabLeaveEvent,
+    submitting,
+  ]);
 
   useEffect(() => {
     const serverOffsetMs =

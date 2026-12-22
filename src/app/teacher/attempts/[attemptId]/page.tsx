@@ -29,6 +29,7 @@ import { TeacherAttemptStudentHeading } from "@/components/TeacherAttemptStudent
 import {
   formatTabEventTimestamp,
   formatTabLeaveDuration,
+  formatTabLeaveDurationVerbose,
   summarizeTabSwitchLogs,
 } from "@/lib/tab-switch-log";
 
@@ -403,46 +404,83 @@ export default async function TeacherAttemptDetailPage({
               </p>
 
               {tabSummary.events.length > 0 ? (
-                <div className="overflow-x-auto rounded-xl border border-amber-200 bg-white">
-                  <table className="w-full min-w-[520px] text-left text-xs">
-                    <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase text-slate-500">
-                      <tr>
-                        <th className="px-3 py-2 whitespace-nowrap">Lần</th>
-                        <th className="px-3 py-2 whitespace-nowrap">Rời trang</th>
-                        <th className="px-3 py-2 whitespace-nowrap">Quay lại</th>
-                        <th className="px-3 py-2 whitespace-nowrap">Thời gian rời</th>
-                        <th className="px-3 py-2 whitespace-nowrap">Ghi chú</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {tabSummary.events.map((ev, idx) => (
-                        <tr key={`${ev.id}-${idx}`}>
-                          <td className="px-3 py-2 font-bold text-slate-700 whitespace-nowrap">
-                            #{idx + 1}
-                          </td>
-                          <td className="px-3 py-2 font-mono text-slate-800 whitespace-nowrap">
-                            {formatTabEventTimestamp(ev.leftAt)}
-                          </td>
-                          <td className="px-3 py-2 font-mono text-slate-700 whitespace-nowrap">
-                            {ev.returnedAt
-                              ? formatTabEventTimestamp(ev.returnedAt)
-                              : "Chưa quay lại"}
-                          </td>
-                          <td className="px-3 py-2 font-mono font-bold text-amber-900 whitespace-nowrap">
-                            {formatTabLeaveDuration(ev.durationSeconds)}
-                          </td>
-                          <td className="px-3 py-2 text-slate-600">{ev.reason}</td>
+                <div className="overflow-hidden rounded-xl border border-amber-200 bg-white">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[560px] text-left text-xs">
+                      <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase text-slate-500">
+                        <tr>
+                          <th className="px-3 py-2 whitespace-nowrap">Lần</th>
+                          <th className="px-3 py-2 whitespace-nowrap">Rời lúc</th>
+                          <th className="px-3 py-2 whitespace-nowrap">Quay lại lúc</th>
+                          <th className="px-3 py-2 whitespace-nowrap">Thời gian rời</th>
+                          <th className="px-3 py-2 whitespace-nowrap">Ghi chú</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {tabSummary.events.map((ev, idx) => (
+                          <tr key={`${ev.id}-${idx}`}>
+                            <td className="px-3 py-2 font-bold text-slate-800 whitespace-nowrap">
+                              Lần {idx + 1}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-slate-800 whitespace-nowrap">
+                              {formatTabEventTimestamp(ev.leftAt)}
+                            </td>
+                            <td className="px-3 py-2 font-mono text-slate-700 whitespace-nowrap">
+                              {ev.returnedAt
+                                ? formatTabEventTimestamp(ev.returnedAt)
+                                : "Chưa ghi nhận quay lại"}
+                            </td>
+                            <td className="px-3 py-2 font-mono font-bold text-amber-900 whitespace-nowrap">
+                              {formatTabLeaveDurationVerbose(ev.durationSeconds)}
+                            </td>
+                            <td className="px-3 py-2 text-slate-600">{ev.reason}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div
+                    data-testid="teacher-attempt-tab-switch-footer"
+                    className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950"
+                  >
+                    <span className="font-bold">
+                      Tổng số lần chuyển tab: {tabSummary.count} lần
+                      {tabSummary.unreturnedCount > 0
+                        ? ` (${tabSummary.unreturnedCount} lần chưa quay lại)`
+                        : ""}
+                    </span>
+                    <span className="font-mono font-bold">
+                      Tổng thời gian chuyển tab:{" "}
+                      {formatTabLeaveDurationVerbose(
+                        tabSummary.totalDurationSeconds
+                      )}
+                    </span>
+                  </div>
+                  {tabSummary.count > tabSummary.events.length && (
+                    <div className="border-t border-slate-200 bg-slate-50 px-3.5 py-2 text-[11px] text-slate-600">
+                      Có {tabSummary.count - tabSummary.events.length} lần chuyển
+                      tab trước đó chưa lưu mốc giờ chi tiết.
+                    </div>
+                  )}
                 </div>
               ) : (
                 tabSummary.count > 0 && (
-                  <p className="text-xs text-slate-600">
-                    Lượt làm cũ này chỉ lưu tổng số lần chuyển tab, chưa có mốc
-                    thời gian chi tiết từng lần.
-                  </p>
+                  <div
+                    data-testid="teacher-attempt-tab-switch-footer"
+                    className="rounded-xl border border-amber-200 bg-white px-3.5 py-2.5 text-xs text-slate-700 space-y-1"
+                  >
+                    <p className="text-slate-600">
+                      Lượt làm cũ này chỉ lưu tổng số lần chuyển tab, chưa có mốc
+                      thời gian chi tiết từng lần.
+                    </p>
+                    <p className="font-bold text-amber-950">
+                      Tổng số lần chuyển tab: {tabSummary.count} lần · Tổng thời
+                      gian chuyển tab:{" "}
+                      {formatTabLeaveDurationVerbose(
+                        tabSummary.totalDurationSeconds
+                      )}
+                    </p>
+                  </div>
                 )
               )}
             </div>

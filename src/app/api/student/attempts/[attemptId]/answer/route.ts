@@ -57,7 +57,11 @@ export async function PATCH(
     studentId: guard.user.id,
     items,
     isBatchMode,
-    tabSwitchEvents: batchParsed.success ? batchParsed.data.tabSwitchEvents : undefined,
+    tabSwitchEvents: batchParsed.success
+      ? batchParsed.data.tabSwitchEvents
+      : singleParsed && singleParsed.success
+      ? singleParsed.data.tabSwitchEvents
+      : undefined,
   });
 
   if (outcome.kind === "not_found") {
@@ -99,6 +103,9 @@ export async function PATCH(
       conflict: outcome.conflictQuestionIds.length > 0,
       serverRemainingSeconds: outcome.serverRemainingSeconds,
       feedback: outcome.onlyRowFeedback,
+      ...(outcome.tabEventsSaved !== undefined
+        ? { tabEventsSaved: outcome.tabEventsSaved }
+        : {}),
       ...(Object.keys(outcome.latestAnswers).length > 0
         ? { latestAnswers: outcome.latestAnswers }
         : {}),
@@ -114,6 +121,9 @@ export async function PATCH(
     errors: outcome.errors,
     serverRemainingSeconds: outcome.serverRemainingSeconds,
     feedbacks: outcome.feedbacks,
+    ...(outcome.tabEventsSaved !== undefined
+      ? { tabEventsSaved: outcome.tabEventsSaved }
+      : {}),
     ...(Object.keys(outcome.latestAnswers).length > 0
       ? { latestAnswers: outcome.latestAnswers }
       : {}),

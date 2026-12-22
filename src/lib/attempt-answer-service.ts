@@ -32,6 +32,7 @@ export const singleAnswerSchema = z.object({
   isDraft: z.boolean().optional(),
   timeSpentSeconds: z.number().int().min(0).max(86400).optional(),
   clientUpdatedAt: z.number().finite().positive().optional(),
+  tabSwitchEvents: z.array(tabSwitchEventSchema).max(100).optional(),
 });
 
 export const batchAnswerSchema = z.object({
@@ -88,6 +89,7 @@ export type SaveAnswersOutcome =
       serverRemainingSeconds: number;
       onlyRowFeedback: AnswerFeedback | null;
       dbWritesExecuted: number;
+      tabEventsSaved?: boolean;
     };
 
 export function dedupeBatchItems(items: AnswerInputItem[]): AnswerInputItem[] {
@@ -1071,15 +1073,18 @@ export async function saveAttemptAnswers(params: {
     onlyRowFeedback = feedbacks[items[0].questionId] ?? null;
   }
 
+  let tabEventsSaved: boolean | undefined = undefined;
   if (params.tabSwitchEvents && params.tabSwitchEvents.length > 0) {
     try {
-      await persistAttemptTabSwitchEvents({
+      const mergedCount = await persistAttemptTabSwitchEvents({
         attemptId: attempt.id,
         startedAt: attempt.startedAt,
         incoming: params.tabSwitchEvents,
         now,
       });
+      tabEventsSaved = mergedCount !== null;
     } catch (err) {
+      tabEventsSaved = false;
       console.error("Merge tab-switch events error:", err);
     }
   }
@@ -1101,5 +1106,6 @@ export async function saveAttemptAnswers(params: {
     serverRemainingSeconds,
     onlyRowFeedback,
     dbWritesExecuted,
+    ...(tabEventsSaved !== undefined ? { tabEventsSaved } : {}),
   };
 }

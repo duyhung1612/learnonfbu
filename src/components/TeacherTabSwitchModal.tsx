@@ -7,6 +7,7 @@ import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
 import {
   formatTabEventTimestamp,
   formatTabLeaveDuration,
+  formatTabLeaveDurationVerbose,
   type TabSwitchEventEntry,
 } from "@/lib/tab-switch-log";
 
@@ -42,6 +43,10 @@ export function TeacherTabSwitchModal({
   const displayCode = maskPii
     ? maskStudentCode(target.studentUsername)
     : target.studentUsername;
+  const hasAttemptColumn = target.events.some(
+    (e) => e.attemptNumber !== undefined
+  );
+  const unreturnedCount = target.events.filter((e) => !e.returnedAt).length;
 
   return (
     <div
@@ -118,49 +123,72 @@ export function TeacherTabSwitchModal({
               chưa có mốc thời gian chi tiết từng lần.
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full min-w-[520px] text-left text-xs">
-                <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase text-slate-500">
-                  <tr>
-                    <th className="px-3 py-2.5 whitespace-nowrap">Lần</th>
-                    {target.events.some((e) => e.attemptNumber !== undefined) && (
-                      <th className="px-3 py-2.5 whitespace-nowrap">Lượt làm</th>
-                    )}
-                    <th className="px-3 py-2.5 whitespace-nowrap">Rời trang</th>
-                    <th className="px-3 py-2.5 whitespace-nowrap">Quay lại</th>
-                    <th className="px-3 py-2.5 whitespace-nowrap">Thời gian rời</th>
-                    <th className="px-3 py-2.5 whitespace-nowrap">Ghi chú</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {target.events.map((ev, idx) => (
-                    <tr key={`${ev.id}-${idx}`} className="hover:bg-slate-50/80">
-                      <td className="px-3 py-2.5 font-bold text-slate-700 whitespace-nowrap">
-                        #{idx + 1}
-                      </td>
-                      {target.events.some((e) => e.attemptNumber !== undefined) && (
-                        <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
-                          {ev.attemptNumber ? `Lần ${ev.attemptNumber}` : "—"}
-                        </td>
+            <div className="overflow-hidden rounded-xl border border-slate-200">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase text-slate-500">
+                    <tr>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Lần</th>
+                      {hasAttemptColumn && (
+                        <th className="px-3 py-2.5 whitespace-nowrap">Lượt làm</th>
                       )}
-                      <td className="px-3 py-2.5 font-mono text-slate-800 whitespace-nowrap">
-                        {formatTabEventTimestamp(ev.leftAt)}
-                      </td>
-                      <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">
-                        {ev.returnedAt
-                          ? formatTabEventTimestamp(ev.returnedAt)
-                          : "Chưa quay lại"}
-                      </td>
-                      <td className="px-3 py-2.5 font-mono font-bold text-amber-900 whitespace-nowrap">
-                        {formatTabLeaveDuration(ev.durationSeconds)}
-                      </td>
-                      <td className="px-3 py-2.5 text-slate-600">
-                        {ev.reason}
-                      </td>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Rời lúc</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Quay lại lúc</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Thời gian rời</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Ghi chú</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {target.events.map((ev, idx) => (
+                      <tr key={`${ev.id}-${idx}`} className="hover:bg-slate-50/80">
+                        <td className="px-3 py-2.5 font-bold text-slate-800 whitespace-nowrap">
+                          Lần {idx + 1}
+                        </td>
+                        {hasAttemptColumn && (
+                          <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
+                            {ev.attemptNumber ? `Lượt ${ev.attemptNumber}` : "—"}
+                          </td>
+                        )}
+                        <td className="px-3 py-2.5 font-mono text-slate-800 whitespace-nowrap">
+                          {formatTabEventTimestamp(ev.leftAt)}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">
+                          {ev.returnedAt
+                            ? formatTabEventTimestamp(ev.returnedAt)
+                            : "Chưa ghi nhận quay lại"}
+                        </td>
+                        <td className="px-3 py-2.5 font-mono font-bold text-amber-900 whitespace-nowrap">
+                          {formatTabLeaveDurationVerbose(ev.durationSeconds)}
+                        </td>
+                        <td className="px-3 py-2.5 text-slate-600">
+                          {ev.reason}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div
+                data-testid="tab-switch-modal-summary-footer"
+                className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950"
+              >
+                <span className="font-bold">
+                  Tổng số lần chuyển tab: {target.count} lần
+                  {unreturnedCount > 0
+                    ? ` (${unreturnedCount} lần chưa quay lại)`
+                    : ""}
+                </span>
+                <span className="font-mono font-bold">
+                  Tổng thời gian chuyển tab:{" "}
+                  {formatTabLeaveDurationVerbose(target.totalDurationSeconds)}
+                </span>
+              </div>
+              {target.count > target.events.length && (
+                <div className="border-t border-slate-200 bg-slate-50 px-3.5 py-2 text-[11px] text-slate-600">
+                  Có {target.count - target.events.length} lần chuyển tab thuộc
+                  lượt làm cũ chưa lưu mốc giờ chi tiết.
+                </div>
+              )}
             </div>
           )}
         </div>
