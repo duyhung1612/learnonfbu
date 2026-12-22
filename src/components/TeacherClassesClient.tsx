@@ -57,6 +57,10 @@ import {
   maskStudentCode,
 } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import {
+  PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+  STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+} from "@/lib/daily-attempts";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
 import { InlineStudentOrderCell } from "./InlineStudentOrderCell";
@@ -3532,7 +3536,8 @@ export function TeacherClassesClient(props: {
                                         </span>
                                         <span>
                                           <strong>Giới hạn/ngày:</strong>{" "}
-                                          Thường 2 · Premium 10 (lưu đề:{" "}
+                                          Thường {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} · Premium{" "}
+                                          {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} (lưu đề:{" "}
                                           {ex.maxAttempts})
                                         </span>
                                         <span>

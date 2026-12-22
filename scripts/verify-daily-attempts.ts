@@ -29,22 +29,22 @@ function test(name: string, fn: () => void) {
   }
 }
 
-test("Hằng số giới hạn mới: Thường 2/ngày/bài, Premium 10/ngày/bài", () => {
-  assert.equal(STANDARD_STUDENT_DAILY_MAX_ATTEMPTS, 2);
+test("Hằng số giới hạn mới: Thường 3/ngày/bài, Premium 10/ngày/bài", () => {
+  assert.equal(STANDARD_STUDENT_DAILY_MAX_ATTEMPTS, 3);
   assert.equal(PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS, 10);
-  assert.equal(resolveStudentDailyMaxAttempts(false), 2);
+  assert.equal(resolveStudentDailyMaxAttempts(false), 3);
   assert.equal(resolveStudentDailyMaxAttempts(true), 10);
 });
 
 test("Không bị nâng giới hạn bởi Exam.maxAttempts cũ hoặc extraAttempts cũ", () => {
-  for (const oldMax of [1, 3, 5, 10, 20, 50]) {
+  for (const oldMax of [1, 2, 3, 5, 10, 20, 50]) {
     assert.equal(
       resolveStudentEffectiveMaxAttempts({
         baseMaxAttempts: oldMax,
         extraAttempts: 3,
         isPremium: false,
       }),
-      2
+      3
     );
     assert.equal(
       resolveStudentEffectiveMaxAttempts({
@@ -69,32 +69,34 @@ test("Ranh giới 00:00 giờ Việt Nam (UTC+7) và không cộng dồn lượt
   const boundsDay2 = getVietnamDayBoundsUtc(atMidnightVn);
   assert.equal(boundsDay2.dateKey, "2026-12-23");
 
-  // Hôm qua chưa làm lượt nào -> hôm nay vẫn chỉ tối đa 2 (không cộng dồn thành 4)
+  // Hôm qua chưa làm lượt nào -> hôm nay vẫn chỉ tối đa 3 (không cộng dồn thành 6)
   const day1Summary = summarizeDailyAttempts({
     attempts: [
       { startedAt: "2026-12-21T17:00:00.000Z", status: "SUBMITTED" },
+      { startedAt: "2026-12-22T05:00:00.000Z", status: "SUBMITTED" },
       { startedAt: "2026-12-22T16:59:59.000Z", status: "SUBMITTED" },
     ],
     isPremium: false,
     now: beforeMidnightVn,
   });
-  assert.equal(day1Summary.usedToday, 2);
+  assert.equal(day1Summary.usedToday, 3);
   assert.equal(day1Summary.remainingToday, 0);
   assert.equal(day1Summary.exhaustedToday, true);
 
-  // Sang 00:00 giờ VN ngày 23/12 -> reset về 2/2, lượt cũ ngày 22 vẫn không bị xóa và không tính vào ngày 23
+  // Sang 00:00 giờ VN ngày 23/12 -> reset về 3/3, lượt cũ ngày 22 vẫn không bị xóa và không tính vào ngày 23
   const day2Summary = summarizeDailyAttempts({
     attempts: [
       { startedAt: "2026-12-21T17:00:00.000Z", status: "SUBMITTED" },
+      { startedAt: "2026-12-22T05:00:00.000Z", status: "SUBMITTED" },
       { startedAt: "2026-12-22T16:59:59.000Z", status: "SUBMITTED" },
     ],
     isPremium: false,
     now: atMidnightVn,
   });
   assert.equal(day2Summary.usedToday, 0);
-  assert.equal(day2Summary.remainingToday, 2);
+  assert.equal(day2Summary.remainingToday, 3);
   assert.equal(day2Summary.exhaustedToday, false);
-  assert.equal(day2Summary.dailyMaxAttempts, 2);
+  assert.equal(day2Summary.dailyMaxAttempts, 3);
 });
 
 test("Tính riêng theo từng bài: hết lượt bài A nhưng bài B vẫn còn đủ lượt", () => {
@@ -102,7 +104,8 @@ test("Tính riêng theo từng bài: hết lượt bài A nhưng bài B vẫn c�
   const examA = summarizeDailyAttempts({
     attempts: [
       { startedAt: "2026-12-22T01:00:00.000Z", status: "SUBMITTED" },
-      { startedAt: "2026-12-22T02:00:00.000Z", status: "AUTO_SUBMITTED" },
+      { startedAt: "2026-12-22T02:00:00.000Z", status: "SUBMITTED" },
+      { startedAt: "2026-12-22T03:00:00.000Z", status: "AUTO_SUBMITTED" },
     ],
     isPremium: false,
     now,
@@ -115,7 +118,7 @@ test("Tính riêng theo từng bài: hết lượt bài A nhưng bài B vẫn c�
   assert.equal(examA.exhaustedToday, true);
   assert.equal(examA.remainingToday, 0);
   assert.equal(examB.exhaustedToday, false);
-  assert.equal(examB.remainingToday, 2);
+  assert.equal(examB.remainingToday, 3);
 });
 
 test("Đã làm quá giới hạn mới trong hôm nay (vd 5 lượt dưới luật cũ): khóa hôm nay, mai reset theo giới hạn mới", () => {
@@ -128,7 +131,7 @@ test("Đã làm quá giới hạn mới trong hôm nay (vd 5 lượt dưới lu�
 
   const sToday = summarizeDailyAttempts({ attempts: fiveToday, isPremium: false, now: today });
   assert.equal(sToday.usedToday, 5);
-  assert.equal(sToday.dailyMaxAttempts, 2);
+  assert.equal(sToday.dailyMaxAttempts, 3);
   assert.equal(sToday.remainingToday, 0);
   assert.equal(sToday.overLimitToday, true);
   assert.equal(sToday.exhaustedToday, true);
@@ -138,20 +141,24 @@ test("Đã làm quá giới hạn mới trong hôm nay (vd 5 lượt dưới lu�
     sToday.dailyMaxAttempts,
     sToday.nextDayStartUtc
   );
-  assert.ok(msg.includes("5/2"));
+  assert.ok(msg.includes("5/3"));
   assert.ok(msg.includes("00:00 ngày 23/12/2026 (giờ Việt Nam)"));
   assert.ok(msg.includes("không cộng dồn"));
 
   const sTomorrow = summarizeDailyAttempts({ attempts: fiveToday, isPremium: false, now: tomorrow });
   assert.equal(sTomorrow.usedToday, 0);
-  assert.equal(sTomorrow.remainingToday, 2);
+  assert.equal(sTomorrow.remainingToday, 3);
   assert.equal(sTomorrow.overLimitToday, false);
   assert.equal(sTomorrow.exhaustedToday, false);
 });
 
-test("Premium hết hạn: áp dụng ngay giới hạn 2/ngày/bài ở lần kiểm tra tiếp theo", () => {
+test("Premium hết hạn: áp dụng ngay giới hạn 3/ngày/bài ở lần kiểm tra tiếp theo", () => {
   const now = new Date("2026-12-22T06:00:00.000Z");
   const oneAttempt = [{ startedAt: "2026-12-22T01:00:00.000Z", status: "SUBMITTED" }];
+  const twoAttempts = [1, 2].map((h) => ({
+    startedAt: `2026-12-22T0${h}:00:00.000Z`,
+    status: "SUBMITTED",
+  }));
   const fourAttempts = [1, 2, 3, 4].map((h) => ({
     startedAt: `2026-12-22T0${h}:00:00.000Z`,
     status: "SUBMITTED",
@@ -167,19 +174,25 @@ test("Premium hết hạn: áp dụng ngay giới hạn 2/ngày/bài ở lần k
     6
   );
 
-  // Sau khi Premium hết hạn: 1 -> 1/2, 4 -> 0/2 (khóa ngay)
+  // Sau khi Premium hết hạn: 1 -> 2/3, 2 -> 1/3, 4 -> 0/3 (khóa ngay)
   const after1 = summarizeDailyAttempts({ attempts: oneAttempt, isPremium: false, now });
-  assert.equal(after1.dailyMaxAttempts, 2);
-  assert.equal(after1.remainingToday, 1);
+  assert.equal(after1.dailyMaxAttempts, 3);
+  assert.equal(after1.remainingToday, 2);
   assert.equal(after1.exhaustedToday, false);
-  assert.equal(formatDailyRemainingText(after1.remainingToday, after1.dailyMaxAttempts), "Còn 1/2 lượt hôm nay");
+  assert.equal(formatDailyRemainingText(after1.remainingToday, after1.dailyMaxAttempts), "Còn 2/3 lượt hôm nay");
+
+  const after2 = summarizeDailyAttempts({ attempts: twoAttempts, isPremium: false, now });
+  assert.equal(after2.dailyMaxAttempts, 3);
+  assert.equal(after2.remainingToday, 1);
+  assert.equal(after2.exhaustedToday, false);
+  assert.equal(formatDailyRemainingText(after2.remainingToday, after2.dailyMaxAttempts), "Còn 1/3 lượt hôm nay");
 
   const after4 = summarizeDailyAttempts({ attempts: fourAttempts, isPremium: false, now });
-  assert.equal(after4.dailyMaxAttempts, 2);
+  assert.equal(after4.dailyMaxAttempts, 3);
   assert.equal(after4.remainingToday, 0);
   assert.equal(after4.exhaustedToday, true);
   assert.equal(after4.overLimitToday, true);
-  assert.equal(formatDailyRemainingText(after4.remainingToday, after4.dailyMaxAttempts), "Còn 0/2 lượt hôm nay");
+  assert.equal(formatDailyRemainingText(after4.remainingToday, after4.dailyMaxAttempts), "Còn 0/3 lượt hôm nay");
 });
 
 test("Bỏ qua lượt đã xóa mềm (deletedAt) và vẫn cho tiếp tục lượt đang IN_PROGRESS", () => {
@@ -193,24 +206,25 @@ test("Bỏ qua lượt đã xóa mềm (deletedAt) và vẫn cho tiếp tục l�
     now,
   });
   assert.equal(withDeleted.usedToday, 1);
-  assert.equal(withDeleted.remainingToday, 1);
+  assert.equal(withDeleted.remainingToday, 2);
 
   const activeLast = summarizeDailyAttempts({
     attempts: [
       { startedAt: "2026-12-22T01:00:00.000Z", status: "SUBMITTED" },
+      { startedAt: "2026-12-22T02:00:00.000Z", status: "SUBMITTED" },
       { startedAt: "2026-12-22T03:00:00.000Z", status: "IN_PROGRESS" },
     ],
     isPremium: false,
     now,
   });
-  assert.equal(activeLast.usedToday, 2);
+  assert.equal(activeLast.usedToday, 3);
   assert.equal(activeLast.remainingToday, 0);
   assert.equal(activeLast.exhaustedToday, false);
 });
 
 test("Chuỗi hiển thị lượt hôm nay và thời gian reset qua giao thừa", () => {
-  assert.equal(formatDailyRemainingText(2, 2), "Còn 2/2 lượt hôm nay");
-  assert.equal(formatDailyRemainingText(-3, 2), "Còn 0/2 lượt hôm nay");
+  assert.equal(formatDailyRemainingText(3, 3), "Còn 3/3 lượt hôm nay");
+  assert.equal(formatDailyRemainingText(-3, 3), "Còn 0/3 lượt hôm nay");
   assert.equal(formatDailyRemainingText(10, 10), "Còn 10/10 lượt hôm nay");
 
   const nye = new Date("2026-12-31T16:30:00.000Z"); // 23:30 31/12/2026 VN
@@ -245,6 +259,23 @@ test("Kiểm tra bảo vệ API start route & khóa nút giao diện", () => {
   );
   assert.ok(startBtn.includes('data-testid="exam-start-button-locked"'));
   assert.ok(startBtn.includes("formatDailyRemainingText"));
+});
+
+test("Không còn chuỗi ghi cứng giới hạn cũ '2 lượt/ngày' hoặc 'gấp 5 lần thường' trong src/", () => {
+  const root = path.resolve(__dirname, "..");
+  const targets = [
+    "src/components/TeacherClassesClient.tsx",
+    "src/components/TeacherExamEditClient.tsx",
+    "src/components/TeacherUploadWizard.tsx",
+    "src/components/PremiumBenefitsCard.tsx",
+    "src/components/StudentProfileClient.tsx",
+  ];
+  for (const rel of targets) {
+    const content = fs.readFileSync(path.join(root, rel), "utf8");
+    assert.ok(!/Thường\s*2\b/.test(content), `${rel} không được ghi cứng 'Thường 2'`);
+    assert.ok(!/2\s*lượt\/ngày/.test(content), `${rel} không được ghi cứng '2 lượt/ngày'`);
+    assert.ok(!/gấp\s*5\s*lần\s*thường/i.test(content), `${rel} không được ghi 'gấp 5 lần thường'`);
+  }
 });
 
 console.log(`\nSUMMARY: ${passed} passed, ${failed} failed`);

@@ -3,7 +3,7 @@ import {
   shiftVietnamDateKey,
 } from "@/lib/dashboard-analytics";
 
-export const STANDARD_STUDENT_DAILY_MAX_ATTEMPTS = 2;
+export const STANDARD_STUDENT_DAILY_MAX_ATTEMPTS = 3;
 export const PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS = 10;
 
 export function resolveStudentEffectiveMaxAttempts(params: {

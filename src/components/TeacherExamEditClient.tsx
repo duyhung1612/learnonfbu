@@ -9,6 +9,10 @@ import {
   ParsedQuestion,
 } from "@/lib/parsers/types";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
+import {
+  PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+  STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+} from "@/lib/daily-attempts";
 import { ExamSectionConfig, sumSectionPoints } from "@/lib/exam-sections";
 import {
   formatVietnamDatetimeLocalInput,
@@ -606,7 +610,8 @@ export function TeacherExamEditClient({
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-blue-600 disabled:bg-slate-100 disabled:text-slate-500"
             />
             <p className="mt-1 text-[11px] text-slate-500">
-              Áp dụng thực tế: Thường 2 lượt/ngày/bài · Premium 10 lượt/ngày/bài (reset 00:00 giờ VN).
+              Áp dụng thực tế: Thường {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài · Premium{" "}
+              {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài (reset 00:00 giờ VN).
             </p>
           </div>
           <div>

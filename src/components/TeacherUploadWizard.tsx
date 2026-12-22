@@ -42,6 +42,10 @@ import {
 } from "@/lib/parsers/types";
 import type { WebValidationReport } from "@/lib/parsers/classified-normalizer";
 import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
+import {
+  PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+  STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+} from "@/lib/daily-attempts";
 import { parseVietnamDatetimeLocalToIso } from "@/lib/vn-time";
 import {
   buildDefaultSectionsForTypes,
@@ -2026,7 +2030,9 @@ export function TeacherUploadWizard({
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Số lần làm tối đa (cấu hình đề — áp dụng: Thường 2/ngày · Premium 10/ngày)
+                  Số lần làm tối đa (cấu hình đề — áp dụng: Thường{" "}
+                  {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS}/ngày · Premium{" "}
+                  {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS}/ngày)
                 </label>
                 <input
                   type="number"

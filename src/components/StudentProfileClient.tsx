@@ -1696,7 +1696,7 @@ export function StudentProfileClient(props: ProfileProps) {
                             {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày cho
                             mỗi bài
                           </strong>{" "}
-                          (gấp 5 lần thường, tự reset 00:00 giờ VN).
+                          (hơn 3 lần thường, tự reset 00:00 giờ VN).
                         </li>
                         <li>
                           • <strong>Tráo câu hỏi &amp; đáp án A/B/C/D</strong>,
