@@ -40,7 +40,10 @@ export async function GET(
           class: {
             include: {
               enrollments: {
-                where: { student: { isTestAccount: false } },
+                where: {
+                  approvalStatus: "APPROVED",
+                  student: { isTestAccount: false },
+                },
                 include: {
                   student: {
                     select: {

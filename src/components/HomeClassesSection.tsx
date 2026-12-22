@@ -134,6 +134,9 @@ export function HomeClassesSection({
   classes,
   activeBatch,
   globalCardTheme = null,
+  enrolledClassIds = [],
+  pendingClassIds = [],
+  expiredClassIds = [],
   prefillBuyer = null,
   supportContact,
   sectionTitle = "Các lớp học & Tài liệu bên trong từng lớp",
@@ -142,11 +145,17 @@ export function HomeClassesSection({
   classes: PublicClassShowcaseItem[];
   activeBatch?: HomeActiveBatchSummary;
   globalCardTheme?: ClassCardThemeConfig | null;
+  enrolledClassIds?: string[];
+  pendingClassIds?: string[];
+  expiredClassIds?: string[];
   prefillBuyer?: PrefillBuyerInfo | null;
   supportContact?: HomeClassesSupportContact;
   sectionTitle?: string;
   sectionSubtitle?: string;
 }) {
+  const enrolledClassIdSet = new Set(enrolledClassIds);
+  const pendingClassIdSet = new Set(pendingClassIds);
+  const expiredClassIdSet = new Set(expiredClassIds);
   const { showToast } = useToast();
   const [selectedClass, setSelectedClass] =
     useState<PublicClassShowcaseItem | null>(null);
@@ -198,6 +207,20 @@ export function HomeClassesSection({
     : singleDefaultPrice;
   const isSelectedClassFree =
     Boolean(selectedClass) && isFreeMaterialPrice(selectedClassPrice);
+  const isSelectedClassEnrolled = Boolean(
+    selectedClass && enrolledClassIdSet.has(selectedClass.id)
+  );
+  const isSelectedClassPending = Boolean(
+    selectedClass &&
+      !isSelectedClassEnrolled &&
+      pendingClassIdSet.has(selectedClass.id)
+  );
+  const isSelectedClassExpired = Boolean(
+    selectedClass &&
+      !isSelectedClassEnrolled &&
+      !isSelectedClassPending &&
+      expiredClassIdSet.has(selectedClass.id)
+  );
 
   const visibleSavedOrder =
     currentOwnerKey && savedOrderState?.ownerKey === currentOwnerKey
@@ -850,9 +873,19 @@ export function HomeClassesSection({
                 singleDefaultPrice
               );
               const isFreeCard = isFreeMaterialPrice(resolvedCardPrice);
+              const isEnrolledCard = enrolledClassIdSet.has(cls.id);
+              const isPendingCard = !isEnrolledCard && pendingClassIdSet.has(cls.id);
+              const isExpiredCard =
+                !isEnrolledCard && !isPendingCard && expiredClassIdSet.has(cls.id);
               const canRegister = cls.materialPurchaseEnabled && totalItems > 0;
 
-              const cardPriceLabel = canRegister
+              const cardPriceLabel = isEnrolledCard
+                ? "Đã vào lớp"
+                : isPendingCard
+                ? "Chờ duyệt"
+                : isExpiredCard
+                ? "Hết hạn đợt"
+                : canRegister
                 ? formatMaterialPriceVnd(resolvedCardPrice)
                 : cls.materialPurchaseEnabled
                 ? "Đang cập nhật"
@@ -867,13 +900,41 @@ export function HomeClassesSection({
                 <ThemedClassCard
                   cardTestId={`home-class-card-${cls.code}`}
                   primaryButtonTestId={
-                    canRegister ? `module-buy-btn-${cls.code}` : undefined
+                    isEnrolledCard
+                      ? `module-enter-btn-${cls.code}`
+                      : isPendingCard
+                      ? `module-pending-btn-${cls.code}`
+                      : canRegister
+                      ? `module-buy-btn-${cls.code}`
+                      : undefined
                   }
+                  primaryButtonLabel={
+                    isEnrolledCard
+                      ? "Vào lớp"
+                      : isPendingCard
+                      ? "Chờ duyệt"
+                      : isExpiredCard
+                      ? "Gia hạn"
+                      : undefined
+                  }
+                  primaryButtonHref={
+                    isEnrolledCard
+                      ? `/student/classes?classId=${encodeURIComponent(cls.id)}`
+                      : undefined
+                  }
+                  primaryButtonVariant={
+                    isEnrolledCard
+                      ? "enrolled"
+                      : isPendingCard
+                      ? "pending"
+                      : "default"
+                  }
+                  primaryDisabled={isPendingCard}
                   classCode={cls.code}
                   className={cls.name}
                   isOpen={cls.isOpen}
                   priceLabel={cardPriceLabel}
-                  isFree={Boolean(canRegister && isFreeCard)}
+                  isFree={Boolean(isEnrolledCard || (canRegister && isFreeCard && !isPendingCard && !isExpiredCard))}
                   examCount={sortedPreviews.length}
                   materialCount={cls.materials.length}
                   studentCount={cls.studentCount}
@@ -881,14 +942,20 @@ export function HomeClassesSection({
                   classTheme={cls.cardTheme}
                   globalTheme={globalCardTheme}
                   fallbackEndsAt={activeBatch?.endsAt}
-                  variant={canRegister ? "sale_module" : "class_resource"}
+                  variant={
+                    isEnrolledCard || isPendingCard || canRegister
+                      ? "sale_module"
+                      : "class_resource"
+                  }
                   previewItems={visiblePreviews}
                   extraPreviewCount={Math.max(
                     0,
                     totalItems - visiblePreviews.length
                   )}
                   onPrimaryAction={
-                    canRegister ? () => openDirectBuy(cls) : undefined
+                    !isEnrolledCard && !isPendingCard && canRegister
+                      ? () => openDirectBuy(cls)
+                      : undefined
                   }
                   onInspectAction={() => openClassInspect(cls)}
                 />
@@ -958,7 +1025,15 @@ export function HomeClassesSection({
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-5 fbu-palette-scroll">
               {modalView === "inspect" && (
                 <>
-                  {isSelectedClassFree ? (
+                  {isSelectedClassEnrolled ? (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
+                      Bạn đã tham gia lớp này. Bấm <strong>Vào lớp</strong> ở cuối cửa sổ để học và làm bài ngay.
+                    </div>
+                  ) : isSelectedClassPending ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+                      Yêu cầu vào lớp của bạn đang chờ Admin hoặc giáo viên duyệt.
+                    </div>
+                  ) : isSelectedClassFree ? (
                     <div className="grid gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 sm:grid-cols-3 text-xs">
                       <div className="rounded-lg bg-white/90 px-3 py-2 border border-emerald-200">
                         <strong className="text-emerald-700">Miễn phí</strong>
@@ -1294,7 +1369,15 @@ export function HomeClassesSection({
                       </div>
                     )}
 
-                  {isSelectedClassFree ? (
+                  {isSelectedClassEnrolled ? (
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
+                      Bạn đã tham gia lớp này. Bấm <strong>Vào lớp</strong> ở cuối cửa sổ để học và làm bài ngay.
+                    </div>
+                  ) : isSelectedClassPending ? (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
+                      Yêu cầu vào lớp của bạn đang chờ Admin hoặc giáo viên duyệt.
+                    </div>
+                  ) : isSelectedClassFree ? (
                     <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 p-4 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="text-sm font-extrabold text-slate-900">
@@ -1332,10 +1415,7 @@ export function HomeClassesSection({
                       </div>
 
                       <div className="rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-blue-950">
-                        <div className="font-bold">
-                          Học phần {selectedClass.code} · {formatMaterialPriceVnd(selectedClassPrice)}
-                        </div>
-                        <div className="text-[11px] text-blue-800">
+                        <div className="text-[11px] text-blue-900">
                           Thường: <strong>{STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong> · Premium:{" "}
                           <strong>{PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong> (reset 00:00 giờ VN)
                         </div>
@@ -1634,14 +1714,19 @@ export function HomeClassesSection({
               {modalView === "inspect" && (
                 <>
                   <div className="text-xs text-slate-600">
-                    {selectedClass.materialPurchaseEnabled &&
-                    (selectedClass.materials.length > 0 ||
-                      selectedClass.examPreviews.length > 0) ? (
+                    {isSelectedClassEnrolled ? (
+                      <span className="font-semibold text-emerald-700">
+                        Bạn đã vào lớp này và có thể làm bài ngay.
+                      </span>
+                    ) : isSelectedClassPending ? (
+                      <span className="font-semibold text-amber-800">
+                        Yêu cầu đang chờ Admin/giáo viên duyệt.
+                      </span>
+                    ) : selectedClass.materialPurchaseEnabled &&
+                      (selectedClass.materials.length > 0 ||
+                        selectedClass.examPreviews.length > 0) ? (
                       <span>
-                        {selectedClass.materials.length > 0 ? "Gói tài liệu lớp " : "Đăng ký lớp "}
-                        <strong className="text-slate-900">
-                          {selectedClass.code}
-                        </strong>
+                        {selectedClass.materials.length > 0 ? "Gói tài liệu" : "Học phần"}
                         {selectedClass.materials.length === 0 ? " (chưa có tài liệu riêng)" : ""}
                         :{" "}
                         <strong
@@ -1654,11 +1739,7 @@ export function HomeClassesSection({
                       </span>
                     ) : selectedClass.materialPurchaseEnabled ? (
                       <span>
-                        Lớp{" "}
-                        <strong className="text-slate-900">
-                          {selectedClass.code}
-                        </strong>{" "}
-                        chưa có bài ôn tập/tài liệu công khai — tạm chưa mở đăng ký.
+                        Chưa có bài ôn tập/tài liệu công khai — tạm chưa mở đăng ký.
                       </span>
                     ) : (
                       <span>Nội dung chỉ dành cho sinh viên đã tham gia lớp.</span>
@@ -1673,9 +1754,22 @@ export function HomeClassesSection({
                     >
                       Đóng
                     </button>
-                    {selectedClass.materialPurchaseEnabled &&
+                    {isSelectedClassEnrolled ? (
+                      <Link
+                        href={`/student/classes?classId=${encodeURIComponent(selectedClass.id)}`}
+                        data-testid="enter-enrolled-class-btn"
+                        className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-emerald-700 active:scale-[0.97]"
+                      >
+                        <GraduationCap className="h-4 w-4" />
+                        <span>Vào lớp</span>
+                      </Link>
+                    ) : isSelectedClassPending ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-100 px-4 py-2 text-xs font-bold text-amber-900">
+                        Chờ duyệt
+                      </span>
+                    ) : selectedClass.materialPurchaseEnabled &&
                       (selectedClass.materials.length > 0 ||
-                        selectedClass.examPreviews.length > 0) && (
+                        selectedClass.examPreviews.length > 0) ? (
                       <button
                         type="button"
                         data-testid="buy-class-materials-btn"
@@ -1688,14 +1782,16 @@ export function HomeClassesSection({
                       >
                         <ShoppingBag className="h-4 w-4" />
                         <span>
-                          {isSelectedClassFree
+                          {isSelectedClassExpired
+                            ? "Gia hạn đợt mới"
+                            : isSelectedClassFree
                             ? "Đăng ký vào lớp"
                             : selectedClass.materials.length > 0
                             ? "Đăng ký vào lớp & Mua tài liệu"
                             : "Đăng ký vào lớp & Mở đề"}
                         </span>
                       </button>
-                    )}
+                    ) : null}
                   </div>
                 </>
               )}

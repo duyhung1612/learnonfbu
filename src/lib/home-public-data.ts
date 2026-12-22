@@ -46,12 +46,13 @@ export const getCachedHomePublicData = unstable_cache(
       activeBatch,
       appSettingRow,
     ] = await Promise.all([
-      prisma.user.count({ where: { role: "TEACHER" } }),
+      prisma.user.count({ where: { role: "TEACHER", status: "ACTIVE" } }),
       prisma.exam.count({ where: { deletedAt: null } }),
       prisma.attempt.count({
         where: {
           deletedAt: null,
           status: { not: "IN_PROGRESS" },
+          exam: { deletedAt: null },
           student: { isTestAccount: false },
         },
       }),
@@ -249,7 +250,7 @@ export const getCachedHomePublicData = unstable_cache(
       ),
     };
   },
-  ["home-public-data-v9"],
+  ["home-public-data-v10"],
   {
     revalidate: CACHE_TTL_SECONDS.homePublic,
     tags: [CACHE_TAGS.homePublic],

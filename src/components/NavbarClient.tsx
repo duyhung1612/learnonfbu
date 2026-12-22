@@ -1013,7 +1013,7 @@ export function NavbarClient({
               priority
               className="fbu-brand-logo-ring h-8 w-8 sm:h-10 sm:w-10 rounded-full object-cover shrink-0 transition-transform duration-200 hover:scale-105"
             />
-            <span className="fbu-brand-title font-display block text-[14.5px] sm:text-lg lg:text-[19px] font-extrabold tracking-tight whitespace-nowrap">
+            <span className="fbu-brand-title font-display block text-[14.5px] sm:text-lg lg:text-[19px] font-extrabold tracking-normal [word-spacing:0.12em] whitespace-nowrap">
               Learn on FBU
             </span>
           </Link>

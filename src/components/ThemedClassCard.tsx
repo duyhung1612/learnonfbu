@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   BookOpen,
   BookOpenCheck,
@@ -44,6 +45,9 @@ interface ThemedClassCardProps {
   variant?: "sale_module" | "class_resource";
   onPrimaryAction?: () => void;
   onInspectAction?: () => void;
+  primaryButtonLabel?: string;
+  primaryButtonHref?: string;
+  primaryButtonVariant?: "default" | "enrolled" | "pending";
   primaryButtonTestId?: string;
   cardTestId?: string;
   primaryDisabled?: boolean;
@@ -566,6 +570,9 @@ export function ThemedClassCard({
   variant = "sale_module",
   onPrimaryAction,
   onInspectAction,
+  primaryButtonLabel,
+  primaryButtonHref,
+  primaryButtonVariant = "default",
   primaryButtonTestId,
   cardTestId,
   primaryDisabled = false,
@@ -1018,17 +1025,31 @@ export function ThemedClassCard({
         {/* Hàng nút thao tác cuối thẻ */}
         {variant === "sale_module" ? (
           <div className="fbu-ct-divider mt-5 flex flex-wrap items-center gap-2 border-t pt-4 sm:flex-nowrap xl:gap-2.5">
-            <button
-              type="button"
-              disabled={primaryDisabled}
-              onClick={onPrimaryAction}
-              data-testid={primaryButtonTestId || `module-buy-btn-${classCode}`}
-              className={`${
-                isFree ? "fbu-ct-btn-free" : "fbu-ct-btn-paid"
-              } min-h-[44px] min-w-[130px] flex-1 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-bold shadow-xs transition hover:brightness-105 active:scale-[0.98] disabled:opacity-60 xl:px-4`}
-            >
-              {isFree ? "Đăng ký vào lớp" : "Mua"}
-            </button>
+            {primaryButtonHref ? (
+              <Link
+                href={primaryButtonHref}
+                data-testid={primaryButtonTestId || `module-enter-btn-${classCode}`}
+                className="fbu-ct-btn-free inline-flex min-h-[44px] min-w-[130px] flex-1 items-center justify-center whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-bold shadow-xs transition hover:brightness-105 active:scale-[0.98] xl:px-4"
+              >
+                {primaryButtonLabel || "Vào lớp"}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled={primaryDisabled}
+                onClick={onPrimaryAction}
+                data-testid={primaryButtonTestId || `module-buy-btn-${classCode}`}
+                className={`${
+                  primaryButtonVariant === "pending"
+                    ? "border border-amber-300 bg-amber-100 text-amber-900"
+                    : primaryButtonVariant === "enrolled" || isFree
+                    ? "fbu-ct-btn-free"
+                    : "fbu-ct-btn-paid"
+                } min-h-[44px] min-w-[130px] flex-1 whitespace-nowrap rounded-xl px-3 py-2.5 text-sm font-bold shadow-xs transition hover:brightness-105 active:scale-[0.98] disabled:opacity-75 disabled:cursor-not-allowed xl:px-4`}
+              >
+                {primaryButtonLabel || (isFree ? "Đăng ký vào lớp" : "Mua")}
+              </button>
+            )}
             <button
               type="button"
               onClick={onInspectAction}

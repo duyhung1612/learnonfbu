@@ -152,7 +152,7 @@ export function LoginFormClient({
               priority
               className="h-16 w-16 rounded-full object-cover shadow-md ring-2 ring-blue-100 sm:h-18 sm:w-18"
             />
-            <span className="text-xl font-bold tracking-tight text-slate-900">
+            <span className="text-xl font-bold tracking-normal [word-spacing:0.08em] text-slate-900">
               Learn on FBU
             </span>
           </Link>

@@ -254,7 +254,7 @@ export default async function TeacherClassesPage({
           FROM "ExamClass" ec
           JOIN "ClassEnrollment" ce ON ce."classId" = ec."classId" AND ce."approvalStatus" = 'APPROVED'
           JOIN "User" u ON u."id" = ce."studentId"
-          JOIN "Attempt" a ON a."examId" = ec."examId" AND a."studentId" = ce."studentId"
+          JOIN "Attempt" a ON a."examId" = ec."examId" AND a."studentId" = ce."studentId" AND a."deletedAt" IS NULL
           ${user.role === "ADMIN" ? Prisma.empty : Prisma.sql`WHERE ec."classId" IN (${Prisma.join(managedClassIds)})`}
           GROUP BY ec."classId", a."examId", u."isTestAccount"
         `)

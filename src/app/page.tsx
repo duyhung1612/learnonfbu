@@ -1,5 +1,7 @@
 import { getCurrentUser, getHomePathForRole } from "@/lib/auth/session";
 import { getAppSettings } from "@/lib/app-settings";
+import { isEnrollmentExpired } from "@/lib/batch-queries";
+import { prisma } from "@/lib/db/prisma";
 import { getHomePublicDataWithLivePricing } from "@/lib/home-public-data";
 import {
   buildPageMetadata,
@@ -51,6 +53,33 @@ export default async function HomePage() {
   ]);
   const targetHref = user ? getHomePathForRole(user.role) : null;
 
+  const enrolledClassIds: string[] = [];
+  const pendingClassIds: string[] = [];
+  const expiredClassIds: string[] = [];
+  if (user?.role === "STUDENT") {
+    const now = new Date();
+    const myEnrollments = await prisma.classEnrollment.findMany({
+      where: { studentId: user.id },
+      select: {
+        classId: true,
+        approvalStatus: true,
+        expiresAt: true,
+        batch: { select: { endsAt: true, isActive: true } },
+      },
+    });
+    for (const enr of myEnrollments) {
+      if (enr.approvalStatus === "APPROVED") {
+        if (isEnrollmentExpired(enr, now)) {
+          expiredClassIds.push(enr.classId);
+        } else {
+          enrolledClassIds.push(enr.classId);
+        }
+      } else if (enr.approvalStatus === "PENDING") {
+        pendingClassIds.push(enr.classId);
+      }
+    }
+  }
+
   const prefillBuyer = user
     ? {
         username: user.username,
@@ -70,6 +99,9 @@ export default async function HomePage() {
         classes={publicData.classes}
         activeBatch={publicData.activeBatch}
         globalCardTheme={settings.classCardThemeGlobal ?? publicData.globalCardTheme}
+        enrolledClassIds={enrolledClassIds}
+        pendingClassIds={pendingClassIds}
+        expiredClassIds={expiredClassIds}
         prefillBuyer={prefillBuyer}
         premiumEnabled={settings.premiumEnabled}
         supportContact={{

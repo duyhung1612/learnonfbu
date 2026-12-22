@@ -74,6 +74,7 @@ export default async function AdminDashboardPage() {
     prisma.class.count(),
     prisma.class.count({
       where: {
+        isOpen: true,
         OR: [
           { materials: { some: { isVisible: true } } },
           {
@@ -107,8 +108,10 @@ export default async function AdminDashboardPage() {
         TO_CHAR(a."submittedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS "dateKey",
         COUNT(*)::int AS cnt
       FROM "Attempt" a
+      INNER JOIN "Exam" e ON e."id" = a."examId"
       INNER JOIN "User" u ON u."id" = a."studentId"
       WHERE a."deletedAt" IS NULL
+        AND e."deletedAt" IS NULL
         AND a."status" <> 'IN_PROGRESS'
         AND a."submittedAt" >= ${thirtyDaysAgo}
         AND u."isTestAccount" = false
@@ -185,6 +188,7 @@ export default async function AdminDashboardPage() {
              FROM "ClassEnrollment" ce
              WHERE ce."classId" = ec."classId"
                AND ce."studentId" = va."studentId"
+               AND ce."approvalStatus" = 'APPROVED'
            )
         GROUP BY ec."classId"
       )
@@ -197,6 +201,7 @@ export default async function AdminDashboardPage() {
           FROM "ClassEnrollment" ce
           INNER JOIN "User" su ON su."id" = ce."studentId"
           WHERE ce."classId" = c."id"
+            AND ce."approvalStatus" = 'APPROVED'
             AND su."role" = 'STUDENT'
             AND su."status" = 'ACTIVE'
             AND su."isTestAccount" = false
@@ -273,6 +278,7 @@ export default async function AdminDashboardPage() {
           FROM "ClassEnrollment" ce
           INNER JOIN "User" u ON u."id" = ce."studentId"
           WHERE ce."classId" = c."id"
+            AND ce."approvalStatus" = 'APPROVED'
             AND u."role" = 'STUDENT'
             AND u."status" = 'ACTIVE'
             AND u."isTestAccount" = false

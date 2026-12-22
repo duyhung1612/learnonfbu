@@ -52,7 +52,10 @@ export async function GET() {
     include: {
       teacher: { select: { id: true, fullName: true, username: true } },
       enrollments: {
-        where: { student: { isTestAccount: false } },
+        where: {
+          approvalStatus: "APPROVED",
+          student: { isTestAccount: false },
+        },
         select: {
           studentOrder: true,
           student: {
@@ -70,7 +73,7 @@ export async function GET() {
       _count: {
         select: {
           ...VISIBLE_ENROLLMENT_COUNT_SELECT,
-          examAssignments: true,
+          examAssignments: { where: { exam: { deletedAt: null } } },
         },
       },
     },

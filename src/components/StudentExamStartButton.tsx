@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CalendarClock, Loader2, Lock, PlayCircle } from "lucide-react";
 import {
@@ -157,12 +156,6 @@ export function StudentExamStartButton(props: {
                   : "Bắt đầu làm bài ngay"}
               </span>
             </button>
-            <Link
-              href="/student"
-              className="text-xs font-semibold text-slate-500 hover:text-slate-800 hover:underline"
-            >
-              ← Quay lại danh sách
-            </Link>
           </div>
         </div>
       ) : (
@@ -207,12 +200,6 @@ export function StudentExamStartButton(props: {
                     </p>
                   </div>
                 </div>
-                <Link
-                  href="/student"
-                  className="shrink-0 rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-bold text-rose-800 hover:bg-rose-100"
-                >
-                  ← Quay lại danh sách
-                </Link>
               </div>
             </>
           ) : (

@@ -61,17 +61,21 @@ export function StudentClassesClient({
   classes,
   exams,
   enrollmentRequests = [],
+  initialClassId,
   headerSection,
   purchaseSection,
 }: {
   classes: StudentEnrolledClassInfo[];
   exams: NormalizedStudentExamItem[];
   enrollmentRequests?: StudentEnrollmentRequestInfo[];
+  initialClassId?: string;
   headerSection?: React.ReactNode;
   purchaseSection?: React.ReactNode;
 }) {
   const [selectedClassId, setSelectedClassId] = useState(
-    classes[0]?.classId ?? ""
+    (initialClassId && classes.some((c) => c.classId === initialClassId)
+      ? initialClassId
+      : classes[0]?.classId) ?? ""
   );
   const [todoFilter, setTodoFilter] = useState<ClassTodoFilter>("ALL");
   const [revealTab, setRevealTab] = useState<RevealMenuTab>("ALL");

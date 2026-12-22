@@ -54,6 +54,7 @@ export async function buildTeacherClassSummary(params: {
           ? {
               enrollments: {
                 some: {
+                  approvalStatus: "APPROVED",
                   ...(params.classId ? { classId: params.classId } : {}),
                   ...(params.teacherId
                     ? { class: { teacherId: params.teacherId } }
@@ -70,9 +71,10 @@ export async function buildTeacherClassSummary(params: {
         currentStreak: true,
         lastStudyDate: true,
         enrollments: {
-          where: params.teacherId
-            ? { class: { teacherId: params.teacherId } }
-            : undefined,
+          where: {
+            approvalStatus: "APPROVED",
+            ...(params.teacherId ? { class: { teacherId: params.teacherId } } : {}),
+          },
           select: { classId: true, class: { select: { code: true } } },
         },
       },

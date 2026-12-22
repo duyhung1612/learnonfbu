@@ -24,7 +24,6 @@ import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
 import {
   formatDailyExhaustedMessage,
   formatDailyRemainingText,
-  formatVietnamResetLabel,
   summarizeDailyAttempts,
 } from "@/lib/daily-attempts";
 import { finalizeAttempt } from "@/lib/attempt-service";
@@ -276,6 +275,7 @@ export default async function StudentExamDetailPage({
             FROM "ClassEnrollment" ce
             INNER JOIN "User" u ON u."id" = ce."studentId"
             WHERE ce."classId" IN (${Prisma.join(candidateClassIds)})
+              AND ce."approvalStatus" = 'APPROVED'
               AND u."role" = 'STUDENT'
               AND u."status" = 'ACTIVE'
               AND u."isTestAccount" = false
@@ -441,7 +441,6 @@ export default async function StudentExamDetailPage({
     }
   }
 
-  const resetLabel = formatVietnamResetLabel(daily.nextDayStartUtc);
   const personalStatusLabel = activeAttempt
     ? "Đang làm dở"
     : exhausted
@@ -527,12 +526,6 @@ export default async function StudentExamDetailPage({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  href="/student/classes"
-                  className="rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white"
-                >
-                  ← Lớp học
-                </Link>
                 <Link
                   href="/student"
                   className="rounded-full bg-white/90 px-3 py-1 text-xs font-semibold text-slate-800 hover:bg-white"
@@ -645,38 +638,18 @@ export default async function StudentExamDetailPage({
               </div>
 
               <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-1 text-xs text-slate-500">
-                  <span className="inline-flex items-center gap-1.5">
-                    <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
-                    <span>Lượt làm bài hôm nay</span>
-                  </span>
-                  {user.isPremium && (
-                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                      ★ Premium
-                    </span>
-                  )}
+                <div className="flex items-center gap-1.5 text-xs text-slate-500">
+                  <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>Lượt đã dùng hôm nay</span>
                 </div>
-                <div className="mt-1 text-base font-bold text-slate-900 sm:text-lg">
-                  {formatDailyRemainingText(remainingAttempts, effectiveMaxAttempts)}
+                <div className="mt-1 text-base font-bold text-slate-900 sm:text-lg tabular-nums">
+                  {daily.usedToday}/{effectiveMaxAttempts} lượt
                 </div>
-                <div
-                  className={`mt-0.5 text-[11px] font-semibold sm:text-xs ${
-                    remainingAttempts === 0
-                      ? "text-rose-700"
-                      : remainingAttempts === 1
-                      ? "text-amber-700"
-                      : "text-emerald-700"
-                  }`}
-                >
-                  {daily.overLimitToday
-                    ? `Đã làm ${daily.usedToday}/${effectiveMaxAttempts} hôm nay (vượt giới hạn mới)`
-                    : remainingAttempts === 0
-                    ? `Hết lượt · Reset lúc ${resetLabel}`
-                    : `Đã dùng ${daily.usedToday}/${effectiveMaxAttempts} lượt hôm nay`}
-                </div>
-                <div className="mt-0.5 text-[10px] text-slate-500 sm:text-[11px]">
-                  Reset lúc {resetLabel} · Không cộng dồn
-                </div>
+                {daily.overLimitToday && (
+                  <div className="mt-0.5 text-[11px] font-semibold text-rose-700">
+                    Vượt giới hạn mới
+                  </div>
+                )}
               </div>
 
               <div className="flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-3.5">
@@ -801,11 +774,6 @@ export default async function StudentExamDetailPage({
                   );
                 })}
               </div>
-            </div>
-
-            <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3.5 text-xs text-blue-950">
-              <strong>Chế độ bài:</strong> {revealMeta.fullLabel} —{" "}
-              {revealMeta.description}
             </div>
 
           </div>

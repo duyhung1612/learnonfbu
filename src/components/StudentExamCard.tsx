@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
-  Award,
   BookOpen,
   BookOpenCheck,
   CalendarClock,
@@ -326,13 +325,13 @@ export function StudentExamCard({
       if (exam.bestScore >= 5) {
         return {
           code: "PASSED",
-          label: `Đạt (${exam.bestScore}/10)`,
+          label: "Đạt",
           badgeCls: "border-emerald-300 bg-emerald-100 text-emerald-800",
         };
       }
       return {
         code: "NEEDS_PRACTICE",
-        label: `Cần luyện (${exam.bestScore}/10)`,
+        label: "Cần luyện",
         badgeCls: "border-orange-300 bg-orange-100 text-orange-900",
       };
     }
@@ -603,8 +602,8 @@ export function StudentExamCard({
               </h3>
             </div>
 
-            {/* 4 ô thông số chia đều: Số câu · Thời gian · Còn lượt · Điểm cao */}
-            <div className="grid grid-cols-2 gap-2 @[420px]:grid-cols-4">
+            {/* 3 ô thông số không lặp lại điểm/lượt ở cuống phải */}
+            <div className="grid grid-cols-2 gap-2 @[420px]:grid-cols-3">
               <div className="fbu-et-stat-chip flex min-w-0 flex-col justify-center rounded-xl px-2.5 py-2">
                 <div className="flex items-center gap-1 text-[10px] font-semibold leading-none text-slate-500">
                   <BookOpenCheck className="h-3 w-3 shrink-0 text-blue-600" />
@@ -625,26 +624,17 @@ export function StudentExamCard({
                 </div>
               </div>
 
-              <div
-                className="fbu-et-stat-chip flex min-w-0 flex-col justify-center rounded-xl px-2.5 py-2"
-                title={`${formatDailyRemainingText(remainingToday, dailyMax)} (${resetHintText}, không cộng dồn). Tổng lượt đã nộp tất cả ngày: ${exam.submittedCount}.`}
-              >
+              <div className="fbu-et-stat-chip col-span-2 flex min-w-0 flex-col justify-center rounded-xl px-2.5 py-2 @[420px]:col-span-1">
                 <div className="flex items-center gap-1 text-[10px] font-semibold leading-none text-slate-500">
-                  <RotateCcw className="h-3 w-3 shrink-0 text-indigo-600" />
-                  <span className="truncate">Còn lượt</span>
+                  <Eye className="h-3 w-3 shrink-0 text-indigo-600" />
+                  <span className="truncate">Chế độ</span>
                 </div>
-                <div className="mt-1 truncate text-[13px] font-extrabold leading-tight tabular-nums">
-                  {remainingToday}/{dailyMax} lượt
-                </div>
-              </div>
-
-              <div className="fbu-et-stat-chip flex min-w-0 flex-col justify-center rounded-xl px-2.5 py-2">
-                <div className="flex items-center gap-1 text-[10px] font-semibold leading-none text-slate-500">
-                  <Award className="h-3 w-3 shrink-0 text-emerald-600" />
-                  <span className="truncate">Điểm cao</span>
-                </div>
-                <div className="mt-1 truncate text-[13px] font-extrabold leading-tight tabular-nums">
-                  {exam.bestScore !== null ? `${exam.bestScore}/10` : "--"}
+                <div className="mt-1 truncate text-[13px] font-extrabold leading-tight">
+                  {exam.revealMode === "PRACTICE_IMMEDIATE"
+                    ? "Ôn tập"
+                    : exam.revealMode === "EXAM_AFTER_CLOSE"
+                    ? "Kiểm tra chặt"
+                    : "Kiểm tra"}
                 </div>
               </div>
             </div>
@@ -668,14 +658,8 @@ export function StudentExamCard({
           {isChristmasScene && (
             <div
               data-testid="ticket-christmas-3d-stage"
-              className="relative z-10 flex items-end justify-between gap-2 px-1.5 pt-0.5 md:w-[188px] md:shrink-0 md:justify-center md:px-0 md:pt-0 lg:w-[206px]"
+              className="relative z-10 flex items-end justify-end gap-2 px-1.5 pt-0.5 md:w-[188px] md:shrink-0 md:justify-center md:px-0 md:pt-0 lg:w-[206px]"
             >
-              <div className="pb-2 md:hidden">
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/70 bg-emerald-950/65 px-2.5 py-0.5 text-[10px] font-bold text-emerald-100">
-                  <span aria-hidden="true">🎄</span>
-                  <span>Giáng sinh an lành</span>
-                </span>
-              </div>
               <div className="h-[124px] w-[120px] shrink-0 md:h-[188px] md:w-[182px] lg:h-[196px] lg:w-[196px]">
                 <Christmas3DTreeSvg reducedMotion={prefersReduced} />
               </div>

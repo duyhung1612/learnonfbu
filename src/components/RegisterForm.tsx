@@ -379,7 +379,7 @@ export function RegisterForm({
               className="h-12 w-12 rounded-full object-cover shadow-md ring-2 ring-blue-100"
             />
             <div className="text-left">
-              <div className="text-lg font-extrabold leading-tight tracking-tight text-slate-900">
+              <div className="text-lg font-extrabold leading-tight tracking-normal [word-spacing:0.08em] text-slate-900">
                 Learn on FBU
               </div>
               <div className="text-xs font-medium text-slate-500">

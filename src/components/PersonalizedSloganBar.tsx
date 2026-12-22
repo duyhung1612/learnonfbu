@@ -180,7 +180,7 @@ export function PersonalizedSloganBar({
                 <div
                   key={dupIdx}
                   aria-hidden={dupIdx === 1 ? "true" : undefined}
-                  className="flex shrink-0 items-center gap-8 pr-8"
+                  className="flex shrink-0 items-center gap-8 pl-5 pr-3"
                 >
                   {joinedMessages.map((msg, i) => (
                     <span

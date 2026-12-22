@@ -775,7 +775,7 @@ export function TeacherClassesClient(props: {
             ? data.class.materialPaymentNote
             : editingClass.materialPaymentNote ?? null,
         teacher: data.class.teacher,
-        examCount: editingClass.exams.length,
+        examCount: editingClass.examCount,
         exams: editingClass.exams,
         students: data.class.students ?? editingClass.students,
         materials: editingClass.materials ?? [],
@@ -1426,10 +1426,10 @@ export function TeacherClassesClient(props: {
         ) {
           return false;
         }
-        if (classFocusFilter === "HAS_EXAMS" && cls.exams.length === 0) {
+        if (classFocusFilter === "HAS_EXAMS" && cls.examCount === 0) {
           return false;
         }
-        if (classFocusFilter === "NO_EXAMS" && cls.exams.length > 0) {
+        if (classFocusFilter === "NO_EXAMS" && cls.examCount > 0) {
           return false;
         }
         if (classFocusFilter === "FULL" && activeCount < cls.maxCapacity) {
@@ -1450,7 +1450,7 @@ export function TeacherClassesClient(props: {
         return diff !== 0 ? diff : a.code.localeCompare(b.code);
       }
       if (classSortBy === "EXAMS_DESC") {
-        const diff = b.exams.length - a.exams.length;
+        const diff = b.examCount - a.examCount;
         return diff !== 0 ? diff : a.code.localeCompare(b.code);
       }
       if (classSortBy === "PENDING_DESC") {
@@ -2363,10 +2363,10 @@ export function TeacherClassesClient(props: {
                               className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700 transition hover:bg-indigo-100"
                             >
                               <BookOpen className="h-3 w-3" />
-                              <span>{cls.exams.length} bài</span>
+                              <span>{cls.examCount} bài</span>
                             </button>
                           ) : (
-                            <span>{cls.exams.length} bài</span>
+                            <span>{cls.examCount} bài</span>
                           )}
                         </td>
                         <td className="px-3 py-3 text-center">

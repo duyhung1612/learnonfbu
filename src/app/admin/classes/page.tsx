@@ -28,7 +28,10 @@ export default async function AdminClassesPage() {
       include: {
         teacher: { select: { id: true, fullName: true, username: true } },
         enrollments: {
-          where: { student: VISIBLE_STUDENT_WHERE },
+          where: {
+            approvalStatus: "APPROVED",
+            student: VISIBLE_STUDENT_WHERE,
+          },
           include: {
             student: { select: { id: true, fullName: true, username: true } },
           },
@@ -37,6 +40,7 @@ export default async function AdminClassesPage() {
           select: {
             enrollments: {
               where: {
+                approvalStatus: "APPROVED",
                 student: VISIBLE_STUDENT_WHERE,
               },
             },
@@ -104,7 +108,7 @@ export default async function AdminClassesPage() {
 
   const formattedClasses = classes.map((c) => {
     const isPublicOnHome =
-      c._count.materials > 0 || c.examAssignments.length > 0;
+      c.isOpen && (c._count.materials > 0 || c.examAssignments.length > 0);
     const activeStudents = c.enrollments.map((e) => e.student);
     return {
       id: c.id,

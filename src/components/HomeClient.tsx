@@ -362,6 +362,9 @@ export function HomeClient({
   classes = [],
   activeBatch,
   globalCardTheme = null,
+  enrolledClassIds = [],
+  pendingClassIds = [],
+  expiredClassIds = [],
   prefillBuyer = null,
   premiumEnabled = false,
   supportContact,
@@ -372,6 +375,9 @@ export function HomeClient({
   classes?: PublicClassShowcaseItem[];
   activeBatch?: HomeActiveBatchSummary;
   globalCardTheme?: ClassCardThemeConfig | null;
+  enrolledClassIds?: string[];
+  pendingClassIds?: string[];
+  expiredClassIds?: string[];
   prefillBuyer?: PrefillBuyerInfo | null;
   premiumEnabled?: boolean;
   supportContact?: HomeClassesSupportContact;
@@ -393,7 +399,7 @@ export function HomeClient({
         <div className="relative mx-auto grid max-w-7xl items-center gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[1.06fr_0.94fr] lg:gap-10">
           <div>
             <div>
-              <h1 className="font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl lg:text-5xl leading-[1.1]">
+              <h1 className="font-display text-3xl font-extrabold tracking-normal [word-spacing:0.08em] text-white sm:text-4xl lg:text-5xl leading-[1.1]">
                 Learn on{" "}
                 <span className="fbu-text-shimmer bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent">
                   FBU
@@ -482,6 +488,9 @@ export function HomeClient({
         classes={classes}
         activeBatch={activeBatch}
         globalCardTheme={globalCardTheme}
+        enrolledClassIds={enrolledClassIds}
+        pendingClassIds={pendingClassIds}
+        expiredClassIds={expiredClassIds}
         prefillBuyer={prefillBuyer}
         supportContact={supportContact}
       />

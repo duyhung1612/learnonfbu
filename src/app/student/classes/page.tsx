@@ -14,8 +14,15 @@ export const metadata = buildPageMetadata({
   noIndex: true,
 });
 
-export default async function StudentClassesPage() {
-  const user = await requireRole(["STUDENT"]);
+export default async function StudentClassesPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ classId?: string }>;
+}) {
+  const [user, sp] = await Promise.all([
+    requireRole(["STUDENT"]),
+    searchParams ?? Promise.resolve({} as { classId?: string }),
+  ]);
   const { classes, exams, enrollmentRequests } = await loadStudentClassesAndExams({
     studentId: user.id,
     isPremium: user.isPremium,
@@ -27,6 +34,7 @@ export default async function StudentClassesPage() {
         classes={classes}
         exams={exams}
         enrollmentRequests={enrollmentRequests}
+        initialClassId={typeof sp.classId === "string" ? sp.classId : undefined}
         headerSection={
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">

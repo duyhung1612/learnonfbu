@@ -4090,8 +4090,26 @@ body {
 /* ============================================================================
    SLOGAN CHẠY NGANG CÁ NHÂN HÓA (GPU-composited, dừng khi hover/chạm giữ)
    ============================================================================ */
+.fbu-slogan-viewport {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 18px,
+    #000 calc(100% - 18px),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 18px,
+    #000 calc(100% - 18px),
+    transparent 100%
+  );
+}
+
 @keyframes fbuSloganMarquee {
-  0% {
+  0%,
+  8% {
     transform: translate3d(0, 0, 0);
   }
   100% {
