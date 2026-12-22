@@ -38,6 +38,10 @@ import {
   resolveStudentEffectiveMaxAttempts,
 } from "@/lib/daily-attempts";
 import { sendLowAttemptRemainingEmail } from "@/lib/email";
+import {
+  mergeTabSwitchLogs,
+  type IncomingTabSwitchEvent,
+} from "@/lib/tab-switch-log";
 import type { RunnerAttemptData, RunnerQuestion } from "@/components/StudentExamRunner";
 
 /**
@@ -47,7 +51,10 @@ import type { RunnerAttemptData, RunnerQuestion } from "@/components/StudentExam
 export async function finalizeAttempt(
   attemptId: string,
   targetStatus: "SUBMITTED" | "AUTO_SUBMITTED" = "SUBMITTED",
-  options?: { questionTimings?: Record<string, number> }
+  options?: {
+    questionTimings?: Record<string, number>;
+    tabSwitchEvents?: IncomingTabSwitchEvent[];
+  }
 ) {
   const txOutcome = await prisma.$transaction(
     async (tx) => {
@@ -333,10 +340,24 @@ export async function finalizeAttempt(
       breakdown.essayGradingStatus !== null &&
       breakdown.essayGradingStatus !== "TEACHER_FINALIZED";
 
+    const mergedTab =
+      options?.tabSwitchEvents && options.tabSwitchEvents.length > 0
+        ? mergeTabSwitchLogs({
+            existingRaw: attempt.tabSwitchLogs,
+            existingCount: attempt.tabSwitchCount,
+            incoming: options.tabSwitchEvents,
+            minMs: attempt.startedAt.getTime() - 60_000,
+            maxMs: clampedSubmitTime.getTime() + 15_000,
+          })
+        : null;
+    const effectiveTabSwitchCount = mergedTab
+      ? mergedTab.count
+      : attempt.tabSwitchCount;
+
     const flags = computeAttemptAntiCheatFlags({
       durationSeconds,
       totalQuestions: breakdown.totalQuestions,
-      tabSwitchCount: attempt.tabSwitchCount,
+      tabSwitchCount: effectiveTabSwitchCount,
     });
 
     const updated = await tx.attempt.updateMany({
@@ -357,6 +378,12 @@ export async function finalizeAttempt(
           : (breakdown.sectionBreakdown as unknown as Prisma.InputJsonValue),
         essayGradingStatus: breakdown.essayGradingStatus,
         antiCheatFlags: flags as unknown as Prisma.InputJsonValue,
+        ...(mergedTab && mergedTab.changed
+          ? {
+              tabSwitchCount: mergedTab.count,
+              tabSwitchLogs: mergedTab.logs as unknown as Prisma.InputJsonValue,
+            }
+          : {}),
       },
     });
 

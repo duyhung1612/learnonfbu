@@ -9,6 +9,7 @@ import {
   computeQuestionAverageTimings,
   resolveAttemptQuestionTimings,
 } from "@/lib/grading";
+import { summarizeTabSwitchLogs } from "@/lib/tab-switch-log";
 
 export async function GET(
   _request: Request,
@@ -388,6 +389,7 @@ export async function GET(
     }),
     attempts: exam.attempts.map((a) => {
       const prov = provisionalBreakdownByAttemptId.get(a.id) ?? null;
+      const tabSummary = summarizeTabSwitchLogs(a.tabSwitchLogs, a.tabSwitchCount);
       return {
         id: a.id,
         studentId: a.studentId,
@@ -410,6 +412,9 @@ export async function GET(
         correctCount: a.correctCount,
         totalQuestions: a.totalQuestions,
         status: a.status,
+        tabSwitchCount: tabSummary.count,
+        tabSwitchTotalSeconds: tabSummary.totalDurationSeconds,
+        tabSwitchLogs: tabSummary.events,
         questionTimings:
           resolvedTimingsByAttemptId.get(a.id)?.timings ??
           Object.fromEntries(

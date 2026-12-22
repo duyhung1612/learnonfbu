@@ -8,28 +8,20 @@ import { isAttemptHardExpired } from "@/lib/grading";
 import { computeAttemptAntiCheatFlags } from "@/lib/gamification";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
+  mergeTabSwitchLogs,
+  normalizeTabSwitchReason,
+} from "@/lib/tab-switch-log";
+import {
   burstRateLimitResponse,
   consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
 
-const ALLOWED_TAB_SWITCH_REASONS = new Set([
-  "Chuyển sang tab khác / thu nhỏ trình duyệt",
-  "Rời khỏi cửa sổ trình duyệt",
-  "Cố mở công cụ kiểm tra (F12 / xem mã nguồn)",
-  "Cố in / xuất PDF đề thi",
-  "Rời tab / cửa sổ",
-]);
-
-function normalizeTabSwitchReason(raw: string | undefined): string {
-  const trimmed = (raw || "").trim();
-  if (ALLOWED_TAB_SWITCH_REASONS.has(trimmed)) {
-    return trimmed;
-  }
-  return "Rời tab / cửa sổ";
-}
-
 const tabSwitchSchema = z
   .object({
+    id: z.string().trim().min(1).max(80).optional(),
+    leftAt: z.string().trim().min(1).max(60).optional(),
+    returnedAt: z.string().trim().min(1).max(60).nullable().optional(),
+    durationSeconds: z.number().int().min(0).max(86400).nullable().optional(),
     reason: z.string().max(100).optional(),
   })
   .optional();
@@ -120,17 +112,26 @@ export async function POST(
     });
   }
 
-  const nextCount = attempt.tabSwitchCount + 1;
-  const prevLogs = Array.isArray(attempt.tabSwitchLogs)
-    ? (attempt.tabSwitchLogs as Array<{ at: string; reason: string }>)
-    : [];
-  const nextLogs = [
-    ...prevLogs.slice(-49),
-    { at: new Date().toISOString(), reason },
-  ];
+  const nowIso = now.toISOString();
+  const merged = mergeTabSwitchLogs({
+    existingRaw: attempt.tabSwitchLogs,
+    existingCount: attempt.tabSwitchCount,
+    incoming: [
+      {
+        id: parsed.success ? parsed.data?.id : undefined,
+        leftAt: (parsed.success && parsed.data?.leftAt) || nowIso,
+        returnedAt: parsed.success ? parsed.data?.returnedAt ?? null : null,
+        durationSeconds: parsed.success ? parsed.data?.durationSeconds ?? null : null,
+        reason,
+      },
+    ],
+    minMs: attempt.startedAt.getTime() - 60_000,
+    maxMs: now.getTime() + 15_000,
+  });
+  const nextCount = merged.count;
   const elapsedSeconds = Math.max(
     1,
-    Math.round((Date.now() - attempt.startedAt.getTime()) / 1000)
+    Math.round((now.getTime() - attempt.startedAt.getTime()) / 1000)
   );
   const flags = computeAttemptAntiCheatFlags({
     durationSeconds: elapsedSeconds,
@@ -142,7 +143,7 @@ export async function POST(
     where: { id: attempt.id },
     data: {
       tabSwitchCount: nextCount,
-      tabSwitchLogs: nextLogs as unknown as Prisma.InputJsonValue,
+      tabSwitchLogs: merged.logs as unknown as Prisma.InputJsonValue,
       antiCheatFlags: flags as unknown as Prisma.InputJsonValue,
     },
   });

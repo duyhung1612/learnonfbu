@@ -12,6 +12,7 @@ import {
   resolveAttemptQuestionTimings,
 } from "@/lib/grading";
 import { TeacherExamResultsClient } from "@/components/TeacherExamResultsClient";
+import { summarizeTabSwitchLogs } from "@/lib/tab-switch-log";
 
 export const dynamic = "force-dynamic";
 
@@ -107,6 +108,7 @@ export default async function TeacherExamResultsPage({
           totalQuestions: true,
           status: true,
           tabSwitchCount: true,
+          tabSwitchLogs: true,
           antiCheatFlags: true,
           student: {
             select: {
@@ -304,6 +306,13 @@ export default async function TeacherExamResultsPage({
     (sid) => !doneIds.has(sid)
   ).length;
 
+  const tabSummaryByAttemptId = new Map(
+    exam.attempts.map((att) => [
+      att.id,
+      summarizeTabSwitchLogs(att.tabSwitchLogs, att.tabSwitchCount),
+    ])
+  );
+
   const assignedStudents = Array.from(studentMap.values()).map((s) => {
     const sAttempts = exam.attempts.filter((a) => a.studentId === s.id);
     const latestSubmitted = sAttempts.find((a) => a.status !== "IN_PROGRESS");
@@ -328,9 +337,27 @@ export default async function TeacherExamResultsPage({
         (max, cur) => (max === null || cur > max ? cur : max),
         null
       );
+    const studentTabEvents = sAttempts.flatMap((a) => {
+      const sum = tabSummaryByAttemptId.get(a.id);
+      return (sum?.events ?? []).map((ev) => ({
+        ...ev,
+        attemptNumber: a.attemptNumber,
+      }));
+    }).sort((a, b) => Date.parse(a.leftAt) - Date.parse(b.leftAt));
+    const studentTabSwitchCount = sAttempts.reduce(
+      (acc, a) => acc + (tabSummaryByAttemptId.get(a.id)?.count ?? a.tabSwitchCount),
+      0
+    );
+    const studentTabSwitchTotalSeconds = sAttempts.reduce(
+      (acc, a) => acc + (tabSummaryByAttemptId.get(a.id)?.totalDurationSeconds ?? 0),
+      0
+    );
     return {
       ...s,
       attemptCount: sAttempts.length,
+      totalTabSwitchCount: studentTabSwitchCount,
+      totalTabSwitchSeconds: studentTabSwitchTotalSeconds,
+      tabSwitchLogs: studentTabEvents,
       latestAttemptId: latestRef?.id || null,
       bestScore: sAttempts
         .filter(
@@ -518,7 +545,11 @@ export default async function TeacherExamResultsPage({
               provisionalCorrectCount: prov ? prov.correctCount : null,
               totalQuestions: a.totalQuestions,
               status: a.status,
-              tabSwitchCount: a.tabSwitchCount,
+              tabSwitchCount:
+                tabSummaryByAttemptId.get(a.id)?.count ?? a.tabSwitchCount,
+              tabSwitchTotalSeconds:
+                tabSummaryByAttemptId.get(a.id)?.totalDurationSeconds ?? 0,
+              tabSwitchLogs: tabSummaryByAttemptId.get(a.id)?.events ?? [],
               antiCheatFlags: Array.isArray(a.antiCheatFlags)
                 ? (a.antiCheatFlags as Array<{
                     code: string;

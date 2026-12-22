@@ -16,6 +16,12 @@ import {
   isEssayAutoMatch,
 } from "@/lib/grading";
 import type { MatchingPairItem } from "@/lib/parsers/types";
+import { computeAttemptAntiCheatFlags } from "@/lib/gamification";
+import {
+  mergeTabSwitchLogs,
+  tabSwitchEventSchema,
+  type IncomingTabSwitchEvent,
+} from "@/lib/tab-switch-log";
 
 export const singleAnswerSchema = z.object({
   questionId: z.string().min(1),
@@ -30,6 +36,7 @@ export const singleAnswerSchema = z.object({
 
 export const batchAnswerSchema = z.object({
   answers: z.array(singleAnswerSchema).min(1).max(200),
+  tabSwitchEvents: z.array(tabSwitchEventSchema).max(100).optional(),
 });
 
 export type AnswerInputItem = z.infer<typeof singleAnswerSchema>;
@@ -324,6 +331,60 @@ interface AttemptAccessRow {
  * Xử lý validate, chống lưu trùng, chống ghi đè đáp án mới bằng request cũ và ghi atomic
  * cho cả route PATCH /answer lẫn payload pendingAnswers bên trong POST /submit.
  */
+export async function persistAttemptTabSwitchEvents(params: {
+  attemptId: string;
+  startedAt: Date;
+  incoming: IncomingTabSwitchEvent[];
+  now: Date;
+}): Promise<number | null> {
+  if (!params.incoming.length) return null;
+  const current = await prisma.attempt.findUnique({
+    where: { id: params.attemptId },
+    select: {
+      status: true,
+      deletedAt: true,
+      totalQuestions: true,
+      tabSwitchCount: true,
+      tabSwitchLogs: true,
+    },
+  });
+  if (!current || current.deletedAt || current.status !== AttemptStatus.IN_PROGRESS) {
+    return null;
+  }
+  const merged = mergeTabSwitchLogs({
+    existingRaw: current.tabSwitchLogs,
+    existingCount: current.tabSwitchCount,
+    incoming: params.incoming,
+    minMs: params.startedAt.getTime() - 60_000,
+    maxMs: params.now.getTime() + 15_000,
+  });
+  if (!merged.changed) return current.tabSwitchCount;
+
+  const elapsedSeconds = Math.max(
+    1,
+    Math.round((params.now.getTime() - params.startedAt.getTime()) / 1000)
+  );
+  const flags = computeAttemptAntiCheatFlags({
+    durationSeconds: elapsedSeconds,
+    totalQuestions: current.totalQuestions,
+    tabSwitchCount: merged.count,
+  });
+
+  await prisma.attempt.updateMany({
+    where: {
+      id: params.attemptId,
+      deletedAt: null,
+      status: AttemptStatus.IN_PROGRESS,
+    },
+    data: {
+      tabSwitchCount: merged.count,
+      tabSwitchLogs: merged.logs as unknown as Prisma.InputJsonValue,
+      antiCheatFlags: flags as unknown as Prisma.InputJsonValue,
+    },
+  });
+  return merged.count;
+}
+
 export async function saveAttemptAnswers(params: {
   attemptId: string;
   studentId: string;
@@ -331,6 +392,7 @@ export async function saveAttemptAnswers(params: {
   isBatchMode: boolean;
   skipAccessCheck?: boolean;
   skipAutoFinalizeOnExpiry?: boolean;
+  tabSwitchEvents?: IncomingTabSwitchEvent[];
   now?: Date;
 }): Promise<SaveAnswersOutcome> {
   const items = dedupeBatchItems(params.items);
@@ -1007,6 +1069,19 @@ export async function saveAttemptAnswers(params: {
     }
   } else if (!params.isBatchMode && items[0]) {
     onlyRowFeedback = feedbacks[items[0].questionId] ?? null;
+  }
+
+  if (params.tabSwitchEvents && params.tabSwitchEvents.length > 0) {
+    try {
+      await persistAttemptTabSwitchEvents({
+        attemptId: attempt.id,
+        startedAt: attempt.startedAt,
+        incoming: params.tabSwitchEvents,
+        now,
+      });
+    } catch (err) {
+      console.error("Merge tab-switch events error:", err);
+    }
   }
 
   const serverRemainingSeconds = Math.max(

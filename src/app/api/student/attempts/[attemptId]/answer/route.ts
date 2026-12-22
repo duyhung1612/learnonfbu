@@ -57,6 +57,7 @@ export async function PATCH(
     studentId: guard.user.id,
     items,
     isBatchMode,
+    tabSwitchEvents: batchParsed.success ? batchParsed.data.tabSwitchEvents : undefined,
   });
 
   if (outcome.kind === "not_found") {

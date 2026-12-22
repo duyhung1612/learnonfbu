@@ -28,6 +28,14 @@ import {
   AttemptPermanentDeleteModal,
   type AttemptTrashInfo,
 } from "./AttemptTrashModals";
+import {
+  TeacherTabSwitchModal,
+  type TeacherTabSwitchModalTarget,
+} from "./TeacherTabSwitchModal";
+import {
+  formatTabLeaveDuration,
+  type TabSwitchEventEntry,
+} from "@/lib/tab-switch-log";
 
 interface SectionScoreItem {
   type: string;
@@ -56,6 +64,8 @@ interface AttemptRow {
   totalQuestions: number;
   status: string;
   tabSwitchCount?: number;
+  tabSwitchTotalSeconds?: number;
+  tabSwitchLogs?: TabSwitchEventEntry[];
   antiCheatFlags?: Array<{ code: string; severity: string; message: string }>;
   questionTimings?: Record<string, number>;
   timingsEstimated?: boolean;
@@ -68,6 +78,9 @@ interface AssignedStudentRow {
   nickname?: string | null;
   classNames: string[];
   attemptCount: number;
+  totalTabSwitchCount?: number;
+  totalTabSwitchSeconds?: number;
+  tabSwitchLogs?: TabSwitchEventEntry[];
   latestAttemptId: string | null;
   bestScore: number | null;
   provisionalBestScore?: number | null;
@@ -157,6 +170,8 @@ export function TeacherExamResultsClient(props: {
   const [trashTarget, setTrashTarget] = useState<AttemptTrashInfo | null>(null);
   const [permanentTarget, setPermanentTarget] =
     useState<AttemptTrashInfo | null>(null);
+  const [tabSwitchModalTarget, setTabSwitchModalTarget] =
+    useState<TeacherTabSwitchModalTarget | null>(null);
   const [busyAttemptId, setBusyAttemptId] = useState<string | null>(null);
 
   const canManage = props.canManageAttempts !== false;
@@ -621,7 +636,29 @@ export function TeacherExamResultsClient(props: {
                       </span>
                     )}
                   </td>
-                  <td className="py-3 pr-4 text-xs">{s.attemptCount}</td>
+                  <td className="py-3 pr-4 text-xs">
+                    <div>{s.attemptCount}</div>
+                    {(s.totalTabSwitchCount ?? 0) > 0 && (
+                      <button
+                        type="button"
+                        data-testid={`student-tab-switch-btn-${s.id}`}
+                        onClick={() =>
+                          setTabSwitchModalTarget({
+                            studentName: s.fullName,
+                            studentUsername: s.username,
+                            subtitle: `Tổng hợp ${s.attemptCount} lượt làm`,
+                            count: s.totalTabSwitchCount ?? 0,
+                            totalDurationSeconds: s.totalTabSwitchSeconds ?? 0,
+                            events: s.tabSwitchLogs ?? [],
+                          })
+                        }
+                        className="mt-1 inline-flex items-center whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 hover:bg-amber-200"
+                      >
+                        Chuyển tab: {s.totalTabSwitchCount} lần ·{" "}
+                        {formatTabLeaveDuration(s.totalTabSwitchSeconds ?? 0)}
+                      </button>
+                    )}
+                  </td>
                   <td className="py-3 pr-4 font-bold text-blue-700">
                     {s.bestScore !== null ? (
                       `${formatViScore(s.bestScore)}/10`
@@ -768,9 +805,24 @@ export function TeacherExamResultsClient(props: {
                         (a.antiCheatFlags && a.antiCheatFlags.length > 0)) && (
                         <div className="mt-1 flex flex-wrap gap-1">
                           {(a.tabSwitchCount ?? 0) > 0 && (
-                            <span className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
-                              Chuyển tab: {a.tabSwitchCount}
-                            </span>
+                            <button
+                              type="button"
+                              data-testid={`attempt-tab-switch-btn-${a.id}`}
+                              onClick={() =>
+                                setTabSwitchModalTarget({
+                                  studentName: a.studentName,
+                                  studentUsername: a.studentUsername,
+                                  subtitle: `Lượt làm thứ ${a.attemptNumber}`,
+                                  count: a.tabSwitchCount ?? 0,
+                                  totalDurationSeconds: a.tabSwitchTotalSeconds ?? 0,
+                                  events: a.tabSwitchLogs ?? [],
+                                })
+                              }
+                              className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 hover:bg-amber-200"
+                            >
+                              Chuyển tab: {a.tabSwitchCount} lần ·{" "}
+                              {formatTabLeaveDuration(a.tabSwitchTotalSeconds ?? 0)}
+                            </button>
                           )}
                           {a.antiCheatFlags?.some((f) => f.code === "SPEED_TOO_FAST") && (
                             <span className="whitespace-nowrap rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-800">
@@ -1278,6 +1330,11 @@ export function TeacherExamResultsClient(props: {
         maskPii={masked}
         onClose={() => setPermanentTarget(null)}
         onConfirm={handleConfirmPermanentDelete}
+      />
+      <TeacherTabSwitchModal
+        target={tabSwitchModalTarget}
+        maskPii={masked}
+        onClose={() => setTabSwitchModalTarget(null)}
       />
     </div>
   );

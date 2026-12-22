@@ -7,6 +7,7 @@ import {
   saveAttemptAnswers,
   singleAnswerSchema,
 } from "@/lib/attempt-answer-service";
+import { tabSwitchEventSchema } from "@/lib/tab-switch-log";
 import { getHardAttemptExpiry } from "@/lib/grading";
 import { canStudentAccessExam } from "@/lib/exam-access";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
@@ -20,6 +21,7 @@ const submitSchema = z
     autoSubmitted: z.boolean().optional(),
     questionTimings: z.record(z.string(), z.number().int().min(0).max(86400)).optional(),
     pendingAnswers: z.array(singleAnswerSchema).max(200).optional(),
+    tabSwitchEvents: z.array(tabSwitchEventSchema).max(100).optional(),
   })
   .optional();
 
@@ -51,6 +53,9 @@ export async function POST(
     : undefined;
   const pendingAnswers = parsedBody.success
     ? parsedBody.data?.pendingAnswers
+    : undefined;
+  const tabSwitchEvents = parsedBody.success
+    ? parsedBody.data?.tabSwitchEvents
     : undefined;
 
   const attempt = await prisma.attempt.findUnique({
@@ -214,6 +219,9 @@ export async function POST(
 
   const finalized = await finalizeAttempt(attempt.id, targetStatus, {
     questionTimings: clampedTimings,
+    ...(wasInProgress && tabSwitchEvents && tabSwitchEvents.length > 0
+      ? { tabSwitchEvents }
+      : {}),
   });
 
   if (wasInProgress && finalized) {

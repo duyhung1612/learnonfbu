@@ -1,0 +1,180 @@
+"use client";
+
+import { useRef } from "react";
+import { Clock3, EyeOff, X } from "lucide-react";
+import { useScrollLock } from "@/lib/scroll-lock";
+import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
+import {
+  formatTabEventTimestamp,
+  formatTabLeaveDuration,
+  type TabSwitchEventEntry,
+} from "@/lib/tab-switch-log";
+
+export interface TeacherTabSwitchModalTarget {
+  studentName: string;
+  studentUsername: string;
+  subtitle: string;
+  count: number;
+  totalDurationSeconds: number;
+  events: TabSwitchEventEntry[];
+}
+
+export function TeacherTabSwitchModal({
+  target,
+  maskPii,
+  onClose,
+}: {
+  target: TeacherTabSwitchModalTarget | null;
+  maskPii: boolean;
+  onClose: () => void;
+}) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useScrollLock(Boolean(target), {
+    containerRef: panelRef,
+    onEscape: onClose,
+  });
+
+  if (!target) return null;
+
+  const displayName = maskPii
+    ? maskDisplayName(target.studentName)
+    : target.studentName;
+  const displayCode = maskPii
+    ? maskStudentCode(target.studentUsername)
+    : target.studentUsername;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="tab-switch-modal-title"
+      data-testid="teacher-tab-switch-modal"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fbu-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-slate-900/50 p-3 sm:p-4"
+    >
+      <div
+        ref={panelRef}
+        data-scroll-lock-surface="true"
+        className="fbu-modal-panel flex max-h-[min(90dvh,calc(100dvh-1.5rem))] w-full min-w-0 max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 p-4 sm:p-5">
+          <div className="min-w-0">
+            <h3
+              id="tab-switch-modal-title"
+              className="flex flex-wrap items-center gap-2 text-base font-bold text-slate-900"
+            >
+              <EyeOff className="h-4 w-4 shrink-0 text-amber-700" />
+              <span>Chi tiết chuyển tab / rời trang</span>
+            </h3>
+            <p className="mt-1 text-xs text-slate-600">
+              {displayName} · MSV:{" "}
+              <span className="font-mono font-semibold">{displayCode}</span> ·{" "}
+              {target.subtitle}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng chi tiết chuyển tab"
+            className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto overscroll-contain p-4 sm:p-5 space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+              <div className="text-[11px] font-semibold uppercase text-amber-800">
+                Tổng số lần
+              </div>
+              <div className="mt-0.5 text-xl font-bold text-amber-950 tabular-nums">
+                {target.count} lần
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <div className="flex items-center gap-1 text-[11px] font-semibold uppercase text-slate-600">
+                <Clock3 className="h-3.5 w-3.5" />
+                <span>Tổng thời gian rời</span>
+              </div>
+              <div className="mt-0.5 font-mono text-xl font-bold text-slate-900 tabular-nums">
+                {formatTabLeaveDuration(target.totalDurationSeconds)}
+              </div>
+            </div>
+          </div>
+
+          <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+            Lưu ý bảo mật trình duyệt: web không biết học sinh chuyển sang tab,
+            ứng dụng hay trang web nào, và không ghi tên tab/trang khác. Hệ
+            thống chỉ ghi thời điểm rời trang, thời điểm quay lại và thời lượng
+            rời trang.
+          </p>
+
+          {target.events.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 p-5 text-center text-xs text-slate-500">
+              Lượt làm cũ này chỉ lưu tổng số lần chuyển tab ({target.count} lần),
+              chưa có mốc thời gian chi tiết từng lần.
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full min-w-[520px] text-left text-xs">
+                <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Lần</th>
+                    {target.events.some((e) => e.attemptNumber !== undefined) && (
+                      <th className="px-3 py-2.5 whitespace-nowrap">Lượt làm</th>
+                    )}
+                    <th className="px-3 py-2.5 whitespace-nowrap">Rời trang</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Quay lại</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Thời gian rời</th>
+                    <th className="px-3 py-2.5 whitespace-nowrap">Ghi chú</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {target.events.map((ev, idx) => (
+                    <tr key={`${ev.id}-${idx}`} className="hover:bg-slate-50/80">
+                      <td className="px-3 py-2.5 font-bold text-slate-700 whitespace-nowrap">
+                        #{idx + 1}
+                      </td>
+                      {target.events.some((e) => e.attemptNumber !== undefined) && (
+                        <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
+                          {ev.attemptNumber ? `Lần ${ev.attemptNumber}` : "—"}
+                        </td>
+                      )}
+                      <td className="px-3 py-2.5 font-mono text-slate-800 whitespace-nowrap">
+                        {formatTabEventTimestamp(ev.leftAt)}
+                      </td>
+                      <td className="px-3 py-2.5 font-mono text-slate-700 whitespace-nowrap">
+                        {ev.returnedAt
+                          ? formatTabEventTimestamp(ev.returnedAt)
+                          : "Chưa quay lại"}
+                      </td>
+                      <td className="px-3 py-2.5 font-mono font-bold text-amber-900 whitespace-nowrap">
+                        {formatTabLeaveDuration(ev.durationSeconds)}
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-600">
+                        {ev.reason}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end border-t border-slate-100 p-3 sm:px-5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            Đóng
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -26,6 +26,11 @@ import {
   type AttemptTrashInfo,
 } from "@/components/AttemptTrashModals";
 import { TeacherAttemptStudentHeading } from "@/components/TeacherAttemptStudentHeading";
+import {
+  formatTabEventTimestamp,
+  formatTabLeaveDuration,
+  summarizeTabSwitchLogs,
+} from "@/lib/tab-switch-log";
 
 export const dynamic = "force-dynamic";
 
@@ -344,20 +349,36 @@ export default async function TeacherAttemptDetailPage({
           </div>
         </div>
 
-        {/* Cảnh báo chống gian lận (chuyển tab / làm quá nhanh) */}
-        {(full.tabSwitchCount > 0 ||
-          (Array.isArray(full.antiCheatFlags) && full.antiCheatFlags.length > 0)) && (
-          <div className="rounded-2xl border border-red-200 bg-red-50/70 p-4 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm font-bold text-red-900">
-                Cảnh báo giám sát làm bài (Chống gian lận)
+        {/* Cảnh báo giám sát chuyển tab / làm quá nhanh */}
+        {(() => {
+          const tabSummary = summarizeTabSwitchLogs(
+            full.tabSwitchLogs,
+            full.tabSwitchCount
+          );
+          const hasFlags =
+            Array.isArray(full.antiCheatFlags) && full.antiCheatFlags.length > 0;
+          if (tabSummary.count === 0 && !hasFlags) return null;
+          return (
+            <div
+              data-testid="teacher-attempt-tab-switch-card"
+              className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm font-bold text-amber-950">
+                  Theo dõi chuyển tab / rời trang &amp; giám sát làm bài
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-900">
+                    Chuyển tab: {tabSummary.count} lần
+                  </span>
+                  <span className="rounded-full bg-white px-3 py-0.5 font-mono text-xs font-bold text-slate-800 border border-amber-200">
+                    Tổng thời gian rời:{" "}
+                    {formatTabLeaveDuration(tabSummary.totalDurationSeconds)}
+                  </span>
+                </div>
               </div>
-              <span className="rounded-full bg-red-100 px-3 py-0.5 text-xs font-bold text-red-800">
-                {`Chuyển tab: ${full.tabSwitchCount} lần`}
-              </span>
-            </div>
-            {Array.isArray(full.antiCheatFlags) &&
-              full.antiCheatFlags.length > 0 && (
+
+              {hasFlags && (
                 <ul className="space-y-1 text-xs text-red-900">
                   {(
                     full.antiCheatFlags as Array<{
@@ -373,8 +394,60 @@ export default async function TeacherAttemptDetailPage({
                   ))}
                 </ul>
               )}
-          </div>
-        )}
+
+              <p className="rounded-xl border border-amber-200/80 bg-white/80 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+                Lưu ý bảo mật trình duyệt: web không biết học sinh chuyển sang
+                tab, ứng dụng hay trang web nào, và không ghi tên tab/trang khác.
+                Hệ thống chỉ ghi nhận thời điểm rời trang, thời điểm quay lại và
+                thời lượng rời trang.
+              </p>
+
+              {tabSummary.events.length > 0 ? (
+                <div className="overflow-x-auto rounded-xl border border-amber-200 bg-white">
+                  <table className="w-full min-w-[520px] text-left text-xs">
+                    <thead className="border-b border-slate-200 bg-slate-50 text-[11px] uppercase text-slate-500">
+                      <tr>
+                        <th className="px-3 py-2 whitespace-nowrap">Lần</th>
+                        <th className="px-3 py-2 whitespace-nowrap">Rời trang</th>
+                        <th className="px-3 py-2 whitespace-nowrap">Quay lại</th>
+                        <th className="px-3 py-2 whitespace-nowrap">Thời gian rời</th>
+                        <th className="px-3 py-2 whitespace-nowrap">Ghi chú</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {tabSummary.events.map((ev, idx) => (
+                        <tr key={`${ev.id}-${idx}`}>
+                          <td className="px-3 py-2 font-bold text-slate-700 whitespace-nowrap">
+                            #{idx + 1}
+                          </td>
+                          <td className="px-3 py-2 font-mono text-slate-800 whitespace-nowrap">
+                            {formatTabEventTimestamp(ev.leftAt)}
+                          </td>
+                          <td className="px-3 py-2 font-mono text-slate-700 whitespace-nowrap">
+                            {ev.returnedAt
+                              ? formatTabEventTimestamp(ev.returnedAt)
+                              : "Chưa quay lại"}
+                          </td>
+                          <td className="px-3 py-2 font-mono font-bold text-amber-900 whitespace-nowrap">
+                            {formatTabLeaveDuration(ev.durationSeconds)}
+                          </td>
+                          <td className="px-3 py-2 text-slate-600">{ev.reason}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                tabSummary.count > 0 && (
+                  <p className="text-xs text-slate-600">
+                    Lượt làm cũ này chỉ lưu tổng số lần chuyển tab, chưa có mốc
+                    thời gian chi tiết từng lần.
+                  </p>
+                )
+              )}
+            </div>
+          );
+        })()}
 
         {/* Thống kê điểm tách riêng từng phần */}
         {breakdown.sectionBreakdown.length > 0 && (
