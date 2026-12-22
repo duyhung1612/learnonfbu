@@ -2416,24 +2416,56 @@ body.fbu-screen-shield-active [data-protected-print="true"] {
   animation: fbuPremiumHaloOrbit 5.6s linear infinite;
 }
 
-/* Huy hiệu Premium dạng lá vàng ánh kim + tia sáng quét nhẹ */
+/* Huy hiệu Premium vàng ánh kim chủ đạo, pha sắc ngọc đa màu (hồng san hô / tím hoàng gia / xanh băng — không ngả rêu) */
 .fbu-premium-badge {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(
-    135deg,
-    #fde68a 0%,
-    #f59e0b 32%,
-    #fef08a 52%,
-    #d97706 80%,
-    #b45309 100%
-  );
+  background:
+    radial-gradient(circle at 10% 88%, rgba(244, 63, 94, 0.38), transparent 48%),
+    radial-gradient(circle at 92% 86%, rgba(168, 85, 247, 0.32), transparent 48%),
+    radial-gradient(circle at 86% 12%, rgba(251, 146, 60, 0.32), transparent 48%),
+    linear-gradient(
+      135deg,
+      #fff5b8 0%,
+      #fde047 28%,
+      #fbbf24 56%,
+      #f59e0b 80%,
+      #fb7185 128%
+    );
   color: #3b1502;
-  border: 1px solid rgba(254, 249, 195, 0.95);
+  border: 1px solid rgba(254, 249, 195, 0.96);
   box-shadow:
-    0 2px 10px -2px rgba(180, 83, 9, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+    0 2px 10px -2px rgba(217, 119, 6, 0.48),
+    -1.5px 1.5px 7px -2px rgba(244, 63, 94, 0.32),
+    1.5px -1px 7px -2px rgba(56, 189, 248, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
   text-shadow: 0 1px 0 rgba(255, 251, 235, 0.35);
+}
+
+.fbu-premium-crest {
+  background:
+    radial-gradient(circle at 16% 86%, rgba(244, 63, 94, 0.44), transparent 50%),
+    radial-gradient(circle at 88% 82%, rgba(168, 85, 247, 0.4), transparent 48%),
+    radial-gradient(circle at 84% 16%, rgba(255, 255, 255, 0.55), transparent 44%),
+    linear-gradient(
+      142deg,
+      #fff9c4 0%,
+      #fde047 36%,
+      #f59e0b 70%,
+      #f97316 100%
+    );
+  border: 1.5px solid rgba(255, 251, 235, 0.96);
+  box-shadow:
+    0 3px 10px -2px rgba(217, 119, 6, 0.54),
+    -2px 2px 8px -2px rgba(244, 63, 94, 0.4),
+    2px -2px 8px -2px rgba(56, 189, 248, 0.42),
+    0 0 8px -2px rgba(168, 85, 247, 0.32),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.9);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fbu-premium-crest:hover {
+  transform: scale(1.1) rotate(-4deg);
 }
 
 .fbu-premium-badge::after {
@@ -2444,7 +2476,7 @@ body.fbu-screen-shield-active [data-protected-print="true"] {
   background: linear-gradient(
     110deg,
     transparent 0%,
-    rgba(255, 255, 255, 0.65) 50%,
+    rgba(255, 255, 255, 0.68) 50%,
     transparent 100%
   );
   transform: translate3d(-160%, 0, 0) skewX(-22deg);
@@ -2453,15 +2485,18 @@ body.fbu-screen-shield-active [data-protected-print="true"] {
 }
 
 [data-color-theme="EYE_CARE"] .fbu-premium-badge {
-  background: linear-gradient(
-    135deg,
-    #f5d07a 0%,
-    #d97706 42%,
-    #f3d58d 62%,
-    #b45309 100%
-  );
+  background:
+    radial-gradient(circle at 14% 86%, rgba(225, 29, 72, 0.28), transparent 50%),
+    radial-gradient(circle at 88% 82%, rgba(139, 92, 246, 0.24), transparent 48%),
+    linear-gradient(
+      138deg,
+      #fef0a8 0%,
+      #f5c542 36%,
+      #f59e0b 72%,
+      #ea580c 118%
+    );
   color: #2f1102;
-  border-color: rgba(254, 243, 199, 0.85);
+  border-color: rgba(254, 243, 199, 0.92);
 }
 
 [data-color-theme="DARK"] .fbu-premium-badge,
