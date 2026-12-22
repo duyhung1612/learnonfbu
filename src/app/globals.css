@@ -1782,19 +1782,6 @@ body.fbu-screen-shield-active [data-protected-print="true"] {
   user-select: none !important;
 }
 
-/* Watermark đủ rõ trên ảnh chụp màn hình ở cả 3 nền: Sáng, Bảo vệ mắt (kem) và Tối */
-.fbu-screen-watermark {
-  color: rgba(15, 23, 42, 0.11);
-}
-
-[data-color-theme="EYE_CARE"] .fbu-screen-watermark {
-  color: rgba(68, 48, 22, 0.13);
-}
-
-[data-color-theme="DARK"] .fbu-screen-watermark {
-  color: rgba(248, 250, 252, 0.13);
-}
-
 @keyframes fbuSnowFall {
   0% {
     transform: translate3d(0, -12vh, 0) rotate(0deg);

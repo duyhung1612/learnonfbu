@@ -42,8 +42,6 @@ const MODE_COPY: Record<
   },
 };
 
-const WATERMARK_TILES = Array.from({ length: 24 }, (_, i) => i);
-
 /**
  * Lá chắn quyền riêng tư màn hình cho học sinh (máy tính & điện thoại):
  * - Gắn sẵn lớp phủ che kín trong DOM, bật/tắt tức thì bằng CSS class `body.fbu-screen-shield-active`
@@ -51,16 +49,9 @@ const WATERMARK_TILES = Array.from({ length: 24 }, (_, i) => i);
  * - Kích hoạt trước khi OS chụp hình khi nhấn phím Windows/Meta (trên Windows/Linux trước khi ấn đủ Win+Shift+S,
  *   Win+G, Win+Alt+R, Win+PrtScn), Cmd+Shift (trên Mac trước khi ấn 3/4/5/S), Ctrl+Shift+S, PrintScreen,
  *   cùng các sự kiện blur / visibilitychange / pagehide / pageshow(bfcache).
- * - Hiển thị dấu mờ (watermark) rõ hơn trên cả nền Sáng, Bảo vệ mắt (kem) và Tối để truy vết nếu bị chụp ngoài trình duyệt.
  * - Không thêm API lặp, không tắt animation/pet, không chặn gõ tự luận, không gắn lên trang Giáo viên/Admin.
  */
-export function MobileScreenPrivacyGuard({
-  watermarkText,
-  mode,
-}: {
-  watermarkText: string;
-  mode: ShieldMode;
-}) {
+export function MobileScreenPrivacyGuard({ mode }: { mode: ShieldMode }) {
   const [reason, setReason] = useState<ShieldReason>(null);
 
   const activateShield = useCallback((nextReason: ShieldReason) => {
@@ -189,7 +180,6 @@ export function MobileScreenPrivacyGuard({
   }, [activateShield]);
 
   const copy = MODE_COPY[mode];
-  const label = watermarkText.trim() || "Learn on FBU";
 
   const reasonMessage =
     reason === "printscreen"
@@ -203,61 +193,43 @@ export function MobileScreenPrivacyGuard({
       : copy.defaultSubtitle;
 
   return (
-    <>
-      <div
-        aria-hidden="true"
-        data-screen-watermark="true"
-        data-testid="screen-watermark"
-        className="fbu-screen-watermark pointer-events-none fixed inset-0 z-[45] grid grid-cols-2 content-between gap-x-4 gap-y-8 overflow-hidden p-4 select-none sm:grid-cols-3 lg:grid-cols-4"
-      >
-        {WATERMARK_TILES.map((idx) => (
-          <span
-            key={idx}
-            className="flex items-center justify-center whitespace-nowrap -rotate-24 text-center text-[12px] font-extrabold tracking-wider sm:text-[13px]"
-          >
-            {label}
-          </span>
-        ))}
-      </div>
-
-      {/* Luôn gắn sẵn trong DOM, ẩn/hiện thuần bằng CSS class body.fbu-screen-shield-active để đạt tốc độ phản hồi <1 khung hình */}
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={copy.title}
-        data-screen-shield-overlay="true"
-        data-testid="screen-privacy-shield"
-        className="fixed inset-0 z-[200] items-center justify-center bg-slate-950 p-5 text-white"
-      >
-        <div className="w-full max-w-md rounded-2xl border border-white/15 bg-slate-900 p-6 text-center shadow-2xl space-y-4">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/20 text-amber-300">
-            <ShieldAlert className="h-6 w-6" />
-          </div>
-
-          <div className="space-y-2">
-            <h2 className="text-lg font-bold text-white">{copy.title}</h2>
-            <p className="text-sm leading-relaxed text-slate-200">
-              {reasonMessage}
-            </p>
-            <p className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-100">
-              Giới hạn trình duyệt: web không thể chặn hoàn toàn công cụ chụp
-              hoặc quay màn hình ở cấp hệ điều hành (Windows, Mac, điện thoại),
-              nên hệ thống che kín ngay khi nhấn phím hệ thống/rời trang và gắn
-              mã tài khoản ({label}) xuyên suốt đề thi để chống phát tán.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            data-testid="screen-privacy-resume-button"
-            onClick={resumeContent}
-            className="inline-flex min-h-[48px] w-full touch-manipulation items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-500 active:scale-[0.98]"
-          >
-            <Eye className="h-4 w-4 shrink-0" />
-            <span>{copy.resumeLabel}</span>
-          </button>
+    /* Luôn gắn sẵn trong DOM, ẩn/hiện thuần bằng CSS class body.fbu-screen-shield-active để đạt tốc độ phản hồi <1 khung hình */
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={copy.title}
+      data-screen-shield-overlay="true"
+      data-testid="screen-privacy-shield"
+      className="fixed inset-0 z-[200] items-center justify-center bg-slate-950 p-5 text-white"
+    >
+      <div className="w-full max-w-md rounded-2xl border border-white/15 bg-slate-900 p-6 text-center shadow-2xl space-y-4">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/20 text-amber-300">
+          <ShieldAlert className="h-6 w-6" />
         </div>
+
+        <div className="space-y-2">
+          <h2 className="text-lg font-bold text-white">{copy.title}</h2>
+          <p className="text-sm leading-relaxed text-slate-200">
+            {reasonMessage}
+          </p>
+          <p className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-100">
+            Giới hạn trình duyệt: web không thể chặn hoàn toàn công cụ chụp
+            hoặc quay màn hình ở cấp hệ điều hành (Windows, Mac, điện thoại),
+            nên hệ thống che kín ngay khi nhấn phím hệ thống hoặc rời trang để
+            bảo vệ nội dung đề thi.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          data-testid="screen-privacy-resume-button"
+          onClick={resumeContent}
+          className="inline-flex min-h-[48px] w-full touch-manipulation items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-blue-500 active:scale-[0.98]"
+        >
+          <Eye className="h-4 w-4 shrink-0" />
+          <span>{copy.resumeLabel}</span>
+        </button>
       </div>
-    </>
+    </div>
   );
 }

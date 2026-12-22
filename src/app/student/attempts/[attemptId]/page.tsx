@@ -102,10 +102,7 @@ export default async function StudentAttemptPage({
           initialUnit={initialUnit}
         />
       </div>
-      <MobileScreenPrivacyGuard
-        watermarkText={`${user.username} · Learn on FBU`}
-        mode="exam"
-      />
+      <MobileScreenPrivacyGuard mode="exam" />
     </>
   );
 }

@@ -150,10 +150,7 @@ export default async function StudentReviewPage({
           />
         </main>
       </div>
-      <MobileScreenPrivacyGuard
-        watermarkText={`${user.username} · Learn on FBU`}
-        mode="review"
-      />
+      <MobileScreenPrivacyGuard mode="review" />
     </>
   );
 }

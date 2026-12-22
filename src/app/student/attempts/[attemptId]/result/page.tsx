@@ -511,10 +511,7 @@ export default async function StudentResultPage({
         </div>
       </main>
       </div>
-      <MobileScreenPrivacyGuard
-        watermarkText={`${user.username} · Learn on FBU`}
-        mode="result"
-      />
+      <MobileScreenPrivacyGuard mode="result" />
     </>
   );
 }
