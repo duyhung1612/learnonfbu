@@ -18,6 +18,7 @@ import {
   sendAdminCreatedAccountEmail,
   sendGoogleFormRecoveryAccountEmail,
 } from "@/lib/email";
+import { getGmailSafeLimits } from "@/lib/email-queue-policy";
 import {
   buildGoogleFormIdempotencyKey,
   extractWebhookSecretFromHeaders,
@@ -780,7 +781,7 @@ export async function POST(request: Request) {
           !alreadyChangedPassword
         ) {
           const emailPacing = await checkGlobalEmailBurstPacing({
-            maxPerMinute: 8,
+            maxPerMinute: getGmailSafeLimits().perMinuteLimit,
           });
           if (!emailPacing.allowed) {
             const queuedStatus = "Đã tạo (chờ xếp hàng gửi Gmail)";
@@ -1341,7 +1342,9 @@ export async function POST(request: Request) {
     let isQuotaExceeded = false;
     let isQueuedForPacing = false;
 
-    const emailPacing = await checkGlobalEmailBurstPacing({ maxPerMinute: 8 });
+    const emailPacing = await checkGlobalEmailBurstPacing({
+      maxPerMinute: getGmailSafeLimits().perMinuteLimit,
+    });
     if (!emailPacing.allowed) {
       isQueuedForPacing = true;
       emailStatus = "QUEUED";

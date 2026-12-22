@@ -13,6 +13,7 @@ import {
   normalizeOptionalEmail,
   sendGoogleFormResendCredentialsEmail,
 } from "@/lib/email";
+import { getGmailSafeLimits } from "@/lib/email-queue-policy";
 import {
   extractWebhookSecretFromHeaders,
   safeCompareWebhookSecret,
@@ -287,7 +288,9 @@ export async function POST(request: Request) {
     );
   }
 
-  const globalPacing = await checkGlobalEmailBurstPacing({ maxPerMinute: 8 });
+  const globalPacing = await checkGlobalEmailBurstPacing({
+    maxPerMinute: getGmailSafeLimits().perMinuteLimit,
+  });
   if (!globalPacing.allowed) {
     return NextResponse.json(
       {

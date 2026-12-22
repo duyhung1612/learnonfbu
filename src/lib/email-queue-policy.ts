@@ -43,12 +43,29 @@ function clampEnvInt(raw: string | undefined, fallback: number, min: number, max
 }
 
 /**
- * Giới hạn an toàn dưới ngưỡng Gmail cá nhân (~500 thư/24h):
- * - Tổng tối đa mặc định 400/24h (cảnh báo vàng 70% = 280, cảnh báo đỏ & tạm dừng thư thông báo 85% = 340).
- * - Tối đa 60/giờ (thư thông báo nhường khi >= 40/giờ).
- * - Tối đa 8/phút (thư thông báo nhường khi >= 4/phút).
+ * Mở rộng hạn mức gửi Gmail tạm thời CHỈ trong ngày 22/12/2026 (giờ Việt Nam).
+ * Từ 00:00:00 ngày 23/12/2026 (+07:00), hệ thống tự động đóng về mức mặc định an toàn.
+ * Lưu ý: trần 480/24h vẫn giữ biên an toàn dưới giới hạn cứng ~500 thư/24h của Gmail cá nhân.
  */
-export function getGmailSafeLimits(): {
+const TEMP_GMAIL_LIMIT_BOOST_START_MS = Date.parse("2026-12-22T00:00:00+07:00");
+const TEMP_GMAIL_LIMIT_BOOST_END_MS = Date.parse("2026-12-23T00:00:00+07:00");
+const TEMP_GMAIL_DAILY_LIMIT = 480;
+const TEMP_GMAIL_HOURLY_LIMIT = 180;
+const TEMP_GMAIL_PER_MINUTE_LIMIT = 15;
+
+export function isTempGmailLimitBoostActive(nowMs = Date.now()): boolean {
+  return (
+    nowMs >= TEMP_GMAIL_LIMIT_BOOST_START_MS &&
+    nowMs < TEMP_GMAIL_LIMIT_BOOST_END_MS
+  );
+}
+
+/**
+ * Giới hạn an toàn dưới ngưỡng Gmail cá nhân (~500 thư/24h):
+ * - Mặc định: 400/24h (cảnh báo vàng 70% = 280, đỏ & tạm dừng thư thông báo 85% = 340), 60/giờ (thông báo nhường >= 40/giờ), 8/phút (thông báo nhường >= 4/phút).
+ * - Tạm mở ngày 22/12/2026 (giờ VN): 480/24h (cảnh báo 336, tạm dừng thông báo 408 để giữ 72 suất cho thư tài khoản/mật khẩu), 180/giờ, 15/phút; tự đóng về mặc định lúc 00:00 23/12/2026.
+ */
+export function getGmailSafeLimits(nowMs = Date.now()): {
   perMinuteLimit: number;
   lowPerMinuteLimit: number;
   hourlyLimit: number;
@@ -57,9 +74,19 @@ export function getGmailSafeLimits(): {
   dailyWarnThreshold: number;
   dailyCriticalThreshold: number;
 } {
-  const dailyLimit = clampEnvInt(process.env.GMAIL_SAFE_DAILY_LIMIT, 400, 20, 480);
-  const hourlyLimit = clampEnvInt(process.env.GMAIL_SAFE_HOURLY_LIMIT, 60, 5, 120);
-  const perMinuteLimit = clampEnvInt(process.env.GMAIL_SAFE_PER_MINUTE, 8, 1, 20);
+  const boostActive = isTempGmailLimitBoostActive(nowMs);
+  const baseDailyLimit = clampEnvInt(process.env.GMAIL_SAFE_DAILY_LIMIT, 400, 20, 480);
+  const baseHourlyLimit = clampEnvInt(process.env.GMAIL_SAFE_HOURLY_LIMIT, 60, 5, 120);
+  const basePerMinuteLimit = clampEnvInt(process.env.GMAIL_SAFE_PER_MINUTE, 8, 1, 20);
+  const dailyLimit = boostActive
+    ? Math.max(baseDailyLimit, TEMP_GMAIL_DAILY_LIMIT)
+    : baseDailyLimit;
+  const hourlyLimit = boostActive
+    ? Math.max(baseHourlyLimit, TEMP_GMAIL_HOURLY_LIMIT)
+    : baseHourlyLimit;
+  const perMinuteLimit = boostActive
+    ? Math.max(basePerMinuteLimit, TEMP_GMAIL_PER_MINUTE_LIMIT)
+    : basePerMinuteLimit;
   return {
     perMinuteLimit,
     lowPerMinuteLimit: Math.max(1, Math.floor(perMinuteLimit / 2)),
@@ -78,6 +105,7 @@ export function evaluateGmailBudget(params: {
   sent1h: number;
   sent24h: number;
   pendingHighCount: number;
+  nowMs?: number;
 }): {
   warningLevel: GmailWarningLevel;
   allowHigh: boolean;
@@ -87,7 +115,7 @@ export function evaluateGmailBudget(params: {
   perMinuteLimit: number;
   reason?: string;
 } {
-  const limits = getGmailSafeLimits();
+  const limits = getGmailSafeLimits(params.nowMs);
   let warningLevel: GmailWarningLevel = "ok";
   let allowHigh = true;
   let allowLow = true;
