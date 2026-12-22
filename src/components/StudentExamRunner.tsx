@@ -4056,7 +4056,7 @@ export function StudentExamRunner({
                 <PenLine className="h-3.5 w-3.5 text-purple-700" />
                 <span>
                   {q.essaySubtype === "SENTENCE_REWRITE"
-                    ? "Chọn cách làm và hoàn thành câu:"
+                    ? "Hoàn thành câu:"
                     : "Viết câu trả lời của bạn:"}
                 </span>
               </label>
@@ -4100,9 +4100,9 @@ export function StudentExamRunner({
                   </button>
                 </div>
               )}
-              <p className="mt-1 text-[11px] text-slate-500">
+              <p className="mt-1.5 text-[11px] text-slate-500">
                 {q.essaySubtype === "SENTENCE_REWRITE"
-                  ? "Hệ thống tự động lưu câu trả lời của bạn (dù kéo thả hay gõ chữ). Giáo viên sẽ kiểm tra và chốt điểm Tự luận sau khi nộp bài."
+                  ? "Tự động lưu · Giáo viên sẽ kiểm tra và chốt điểm Tự luận."
                   : "Hệ thống tự động lưu khi bạn gõ. Giáo viên sẽ kiểm tra và chốt điểm Tự luận sau khi nộp bài."}
               </p>
             </div>

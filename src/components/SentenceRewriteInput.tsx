@@ -2,9 +2,11 @@
 
 import { useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
 import {
-  GripHorizontal,
+  CheckCircle2,
   PenLine,
+  Puzzle,
   RotateCcw,
   Shuffle,
   Undo2,
@@ -37,6 +39,17 @@ interface DropIndicator {
 
 const DRAG_THRESHOLD_PX = 6;
 const EMPTY_DROP: DropIndicator = { zone: "none", insertIndex: 0 };
+const CHIP_SPRING = {
+  type: "spring" as const,
+  stiffness: 460,
+  damping: 32,
+  mass: 0.72,
+};
+const PILL_SPRING = {
+  type: "spring" as const,
+  stiffness: 520,
+  damping: 34,
+};
 
 function computeDropIndicatorFromPoint(
   clientX: number,
@@ -176,6 +189,11 @@ export function SentenceRewriteInput(props: {
     [selectedChips]
   );
 
+  const isComplete =
+    hasChips &&
+    selectedChips.length === chips.length &&
+    !hasUnmatchedTypedText;
+
   function commitSelection(nextIds: string[]) {
     if (disabled) return;
     if (hasUnmatchedTypedText && value.trim()) {
@@ -295,7 +313,7 @@ export function SentenceRewriteInput(props: {
 
     // Position the floating ghost directly via DOM style to avoid per-pixel React re-renders
     if (ghostRef.current) {
-      ghostRef.current.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%)`;
+      ghostRef.current.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%) rotate(-2.5deg)`;
     }
 
     const nextIndicator = computeDropIndicatorFromPoint(
@@ -409,11 +427,10 @@ export function SentenceRewriteInput(props: {
               top: 0,
               zIndex: 9999,
               pointerEvents: "none",
-              transform: `translate3d(${ghostStart.x}px, ${ghostStart.y}px, 0) translate(-50%, -50%)`,
+              transform: `translate3d(${ghostStart.x}px, ${ghostStart.y}px, 0) translate(-50%, -50%) rotate(-2.5deg)`,
             }}
-            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-purple-600 bg-purple-700 px-3.5 py-2 text-sm font-semibold text-white shadow-xl opacity-95 select-none whitespace-nowrap"
+            className="fbu-rewrite-ghost fbu-rewrite-chip-ghost inline-flex items-center rounded-2xl px-4 py-2 text-sm font-semibold select-none whitespace-nowrap"
           >
-            <GripHorizontal className="h-3.5 w-3.5 shrink-0 opacity-85" />
             <span>{ghostStart.text}</span>
           </div>,
           document.body
@@ -424,14 +441,14 @@ export function SentenceRewriteInput(props: {
     <div
       ref={rootRef}
       data-testid={`rewrite-input-${props.questionId}`}
-      className="space-y-2.5"
+      className="space-y-3"
     >
       {/* Mode switcher */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           role="tablist"
           aria-label="Chọn cách làm câu viết lại câu"
-          className="inline-flex rounded-xl border border-purple-200 bg-purple-50/70 p-1"
+          className="inline-flex items-center rounded-xl border border-slate-200/90 bg-slate-100/90 p-1 shadow-inner"
         >
           <button
             type="button"
@@ -440,14 +457,22 @@ export function SentenceRewriteInput(props: {
             aria-selected={effectiveMode === "DRAG"}
             disabled={!hasChips}
             onClick={() => handleModeSwitch("DRAG")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+            className={`relative inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
               effectiveMode === "DRAG"
-                ? "bg-purple-700 text-white shadow-xs"
-                : "text-purple-900 hover:bg-purple-100"
+                ? "text-white"
+                : "text-slate-600 hover:text-purple-800"
             }`}
           >
-            <GripHorizontal className="h-3.5 w-3.5 shrink-0" />
-            <span>Kéo thả</span>
+            {effectiveMode === "DRAG" && (
+              <motion.span
+                layoutId={`rw-mode-pill-${props.questionId}`}
+                transition={PILL_SPRING}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-lg bg-gradient-to-b from-purple-600 to-purple-700 shadow-sm ring-1 ring-inset ring-white/15"
+              />
+            )}
+            <Puzzle className="relative z-10 h-3.5 w-3.5 shrink-0" />
+            <span className="relative z-10">Kéo thả</span>
           </button>
           <button
             type="button"
@@ -455,14 +480,22 @@ export function SentenceRewriteInput(props: {
             data-testid="rewrite-mode-type"
             aria-selected={effectiveMode === "TYPE"}
             onClick={() => handleModeSwitch("TYPE")}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+            className={`relative inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold transition-colors ${
               effectiveMode === "TYPE"
-                ? "bg-purple-700 text-white shadow-xs"
-                : "text-purple-900 hover:bg-purple-100"
+                ? "text-white"
+                : "text-slate-600 hover:text-purple-800"
             }`}
           >
-            <PenLine className="h-3.5 w-3.5 shrink-0" />
-            <span>Gõ chữ</span>
+            {effectiveMode === "TYPE" && (
+              <motion.span
+                layoutId={`rw-mode-pill-${props.questionId}`}
+                transition={PILL_SPRING}
+                aria-hidden="true"
+                className="absolute inset-0 rounded-lg bg-gradient-to-b from-purple-600 to-purple-700 shadow-sm ring-1 ring-inset ring-white/15"
+              />
+            )}
+            <PenLine className="relative z-10 h-3.5 w-3.5 shrink-0" />
+            <span className="relative z-10">Gõ chữ</span>
           </button>
         </div>
 
@@ -471,9 +504,9 @@ export function SentenceRewriteInput(props: {
             <button
               type="button"
               onClick={props.onShufflePreview}
-              className="inline-flex items-center gap-1 rounded-lg border border-purple-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-purple-800 hover:bg-purple-50"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-purple-200 bg-white px-3 py-1.5 text-xs font-semibold text-purple-800 shadow-2xs transition-colors hover:bg-purple-50"
             >
-              <Shuffle className="h-3 w-3 shrink-0" />
+              <Shuffle className="h-3.5 w-3.5 shrink-0" />
               <span>Trộn thử</span>
             </button>
           )}
@@ -482,9 +515,9 @@ export function SentenceRewriteInput(props: {
               type="button"
               data-testid="rewrite-clear-btn"
               onClick={handleClearChips}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-purple-300 hover:bg-purple-50 hover:text-purple-800"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 shadow-2xs transition-colors hover:border-purple-300 hover:bg-purple-50 hover:text-purple-800"
             >
-              <RotateCcw className="h-3 w-3 shrink-0" />
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
               <span>Xếp lại</span>
             </button>
           )}
@@ -495,21 +528,16 @@ export function SentenceRewriteInput(props: {
       {effectiveMode === "DRAG" && hasUnmatchedTypedText && (
         <div
           data-testid="rewrite-preserved-notice"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-300 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950"
         >
           <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="font-bold">
-              Phần bạn đã gõ vẫn đang được giữ nguyên:
-            </div>
+            <div className="font-bold">Đang giữ nguyên bản gõ:</div>
             <div className="break-words text-slate-800">&ldquo;{value}&rdquo;</div>
-            <div className="text-[11px] text-amber-800">
-              Nếu bạn kéo thả hoặc bấm cụm từ bên dưới, câu trả lời sẽ cập nhật theo các cụm bạn xếp.
-            </div>
           </div>
           <button
             type="button"
             onClick={() => handleModeSwitch("TYPE")}
-            className="shrink-0 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+            className="shrink-0 rounded-xl border border-amber-400 bg-white px-3 py-1.5 text-[11px] font-bold text-amber-900 transition-colors hover:bg-amber-100"
           >
             Quay lại gõ chữ
           </button>
@@ -517,194 +545,215 @@ export function SentenceRewriteInput(props: {
       )}
 
       {effectiveMode === "DRAG" && undoTypedText !== null && !disabled && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] text-blue-900">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-[11px] text-blue-900">
           <span className="truncate">
-            Bạn vừa thay phần đã gõ: &ldquo;{undoTypedText}&rdquo;
+            Bản gõ cũ: &ldquo;{undoTypedText}&rdquo;
           </span>
           <button
             type="button"
             onClick={handleUndoTypedText}
-            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-blue-300 bg-white px-2.5 py-1 font-bold text-blue-800 hover:bg-blue-100"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-blue-300 bg-white px-2.5 py-1 font-bold text-blue-800 transition-colors hover:bg-blue-100"
           >
             <Undo2 className="h-3 w-3 shrink-0" />
-            <span>Khôi phục bản đã gõ</span>
+            <span>Khôi phục</span>
           </button>
         </div>
       )}
 
       {effectiveMode === "DRAG" ? (
-        <div className="space-y-2.5">
-          {/* Answer drop zone */}
-          <div
-            data-testid="rewrite-answer-zone"
-            data-rewrite-dropzone="answer"
-            className={`min-h-[76px] rounded-xl border-2 border-dashed p-3 transition-colors ${
-              disabled
-                ? "border-slate-200 bg-slate-100"
-                : showAnswerDropGlow
-                ? "border-purple-600 bg-purple-100/70 ring-2 ring-purple-200"
-                : selectedChips.length > 0
-                ? "border-purple-400 bg-purple-50/40"
-                : "border-purple-200 bg-white"
-            }`}
-          >
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-semibold text-purple-900">
-              <span className="whitespace-nowrap">
-                Câu của bạn ({selectedChips.length}/{chips.length} cụm từ)
-              </span>
-              {selectedChips.length > 0 && !disabled && (
-                <span className="text-[10.5px] font-normal text-purple-700">
-                  Bấm để bỏ ra · Kéo để đổi thứ tự
+        <LayoutGroup id={`rewrite-${props.questionId}`}>
+          <div className="space-y-3">
+            {/* Answer drop zone */}
+            <div
+              data-testid="rewrite-answer-zone"
+              data-rewrite-dropzone="answer"
+              className={`min-h-[88px] rounded-2xl border-2 p-3.5 transition-colors duration-200 ${
+                disabled
+                  ? "border-dashed border-slate-200 bg-slate-100/80"
+                  : showAnswerDropGlow
+                  ? "fbu-rewrite-drop-glow"
+                  : isComplete
+                  ? "fbu-rewrite-complete fbu-rewrite-answer-complete"
+                  : selectedChips.length > 0
+                  ? "fbu-rewrite-answer-filled"
+                  : "border-dashed border-purple-200/90 bg-white"
+              }`}
+            >
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-bold text-purple-900">
+                  <span>Câu của bạn</span>
+                  <span className="rounded-full bg-purple-100 px-2 py-0.5 text-[11px] font-bold text-purple-800 tabular-nums">
+                    {selectedChips.length}/{chips.length}
+                  </span>
                 </span>
+                <AnimatePresence initial={false}>
+                  {isComplete && (
+                    <motion.span
+                      key="rw-complete-badge"
+                      initial={{ opacity: 0, scale: 0.85 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.85 }}
+                      transition={{ type: "spring", stiffness: 500, damping: 28 }}
+                      data-testid="rewrite-complete-badge"
+                      className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                      <span>Đã xếp đủ</span>
+                    </motion.span>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              {selectedChips.length === 0 ? (
+                <div className="flex min-h-[42px] items-center justify-center rounded-xl border border-dashed border-slate-200/90 bg-slate-50/60 px-3 text-center text-xs font-medium text-slate-400">
+                  {disabled
+                    ? "(Chưa xếp cụm từ nào)"
+                    : "Chọn hoặc kéo cụm từ vào đây"}
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  {selectedChips.map((chip, idx) => {
+                    const isBeingDragged = draggingChipId === chip.id;
+                    const showCaretBefore =
+                      showAnswerDropGlow && dropIndicator.insertIndex === idx;
+                    const showCaretAfter =
+                      showAnswerDropGlow &&
+                      idx === selectedChips.length - 1 &&
+                      dropIndicator.insertIndex >= selectedChips.length;
+
+                    return (
+                      <div key={chip.id} className="inline-flex items-center">
+                        {showCaretBefore && (
+                          <span
+                            aria-hidden="true"
+                            className="fbu-rewrite-caret mr-1.5 h-9 w-1.5 rounded-full"
+                          />
+                        )}
+                        <motion.button
+                          layout
+                          layoutId={`rw-${props.questionId}-${chip.id}`}
+                          transition={CHIP_SPRING}
+                          type="button"
+                          data-testid="rewrite-chip"
+                          data-rewrite-chip-id={chip.id}
+                          data-rewrite-chip-zone="answer"
+                          disabled={disabled}
+                          draggable={false}
+                          onPointerDown={(e) =>
+                            handleChipPointerDown(e, chip, "answer")
+                          }
+                          onPointerMove={handleChipPointerMove}
+                          onPointerUp={handleChipPointerUp}
+                          onPointerCancel={handleChipPointerCancel}
+                          onKeyDown={(e) => handleChipKeyDown(e, chip, "answer")}
+                          onClick={(e) =>
+                            handleChipKeyboardClick(e, chip, "answer")
+                          }
+                          style={{ touchAction: disabled ? "auto" : "none" }}
+                          className={`inline-flex min-h-[40px] select-none items-center justify-center rounded-2xl px-3.5 py-2 text-sm font-semibold transition-colors sm:text-[13.5px] ${
+                            disabled
+                              ? "cursor-default border border-slate-300 bg-slate-200/80 text-slate-600"
+                              : isBeingDragged
+                              ? "cursor-grabbing border-2 border-dashed border-purple-400 bg-purple-100/70 text-purple-600/60 opacity-45"
+                              : "fbu-rewrite-chip-answer cursor-grab active:cursor-grabbing"
+                          }`}
+                        >
+                          <span>{chip.text}</span>
+                        </motion.button>
+                        {showCaretAfter && (
+                          <span
+                            aria-hidden="true"
+                            className="fbu-rewrite-caret ml-1.5 h-9 w-1.5 rounded-full"
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {assembledPreview && (
+                <div
+                  data-testid="rewrite-preview-sentence"
+                  className="mt-3 flex flex-wrap items-baseline gap-1.5 border-t border-slate-200/80 pt-2.5 text-xs"
+                >
+                  <span className="font-semibold text-purple-800">
+                    Câu hoàn chỉnh:
+                  </span>
+                  <span className="font-medium text-slate-900">
+                    {assembledPreview}
+                  </span>
+                </div>
               )}
             </div>
 
-            {selectedChips.length === 0 ? (
-              <div className="py-2 text-center text-xs text-slate-400">
-                {disabled
-                  ? "(Chưa xếp cụm từ nào)"
-                  : "Kéo thả hoặc bấm các cụm từ ở khung dưới để xếp thành câu hoàn chỉnh..."}
+            {/* Bank drop zone */}
+            <div
+              data-testid="rewrite-bank-zone"
+              data-rewrite-dropzone="bank"
+              className={`rounded-2xl border p-3.5 transition-colors duration-200 ${
+                disabled
+                  ? "border-slate-200 bg-slate-50"
+                  : showBankDropGlow
+                  ? "border-rose-300 bg-rose-50/75 ring-4 ring-rose-100"
+                  : "border-slate-200/90 bg-slate-50/90"
+              }`}
+            >
+              <div className="mb-2.5 flex items-center justify-between gap-2 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-bold text-slate-700">
+                  <span>Kho cụm từ</span>
+                  <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[11px] font-bold text-slate-700 tabular-nums">
+                    {bankChips.length}
+                  </span>
+                </span>
               </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                {selectedChips.map((chip, idx) => {
-                  const isBeingDragged = draggingChipId === chip.id;
-                  const showCaretBefore =
-                    showAnswerDropGlow && dropIndicator.insertIndex === idx;
-                  const showCaretAfter =
-                    showAnswerDropGlow &&
-                    idx === selectedChips.length - 1 &&
-                    dropIndicator.insertIndex >= selectedChips.length;
 
-                  return (
-                    <div key={chip.id} className="inline-flex items-center">
-                      {showCaretBefore && (
-                        <span
-                          aria-hidden="true"
-                          className="mr-1.5 h-8 w-1 rounded-full bg-purple-600"
-                        />
-                      )}
-                      <button
+              {bankChips.length === 0 ? (
+                <div className="flex items-center justify-center gap-1.5 py-2 text-xs font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  <span>Đã xếp đủ cụm từ</span>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  {bankChips.map((chip) => {
+                    const isBeingDragged = draggingChipId === chip.id;
+                    return (
+                      <motion.button
+                        key={chip.id}
+                        layout
+                        layoutId={`rw-${props.questionId}-${chip.id}`}
+                        transition={CHIP_SPRING}
                         type="button"
                         data-testid="rewrite-chip"
                         data-rewrite-chip-id={chip.id}
-                        data-rewrite-chip-zone="answer"
+                        data-rewrite-chip-zone="bank"
                         disabled={disabled}
                         draggable={false}
                         onPointerDown={(e) =>
-                          handleChipPointerDown(e, chip, "answer")
+                          handleChipPointerDown(e, chip, "bank")
                         }
                         onPointerMove={handleChipPointerMove}
                         onPointerUp={handleChipPointerUp}
                         onPointerCancel={handleChipPointerCancel}
-                        onKeyDown={(e) => handleChipKeyDown(e, chip, "answer")}
-                        onClick={(e) =>
-                          handleChipKeyboardClick(e, chip, "answer")
-                        }
+                        onClick={(e) => handleChipKeyboardClick(e, chip, "bank")}
                         style={{ touchAction: disabled ? "auto" : "none" }}
-                        className={`inline-flex min-h-[38px] select-none items-center gap-1 rounded-xl border px-3 py-1.5 text-sm font-semibold transition sm:text-[13px] ${
+                        className={`inline-flex min-h-[40px] select-none items-center justify-center rounded-2xl px-3.5 py-2 text-sm font-semibold transition-colors sm:text-[13.5px] ${
                           disabled
-                            ? "cursor-default border-slate-300 bg-slate-200/70 text-slate-600"
+                            ? "cursor-default border border-slate-200 bg-slate-100 text-slate-400"
                             : isBeingDragged
-                            ? "cursor-grabbing border-purple-400 bg-purple-200/60 text-purple-900 opacity-40"
-                            : "cursor-grab border-purple-500 bg-purple-700 text-white shadow-xs hover:bg-purple-800 active:scale-95 active:cursor-grabbing"
+                            ? "cursor-grabbing border-2 border-dashed border-purple-400 bg-purple-100/70 text-purple-600/60 opacity-45"
+                            : "fbu-rewrite-chip-bank cursor-grab active:cursor-grabbing"
                         }`}
                       >
-                        <GripHorizontal className="h-3.5 w-3.5 shrink-0 opacity-75" />
                         <span>{chip.text}</span>
-                      </button>
-                      {showCaretAfter && (
-                        <span
-                          aria-hidden="true"
-                          className="ml-1.5 h-8 w-1 rounded-full bg-purple-600"
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {assembledPreview && (
-              <div
-                data-testid="rewrite-preview-sentence"
-                className="mt-2.5 border-t border-purple-200/80 pt-2 text-xs text-slate-700"
-              >
-                <span className="font-semibold text-purple-900">
-                  Câu đang xếp:
-                </span>{" "}
-                <span className="font-medium text-slate-900">
-                  {assembledPreview}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Bank drop zone */}
-          <div
-            data-testid="rewrite-bank-zone"
-            data-rewrite-dropzone="bank"
-            className={`rounded-xl border p-3 transition-colors ${
-              disabled
-                ? "border-slate-200 bg-slate-50"
-                : showBankDropGlow
-                ? "border-rose-400 bg-rose-50/70 ring-2 ring-rose-100"
-                : "border-slate-200 bg-slate-50/80"
-            }`}
-          >
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 text-[11px] text-slate-600">
-              <span className="font-semibold text-slate-700">
-                Kho cụm từ ({bankChips.length})
-              </span>
-              {!disabled && (
-                <span className="text-[10.5px] text-slate-500">
-                  Bấm để đưa vào câu · hoặc kéo thả trực tiếp
-                </span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
               )}
             </div>
-
-            {bankChips.length === 0 ? (
-              <div className="py-2 text-center text-xs text-emerald-700 font-medium">
-                Đã dùng hết các cụm từ. Bấm hoặc kéo cụm từ từ khung trên xuống nếu muốn bỏ ra.
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                {bankChips.map((chip) => {
-                  const isBeingDragged = draggingChipId === chip.id;
-                  return (
-                    <button
-                      key={chip.id}
-                      type="button"
-                      data-testid="rewrite-chip"
-                      data-rewrite-chip-id={chip.id}
-                      data-rewrite-chip-zone="bank"
-                      disabled={disabled}
-                      draggable={false}
-                      onPointerDown={(e) =>
-                        handleChipPointerDown(e, chip, "bank")
-                      }
-                      onPointerMove={handleChipPointerMove}
-                      onPointerUp={handleChipPointerUp}
-                      onPointerCancel={handleChipPointerCancel}
-                      onClick={(e) => handleChipKeyboardClick(e, chip, "bank")}
-                      style={{ touchAction: disabled ? "auto" : "none" }}
-                      className={`inline-flex min-h-[38px] select-none items-center gap-1 rounded-xl border px-3 py-1.5 text-sm font-semibold transition sm:text-[13px] ${
-                        disabled
-                          ? "cursor-default border-slate-200 bg-slate-100 text-slate-400"
-                          : isBeingDragged
-                          ? "cursor-grabbing border-purple-300 bg-purple-100 text-purple-900 opacity-40"
-                          : "cursor-grab border-slate-300 bg-white text-slate-800 shadow-2xs hover:border-purple-400 hover:bg-purple-50 hover:text-purple-900 active:scale-95 active:cursor-grabbing"
-                      }`}
-                    >
-                      <GripHorizontal className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                      <span>{chip.text}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
           </div>
-        </div>
+        </LayoutGroup>
       ) : (
         <div className="space-y-1.5">
           {!hasChips && (
@@ -724,13 +773,8 @@ export function SentenceRewriteInput(props: {
             }}
             onBlur={(e) => props.onBlur?.(e.target.value)}
             placeholder={props.placeholder || "Viết lại câu hoàn chỉnh..."}
-            className="w-full select-text rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-100 disabled:bg-slate-100 disabled:text-slate-600"
+            className="w-full select-text rounded-2xl border border-slate-300 bg-white p-3.5 text-sm text-slate-900 shadow-2xs outline-none transition-colors focus:border-purple-600 focus:ring-2 focus:ring-purple-100 disabled:bg-slate-100 disabled:text-slate-600"
           />
-          {hasChips && (
-            <p className="text-[11px] text-slate-500">
-              Bạn có thể chuyển sang cách <strong>Kéo thả</strong> bất cứ lúc nào mà không mất phần đã làm.
-            </p>
-          )}
         </div>
       )}
 
