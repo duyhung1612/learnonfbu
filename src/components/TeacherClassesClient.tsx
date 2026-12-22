@@ -2476,38 +2476,91 @@ export function TeacherClassesClient(props: {
                 </button>
               </div>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-12">
-                <div className="sm:col-span-4">
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Mã lớp
-                    {editErrors.code && (
-                      <span className="ml-0.5 text-red-600">*</span>
-                    )}
-                  </label>
-                  <motion.div animate={editCodeCtrl}>
-                    <input
-                      type="text"
-                      value={editCode}
-                      onChange={(e) => {
-                        setEditCode(e.target.value);
-                        if (editErrors.code) {
-                          setEditErrors((prev) => ({
-                            ...prev,
-                            code: undefined,
-                          }));
-                        }
-                      }}
-                      className={`w-full rounded-xl border px-3 py-2 text-sm font-mono text-slate-900 outline-none transition-colors ${
-                        editErrors.code
-                          ? "border-red-500 bg-red-50/30 focus:border-red-600"
-                          : "border-slate-300 focus:border-blue-600"
-                      }`}
+              <div className="mt-4 space-y-4">
+                <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-3">
+                  <div className="min-w-0">
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Mã lớp
+                      {editErrors.code && (
+                        <span className="ml-0.5 text-red-600">*</span>
+                      )}
+                    </label>
+                    <motion.div animate={editCodeCtrl}>
+                      <input
+                        type="text"
+                        value={editCode}
+                        onChange={(e) => {
+                          setEditCode(e.target.value);
+                          if (editErrors.code) {
+                            setEditErrors((prev) => ({
+                              ...prev,
+                              code: undefined,
+                            }));
+                          }
+                        }}
+                        className={`min-h-[42px] w-full rounded-xl border px-3.5 py-2 text-sm font-mono text-slate-900 outline-none transition-colors ${
+                          editErrors.code
+                            ? "border-red-500 bg-red-50/30 focus:border-red-600"
+                            : "border-slate-300 focus:border-blue-600"
+                        }`}
+                      />
+                    </motion.div>
+                    <SlideErrorText message={editErrors.code} />
+                  </div>
+
+                  <div className="min-w-0">
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Sĩ số tối đa
+                      {editErrors.maxCapacity && (
+                        <span className="ml-0.5 text-red-600">*</span>
+                      )}
+                    </label>
+                    <motion.div animate={editCapCtrl}>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={editMaxCapacity}
+                        onChange={(e) => {
+                          setEditMaxCapacity(e.target.value);
+                          if (editErrors.maxCapacity) {
+                            setEditErrors((prev) => ({
+                              ...prev,
+                              maxCapacity: undefined,
+                            }));
+                          }
+                        }}
+                        className={`min-h-[42px] w-full rounded-xl border px-3.5 py-2 text-sm tabular-nums text-slate-900 outline-none transition-colors ${
+                          editErrors.maxCapacity
+                            ? "border-red-500 bg-red-50/30 focus:border-red-600"
+                            : "border-slate-300 focus:border-blue-600"
+                        }`}
+                      />
+                    </motion.div>
+                    <SlideErrorText message={editErrors.maxCapacity} />
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Hiện có: {editingClass.students.length} học sinh
+                    </p>
+                  </div>
+
+                  <div className="min-w-0">
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Trạng thái
+                    </label>
+                    <AnimatedSelect
+                      ariaLabel="Trạng thái lớp"
+                      size="md"
+                      className="w-full"
+                      value={editIsOpen ? "OPEN" : "CLOSED"}
+                      onChange={(v) => setEditIsOpen(v === "OPEN")}
+                      options={[
+                        { value: "OPEN", label: "Đang mở" },
+                        { value: "CLOSED", label: "Đã đóng" },
+                      ]}
                     />
-                  </motion.div>
-                  <SlideErrorText message={editErrors.code} />
+                  </div>
                 </div>
 
-                <div className="sm:col-span-8">
+                <div className="min-w-0">
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Tên lớp học phần
                     {editErrors.name && (
@@ -2527,7 +2580,7 @@ export function TeacherClassesClient(props: {
                           }));
                         }
                       }}
-                      className={`w-full rounded-xl border px-3 py-2 text-sm text-slate-900 outline-none transition-colors ${
+                      className={`min-h-[42px] w-full rounded-xl border px-3.5 py-2 text-sm text-slate-900 outline-none transition-colors ${
                         editErrors.name
                           ? "border-red-500 bg-red-50/30 focus:border-red-600"
                           : "border-slate-300 focus:border-blue-600"
@@ -2535,56 +2588,6 @@ export function TeacherClassesClient(props: {
                     />
                   </motion.div>
                   <SlideErrorText message={editErrors.name} />
-                </div>
-
-                <div className="sm:col-span-6">
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Sĩ số tối đa
-                    {editErrors.maxCapacity && (
-                      <span className="ml-0.5 text-red-600">*</span>
-                    )}
-                  </label>
-                  <motion.div animate={editCapCtrl}>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={editMaxCapacity}
-                      onChange={(e) => {
-                        setEditMaxCapacity(e.target.value);
-                        if (editErrors.maxCapacity) {
-                          setEditErrors((prev) => ({
-                            ...prev,
-                            maxCapacity: undefined,
-                          }));
-                        }
-                      }}
-                      className={`w-full rounded-xl border px-3 py-2 text-sm outline-none transition-colors ${
-                        editErrors.maxCapacity
-                          ? "border-red-500 bg-red-50/30 focus:border-red-600"
-                          : "border-slate-300 focus:border-blue-600"
-                      }`}
-                    />
-                  </motion.div>
-                  <SlideErrorText message={editErrors.maxCapacity} />
-                  <p className="mt-1 text-[11px] text-slate-500">
-                    Hiện có: {editingClass.students.length} học sinh
-                  </p>
-                </div>
-
-                <div className="sm:col-span-6">
-                  <label className="mb-1 block text-xs font-semibold text-slate-700">
-                    Trạng thái
-                  </label>
-                  <AnimatedSelect
-                    ariaLabel="Trạng thái lớp"
-                    size="md"
-                    value={editIsOpen ? "OPEN" : "CLOSED"}
-                    onChange={(v) => setEditIsOpen(v === "OPEN")}
-                    options={[
-                      { value: "OPEN", label: "Đang mở" },
-                      { value: "CLOSED", label: "Đã đóng" },
-                    ]}
-                  />
                 </div>
               </div>
 
