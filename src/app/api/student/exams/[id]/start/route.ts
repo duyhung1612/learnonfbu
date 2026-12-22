@@ -231,7 +231,11 @@ export async function POST(
         `,
         tx.appSetting.findUnique({
           where: { id: "default" },
-          select: { premiumEnabled: true },
+          select: {
+            premiumEnabled: true,
+            freeStudentDailyMaxAttempts: true,
+            premiumStudentDailyMaxAttempts: true,
+          },
         }),
       ]);
       const lockedUser = lockedUsers[0];
@@ -274,6 +278,8 @@ export async function POST(
         baseMaxAttempts: exam.maxAttempts,
         extraAttempts: txBonusAttempts,
         isPremium: txIsPremium,
+        freeDailyMaxAttempts: appSettingRow?.freeStudentDailyMaxAttempts,
+        premiumDailyMaxAttempts: appSettingRow?.premiumStudentDailyMaxAttempts,
       });
       if (currentTodayCount >= txDailyMax) {
         throw new Error(

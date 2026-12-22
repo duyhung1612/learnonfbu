@@ -533,6 +533,8 @@ export async function loadStudentClassesAndExams(params: {
         baseMaxAttempts: exam.maxAttempts,
         extraAttempts,
         isPremium,
+        freeDailyMaxAttempts: appSettings?.freeStudentDailyMaxAttempts,
+        premiumDailyMaxAttempts: appSettings?.premiumStudentDailyMaxAttempts,
         now,
       });
       const effectiveMaxAttempts = daily.dailyMaxAttempts;
@@ -808,6 +810,8 @@ export async function loadStudentCourseNavExams(params: {
       baseMaxAttempts: exam.maxAttempts,
       extraAttempts,
       isPremium,
+      freeDailyMaxAttempts: appSettings?.freeStudentDailyMaxAttempts,
+      premiumDailyMaxAttempts: appSettings?.premiumStudentDailyMaxAttempts,
       now,
     });
     const assignedClassIds = exam.allowedClasses.map((ac) => ac.classId);

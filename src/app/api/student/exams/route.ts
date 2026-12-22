@@ -8,6 +8,7 @@ import {
   isEnrollmentExpired,
 } from "@/lib/batch-queries";
 import { summarizeDailyAttempts } from "@/lib/daily-attempts";
+import { getAppSettings } from "@/lib/app-settings";
 
 export async function GET() {
   const guard = await guardApi(["STUDENT"]);
@@ -85,12 +86,15 @@ export async function GET() {
     },
   });
 
-  const extraAttemptsMap = await getStudentExtraAttemptsMap(
-    studentId,
-    exams.map((e) => e.id),
-    prisma,
-    now
-  );
+  const [extraAttemptsMap, appSettings] = await Promise.all([
+    getStudentExtraAttemptsMap(
+      studentId,
+      exams.map((e) => e.id),
+      prisma,
+      now
+    ),
+    getAppSettings().catch(() => null),
+  ]);
 
   const formatted = await Promise.all(
     exams.map(async (exam) => {
@@ -111,6 +115,8 @@ export async function GET() {
         baseMaxAttempts: exam.maxAttempts,
         extraAttempts,
         isPremium: guard.user.isPremium,
+        freeDailyMaxAttempts: appSettings?.freeStudentDailyMaxAttempts,
+        premiumDailyMaxAttempts: appSettings?.premiumStudentDailyMaxAttempts,
         now,
       });
       const effectiveMaxAttempts = daily.dailyMaxAttempts;

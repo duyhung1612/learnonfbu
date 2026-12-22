@@ -6,18 +6,49 @@ import {
 export const STANDARD_STUDENT_DAILY_MAX_ATTEMPTS = 3;
 export const PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS = 20;
 
+export function normalizeDailyAttemptLimit(
+  raw: number | null | undefined,
+  fallback: number,
+  maxAllowed = 500
+): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return fallback;
+  const rounded = Math.floor(raw);
+  if (rounded < 1) return fallback;
+  return Math.min(maxAllowed, rounded);
+}
+
 export function resolveStudentEffectiveMaxAttempts(params: {
   baseMaxAttempts?: number | null;
   extraAttempts?: number | null;
   isPremium: boolean;
+  freeDailyMaxAttempts?: number | null;
+  premiumDailyMaxAttempts?: number | null;
 }): number {
   return params.isPremium
-    ? PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS
-    : STANDARD_STUDENT_DAILY_MAX_ATTEMPTS;
+    ? normalizeDailyAttemptLimit(
+        params.premiumDailyMaxAttempts,
+        PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+        200
+      )
+    : normalizeDailyAttemptLimit(
+        params.freeDailyMaxAttempts,
+        STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+        100
+      );
 }
 
-export function resolveStudentDailyMaxAttempts(isPremium: boolean): number {
-  return resolveStudentEffectiveMaxAttempts({ isPremium });
+export function resolveStudentDailyMaxAttempts(
+  isPremium: boolean,
+  limits?: {
+    freeDailyMaxAttempts?: number | null;
+    premiumDailyMaxAttempts?: number | null;
+  }
+): number {
+  return resolveStudentEffectiveMaxAttempts({
+    isPremium,
+    freeDailyMaxAttempts: limits?.freeDailyMaxAttempts,
+    premiumDailyMaxAttempts: limits?.premiumDailyMaxAttempts,
+  });
 }
 
 export function getVietnamDayBoundsUtc(now: Date = new Date()): {
@@ -92,6 +123,8 @@ export function summarizeDailyAttempts(params: {
   baseMaxAttempts?: number | null;
   extraAttempts?: number | null;
   isPremium: boolean;
+  freeDailyMaxAttempts?: number | null;
+  premiumDailyMaxAttempts?: number | null;
   now?: Date;
 }): DailyAttemptSummary {
   const bounds = getVietnamDayBoundsUtc(params.now);
@@ -99,6 +132,8 @@ export function summarizeDailyAttempts(params: {
     baseMaxAttempts: params.baseMaxAttempts,
     extraAttempts: params.extraAttempts,
     isPremium: params.isPremium,
+    freeDailyMaxAttempts: params.freeDailyMaxAttempts,
+    premiumDailyMaxAttempts: params.premiumDailyMaxAttempts,
   });
   const usedToday = params.attempts.filter((a) =>
     isAttemptInVietnamDay(a, bounds)

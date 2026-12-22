@@ -35,6 +35,8 @@ export interface AppSettingValues {
   christmasThemeEnabled: boolean;
   colorThemeEnabled: boolean;
   freeStudentMaxScore: number;
+  freeStudentDailyMaxAttempts: number;
+  premiumStudentDailyMaxAttempts: number;
   freeTeacherMaxUploadsPerDay: number;
   supportEnabled: boolean;
   supportDisplayName: string;
@@ -62,6 +64,8 @@ const DEFAULT_APP_SETTINGS: AppSettingValues = {
   christmasThemeEnabled: true,
   colorThemeEnabled: true,
   freeStudentMaxScore: 10,
+  freeStudentDailyMaxAttempts: 3,
+  premiumStudentDailyMaxAttempts: 20,
   freeTeacherMaxUploadsPerDay: 5,
   supportEnabled: true,
   supportDisplayName: DEFAULT_SUPPORT_DISPLAY_NAME,
@@ -97,6 +101,14 @@ const fetchCachedAppSettings = unstable_cache(
       christmasThemeEnabled: row.christmasThemeEnabled,
       colorThemeEnabled: row.colorThemeEnabled,
       freeStudentMaxScore: row.freeStudentMaxScore,
+      freeStudentDailyMaxAttempts:
+        row.freeStudentDailyMaxAttempts >= 1
+          ? row.freeStudentDailyMaxAttempts
+          : 3,
+      premiumStudentDailyMaxAttempts:
+        row.premiumStudentDailyMaxAttempts >= 1
+          ? row.premiumStudentDailyMaxAttempts
+          : 20,
       freeTeacherMaxUploadsPerDay: row.freeTeacherMaxUploadsPerDay,
       supportEnabled: row.supportEnabled,
       supportDisplayName:
@@ -126,7 +138,7 @@ const fetchCachedAppSettings = unstable_cache(
       sloganSpeedSeconds: Math.min(90, Math.max(12, row.sloganSpeedSeconds ?? 34)),
     };
   },
-  ["app-settings-default-v5"],
+  ["app-settings-default-v6"],
   {
     revalidate: CACHE_TTL_SECONDS.appSettings,
     tags: [CACHE_TAGS.appSettings],

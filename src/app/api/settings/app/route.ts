@@ -16,6 +16,8 @@ const updateSettingsSchema = z.object({
   christmasThemeEnabled: z.boolean().optional(),
   colorThemeEnabled: z.boolean().optional(),
   freeStudentMaxScore: z.number().min(1).max(10).optional(),
+  freeStudentDailyMaxAttempts: z.number().int().min(1).max(100).optional(),
+  premiumStudentDailyMaxAttempts: z.number().int().min(1).max(200).optional(),
   freeTeacherMaxUploadsPerDay: z.number().int().min(1).max(100).optional(),
   supportEnabled: z.boolean().optional(),
   supportDisplayName: z.string().trim().min(2).max(80).optional(),
@@ -70,9 +72,13 @@ export async function PATCH(request: Request) {
     d.supportZaloPhone !== undefined ||
     d.supportBankInfo !== undefined ||
     d.premiumEnabled !== undefined ||
+    d.freeStudentDailyMaxAttempts !== undefined ||
+    d.premiumStudentDailyMaxAttempts !== undefined ||
     d.christmasThemeEnabled !== undefined ||
     d.colorThemeEnabled !== undefined ||
     d.freeStudentMaxScore !== undefined ||
+    d.freeStudentDailyMaxAttempts !== undefined ||
+    d.premiumStudentDailyMaxAttempts !== undefined ||
     d.freeTeacherMaxUploadsPerDay !== undefined ||
     d.googleFormAutoCreateEnabled !== undefined ||
     d.profileCheckEnabled !== undefined ||
@@ -102,6 +108,12 @@ export async function PATCH(request: Request) {
         : {}),
       ...(d.freeStudentMaxScore !== undefined
         ? { freeStudentMaxScore: d.freeStudentMaxScore }
+        : {}),
+      ...(d.freeStudentDailyMaxAttempts !== undefined
+        ? { freeStudentDailyMaxAttempts: d.freeStudentDailyMaxAttempts }
+        : {}),
+      ...(d.premiumStudentDailyMaxAttempts !== undefined
+        ? { premiumStudentDailyMaxAttempts: d.premiumStudentDailyMaxAttempts }
         : {}),
       ...(d.freeTeacherMaxUploadsPerDay !== undefined
         ? { freeTeacherMaxUploadsPerDay: d.freeTeacherMaxUploadsPerDay }
@@ -155,6 +167,10 @@ export async function PATCH(request: Request) {
         d.christmasThemeEnabled ?? cur.christmasThemeEnabled,
       colorThemeEnabled: d.colorThemeEnabled ?? cur.colorThemeEnabled,
       freeStudentMaxScore: d.freeStudentMaxScore ?? cur.freeStudentMaxScore,
+      freeStudentDailyMaxAttempts:
+        d.freeStudentDailyMaxAttempts ?? cur.freeStudentDailyMaxAttempts,
+      premiumStudentDailyMaxAttempts:
+        d.premiumStudentDailyMaxAttempts ?? cur.premiumStudentDailyMaxAttempts,
       freeTeacherMaxUploadsPerDay:
         d.freeTeacherMaxUploadsPerDay ?? cur.freeTeacherMaxUploadsPerDay,
       supportEnabled: d.supportEnabled ?? cur.supportEnabled,
@@ -181,6 +197,8 @@ export async function PATCH(request: Request) {
   const tagsToInvalidate: CacheTagName[] = [CACHE_TAGS.appSettings];
   const homeChanged =
     d.premiumEnabled !== undefined ||
+    d.freeStudentDailyMaxAttempts !== undefined ||
+    d.premiumStudentDailyMaxAttempts !== undefined ||
     d.christmasThemeEnabled !== undefined ||
     d.colorThemeEnabled !== undefined ||
     d.supportEnabled !== undefined ||
@@ -209,7 +227,7 @@ export async function PATCH(request: Request) {
     action: "UPDATE_APP_SETTINGS",
     detail: `Cập nhật cấu hình hệ thống (Premium: ${
       updated.premiumEnabled ? "Bật" : "Tắt"
-    }, Top 3: +${updated.top1BonusPoints}/+${updated.top2BonusPoints}/+${updated.top3BonusPoints})`,
+    }, Lượt/ngày: Free ${updated.freeStudentDailyMaxAttempts} / Premium ${updated.premiumStudentDailyMaxAttempts} / GV tạo bài ${updated.freeTeacherMaxUploadsPerDay}, Top 3: +${updated.top1BonusPoints}/+${updated.top2BonusPoints}/+${updated.top3BonusPoints})`,
     ...extractClientIpInfo(request),
   });
 

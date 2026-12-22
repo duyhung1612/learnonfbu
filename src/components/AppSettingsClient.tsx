@@ -168,6 +168,10 @@ export function AppSettingsClient({
     settings.christmasThemeEnabled !== savedSnapshot.christmasThemeEnabled ||
     settings.colorThemeEnabled !== savedSnapshot.colorThemeEnabled ||
     settings.premiumEnabled !== savedSnapshot.premiumEnabled ||
+    settings.freeStudentDailyMaxAttempts !==
+      savedSnapshot.freeStudentDailyMaxAttempts ||
+    settings.premiumStudentDailyMaxAttempts !==
+      savedSnapshot.premiumStudentDailyMaxAttempts ||
     settings.freeTeacherMaxUploadsPerDay !==
       savedSnapshot.freeTeacherMaxUploadsPerDay ||
     settings.top1BonusPoints !== savedSnapshot.top1BonusPoints ||
@@ -266,8 +270,38 @@ export function AppSettingsClient({
     if (saving) return;
     setSaving(true);
     try {
+      const normalizedAdminSettings = {
+        ...settings,
+        freeStudentDailyMaxAttempts: Math.min(
+          100,
+          Math.max(
+            1,
+            Math.floor(
+              Number(settings.freeStudentDailyMaxAttempts) ||
+                STANDARD_STUDENT_DAILY_MAX_ATTEMPTS
+            )
+          )
+        ),
+        premiumStudentDailyMaxAttempts: Math.min(
+          200,
+          Math.max(
+            1,
+            Math.floor(
+              Number(settings.premiumStudentDailyMaxAttempts) ||
+                PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS
+            )
+          )
+        ),
+        freeTeacherMaxUploadsPerDay: Math.min(
+          100,
+          Math.max(
+            1,
+            Math.floor(Number(settings.freeTeacherMaxUploadsPerDay) || 5)
+          )
+        ),
+      };
       const payload = isAdmin
-        ? settings
+        ? normalizedAdminSettings
         : {
             top1BonusPoints: settings.top1BonusPoints,
             top2BonusPoints: settings.top2BonusPoints,
@@ -284,7 +318,9 @@ export function AppSettingsClient({
         showToast(data.error || "Không thể lưu cấu hình.", "err");
         return;
       }
-      setSavedSnapshot(settings);
+      const nextSaved = isAdmin ? normalizedAdminSettings : settings;
+      setSettings(nextSaved);
+      setSavedSnapshot(nextSaved);
       if (typeof window !== "undefined") {
         window.dispatchEvent(
           new CustomEvent("fbu-theme-updated", {
@@ -384,7 +420,7 @@ export function AppSettingsClient({
           <button
             type="submit"
             disabled={saving}
-            className="btn-primary inline-flex items-center gap-2 px-6 py-2.5 text-sm"
+            className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 px-7 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-600/30 transition-all duration-150 hover:-translate-y-0.5 hover:from-blue-800 hover:via-blue-700 hover:to-indigo-700 hover:shadow-xl hover:shadow-blue-700/35 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -634,6 +670,193 @@ export function AppSettingsClient({
                   </button>
                 </div>
               </div>
+
+              {/* Thẻ hàng 1D: Gộp Chế độ giới hạn Premium & lượt làm bài */}
+              <div
+                data-testid="settings-premium-limit-row"
+                className="px-5 py-4 sm:px-6 space-y-4"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-700">
+                      <Sparkles className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-slate-900">
+                        Chế độ giới hạn Premium (Tùy chọn — Không thanh toán)
+                      </h3>
+                      <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                        Mặc định <strong>TẮT</strong> để toàn bộ học sinh &amp; giáo viên sử dụng đầy đủ miễn phí. Điều chỉnh trực tiếp giới hạn lượt làm bài/ngày của sinh viên Free, sinh viên Premium (mặc định {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} và {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS}) và số bài Giáo viên Free tạo mỗi ngày (không tích hợp thu/chi tiền trên web).
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 self-start sm:self-center">
+                    <SettingToggleSwitch
+                      checked={settings.premiumEnabled}
+                      onChange={(next) =>
+                        setSettings((s) => ({ ...s, premiumEnabled: next }))
+                      }
+                      onLabel="Đang bật"
+                      offLabel="Đang tắt · Free"
+                      tone="amber"
+                      testId="toggle-premium-limit"
+                      ariaLabel="Bật hoặc tắt chế độ giới hạn Premium"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3.5 sm:grid-cols-3">
+                  {/* Sinh viên Free */}
+                  <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/75 p-3.5 space-y-2.5">
+                    <div>
+                      <label
+                        htmlFor="free-student-daily-max-attempts"
+                        className="block text-xs font-extrabold text-slate-800"
+                      >
+                        Sinh viên Free (Thường)
+                      </label>
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Mặc định {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="free-student-daily-max-attempts"
+                        data-testid="input-free-student-max-attempts"
+                        type="number"
+                        min={1}
+                        max={100}
+                        step={1}
+                        value={settings.freeStudentDailyMaxAttempts}
+                        onChange={(e) => {
+                          const v = Math.floor(Number(e.target.value));
+                          setSettings((s) => ({
+                            ...s,
+                            freeStudentDailyMaxAttempts: Number.isFinite(v)
+                              ? Math.max(0, Math.min(100, v))
+                              : 0,
+                          }));
+                        }}
+                        onBlur={() =>
+                          setSettings((s) => ({
+                            ...s,
+                            freeStudentDailyMaxAttempts:
+                              s.freeStudentDailyMaxAttempts >= 1
+                                ? Math.min(100, s.freeStudentDailyMaxAttempts)
+                                : STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+                          }))
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-extrabold tabular-nums text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+                      />
+                      <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-slate-500">
+                        lượt/ngày
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Sinh viên Premium */}
+                  <div className="flex flex-col justify-between rounded-xl border border-amber-300 bg-amber-50/60 p-3.5 space-y-2.5">
+                    <div>
+                      <label
+                        htmlFor="premium-student-daily-max-attempts"
+                        className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-900"
+                      >
+                        <Crown className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                        <span>Sinh viên Premium</span>
+                      </label>
+                      <p className="mt-0.5 text-[11px] text-amber-800/80">
+                        Mặc định {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="premium-student-daily-max-attempts"
+                        data-testid="input-premium-student-max-attempts"
+                        type="number"
+                        min={1}
+                        max={200}
+                        step={1}
+                        value={settings.premiumStudentDailyMaxAttempts}
+                        onChange={(e) => {
+                          const v = Math.floor(Number(e.target.value));
+                          setSettings((s) => ({
+                            ...s,
+                            premiumStudentDailyMaxAttempts: Number.isFinite(v)
+                              ? Math.max(0, Math.min(200, v))
+                              : 0,
+                          }));
+                        }}
+                        onBlur={() =>
+                          setSettings((s) => ({
+                            ...s,
+                            premiumStudentDailyMaxAttempts:
+                              s.premiumStudentDailyMaxAttempts >= 1
+                                ? Math.min(200, s.premiumStudentDailyMaxAttempts)
+                                : PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
+                          }))
+                        }
+                        className="w-full rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm font-extrabold tabular-nums text-amber-950 outline-none transition focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20"
+                      />
+                      <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-amber-800/80">
+                        lượt/ngày
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Giáo viên Free tạo bài */}
+                  <div className="flex flex-col justify-between rounded-xl border border-blue-200 bg-blue-50/55 p-3.5 space-y-2.5">
+                    <div>
+                      <label
+                        htmlFor="free-teacher-max-uploads"
+                        className="block text-xs font-extrabold text-blue-950"
+                      >
+                        Giáo viên Free tạo bài
+                      </label>
+                      <p className="mt-0.5 text-[11px] text-blue-800/80">
+                        Áp dụng khi bật công tắc Premium
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="free-teacher-max-uploads"
+                        data-testid="input-free-teacher-max-uploads"
+                        type="number"
+                        min={1}
+                        max={100}
+                        step={1}
+                        value={settings.freeTeacherMaxUploadsPerDay}
+                        onChange={(e) => {
+                          const v = Math.floor(Number(e.target.value));
+                          setSettings((s) => ({
+                            ...s,
+                            freeTeacherMaxUploadsPerDay: Number.isFinite(v)
+                              ? Math.max(0, Math.min(100, v))
+                              : 0,
+                          }));
+                        }}
+                        onBlur={() =>
+                          setSettings((s) => ({
+                            ...s,
+                            freeTeacherMaxUploadsPerDay:
+                              s.freeTeacherMaxUploadsPerDay >= 1
+                                ? Math.min(100, s.freeTeacherMaxUploadsPerDay)
+                                : 5,
+                          }))
+                        }
+                        className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-sm font-extrabold tabular-nums text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
+                      />
+                      <span className="shrink-0 whitespace-nowrap text-[11px] font-semibold text-blue-800/80">
+                        bài/ngày
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5 text-xs leading-relaxed text-emerald-950">
+                  Sinh viên <strong>Free và Premium</strong> đều xem đủ điểm thật tối đa <strong>10/10</strong> (không chặn điểm ở 8). Giới hạn lượt làm bài áp dụng riêng cho từng bài, tự reset <strong>00:00 giờ Việt Nam</strong>, không cộng dồn.
+                </div>
+              </div>
             </div>
           </section>
 
@@ -691,93 +914,7 @@ export function AppSettingsClient({
             </div>
           </AnimatedModal>
 
-          {/* Khối 2: Chế độ giới hạn Premium */}
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
-            <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-start gap-3 min-w-0">
-                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-700">
-                  <Sparkles className="h-5 w-5" />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
-                    Chế độ giới hạn Premium (Tùy chọn — Không thanh toán)
-                  </h2>
-                  <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                    Mặc định <strong>TẮT</strong> để toàn bộ học sinh &amp; giáo viên sử dụng đầy đủ miễn phí. Khi bật, hệ thống áp dụng các giới hạn cấu hình dưới đây (không tích hợp thu/chi tiền trên web).
-                  </p>
-                </div>
-              </div>
-
-              <div className="shrink-0 self-start sm:self-center">
-                <SettingToggleSwitch
-                  checked={settings.premiumEnabled}
-                  onChange={(next) =>
-                    setSettings((s) => ({ ...s, premiumEnabled: next }))
-                  }
-                  onLabel="Đang bật"
-                  offLabel="Đang tắt · Free"
-                  tone="amber"
-                  testId="toggle-premium-limit"
-                  ariaLabel="Bật hoặc tắt chế độ giới hạn Premium"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr] items-stretch">
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 p-4 text-xs leading-relaxed text-emerald-950">
-                <div className="mb-1.5 font-extrabold text-emerald-900">
-                  Đặc quyền điểm số &amp; số lượt làm bài của Sinh viên
-                </div>
-                <ul className="list-disc space-y-1 pl-4">
-                  <li>
-                    Sinh viên <strong>Free và Premium</strong> đều xem đủ điểm thật tối đa{" "}
-                    <strong>10/10</strong> (không chặn điểm ở 8).
-                  </li>
-                  <li>
-                    Sinh viên thường tối đa{" "}
-                    <strong>{STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong>; Sinh viên{" "}
-                    <strong>★ Premium</strong> tối đa{" "}
-                    <strong>{PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong> (áp dụng riêng cho từng bài, tự reset 00:00 giờ Việt Nam, không cộng dồn).
-                  </li>
-                </ul>
-              </div>
-
-              <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2">
-                <div>
-                  <label
-                    htmlFor="free-teacher-max-uploads"
-                    className="block text-xs font-bold text-slate-800"
-                  >
-                    Số bài Giáo viên Free tạo tối đa / ngày
-                  </label>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    Chỉ áp dụng khi công tắc giới hạn Premium đang bật.
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="free-teacher-max-uploads"
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={settings.freeTeacherMaxUploadsPerDay}
-                    onChange={(e) =>
-                      setSettings((s) => ({
-                        ...s,
-                        freeTeacherMaxUploadsPerDay: Number(e.target.value) || 5,
-                      }))
-                    }
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
-                  />
-                  <span className="shrink-0 text-xs font-semibold text-slate-500">
-                    bài/ngày
-                  </span>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Khối 3: Điểm cộng Top 3 Bảng Phong Thần & Lời cô gửi các em */}
+          {/* Khối 2: Điểm cộng Top 3 Bảng Phong Thần & Lời cô gửi các em */}
           <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-4">
             <div className="flex items-start gap-3 border-b border-slate-100 pb-4">
               <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-200 bg-blue-50 text-blue-700">
@@ -959,16 +1096,22 @@ export function AppSettingsClient({
           </section>
 
           {/* Thanh Lưu cấu hình chung đồng bộ */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-sm">
-            <div className="flex items-center gap-2 text-xs">
+          <div
+            className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-5 py-4 shadow-md transition-colors ${
+              isDirty
+                ? "border-amber-300 bg-amber-50/85"
+                : "border-slate-200 bg-white"
+            }`}
+          >
+            <div className="flex items-center gap-2 text-xs sm:text-[13px]">
               {isDirty ? (
-                <span className="inline-flex items-center gap-1.5 font-bold text-amber-700">
-                  <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                <span className="inline-flex items-center gap-2 font-bold text-amber-800">
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500 animate-pulse" />
                   <span>Có thay đổi chưa lưu trong tab Chung &amp; CSKH</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
-                  <CheckCircle2 className="h-4 w-4" />
+                <span className="inline-flex items-center gap-2 font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-4.5 w-4.5 shrink-0" />
                   <span>Mọi cấu hình chung đã được đồng bộ</span>
                 </span>
               )}
@@ -978,14 +1121,16 @@ export function AppSettingsClient({
               type="submit"
               disabled={saving}
               data-testid="save-general-settings-btn"
-              className="btn-primary inline-flex items-center gap-2 px-6 py-2.5 text-sm"
+              className={`inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 px-7 py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-600/30 transition-all duration-150 hover:-translate-y-0.5 hover:from-blue-800 hover:via-blue-700 hover:to-indigo-700 hover:shadow-xl hover:shadow-blue-700/35 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto ${
+                isDirty ? "ring-2 ring-amber-400 ring-offset-2" : ""
+              }`}
             >
               {saving ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4.5 w-4.5 animate-spin shrink-0" />
               ) : (
-                <Save className="h-4 w-4" />
+                <Save className="h-4.5 w-4.5 shrink-0" />
               )}
-              <span>Lưu cấu hình hệ thống</span>
+              <span>{saving ? "Đang lưu..." : "Lưu cấu hình hệ thống"}</span>
             </button>
           </div>
         </form>

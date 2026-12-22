@@ -493,6 +493,8 @@ export async function finalizeAttempt(
           baseMaxAttempts: pc.baseMaxAttempts,
           extraAttempts,
           isPremium: effectiveIsPremium,
+          freeDailyMaxAttempts: appSettings?.freeStudentDailyMaxAttempts,
+          premiumDailyMaxAttempts: appSettings?.premiumStudentDailyMaxAttempts,
         });
         const remainingToday = Math.max(0, dailyLimit - usedTodayCount);
         if (remainingToday === 1) {
@@ -596,6 +598,8 @@ export async function buildActiveAttemptRunnerData(
     baseMaxAttempts: attempt.exam.maxAttempts,
     extraAttempts,
     isPremium: effectiveIsPremium,
+    freeDailyMaxAttempts: appSettings?.freeStudentDailyMaxAttempts,
+    premiumDailyMaxAttempts: appSettings?.premiumStudentDailyMaxAttempts,
   });
   const remainingToday = Math.max(0, dailyLimit - usedToday);
 

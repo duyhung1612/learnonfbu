@@ -21,6 +21,7 @@ import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { canStudentAccessExam } from "@/lib/exam-access";
 import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
+import { getAppSettings } from "@/lib/app-settings";
 import {
   formatDailyExhaustedMessage,
   formatDailyRemainingText,
@@ -94,6 +95,7 @@ export default async function StudentExamDetailPage({
     myEnrollments,
     bonusAttempts,
     navData,
+    appSettings,
   ] = await Promise.all([
     prisma.exam.findUnique({
       where: { id: exam.id },
@@ -158,6 +160,7 @@ export default async function StudentExamDetailPage({
       currentExamId: exam.id,
       isPremium: user.isPremium,
     }),
+    getAppSettings().catch(() => null),
   ]);
 
   const resolvedSections =
@@ -209,6 +212,8 @@ export default async function StudentExamDetailPage({
     baseMaxAttempts: exam.maxAttempts,
     extraAttempts: bonusAttempts,
     isPremium: user.isPremium,
+    freeDailyMaxAttempts: appSettings?.freeStudentDailyMaxAttempts,
+    premiumDailyMaxAttempts: appSettings?.premiumStudentDailyMaxAttempts,
     now,
   });
   const effectiveMaxAttempts = daily.dailyMaxAttempts;
