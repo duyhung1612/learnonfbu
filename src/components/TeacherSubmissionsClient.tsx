@@ -31,7 +31,7 @@ import {
   type TeacherTabSwitchModalTarget,
 } from "./TeacherTabSwitchModal";
 import {
-  formatTabLeaveDuration,
+  formatTabSummaryDuration,
   type TabSwitchEventEntry,
 } from "@/lib/tab-switch-log";
 
@@ -313,7 +313,14 @@ export function TeacherSubmissionsClient(props: {
                           className="mt-1 inline-flex items-center whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 hover:bg-amber-200"
                         >
                           Chuyển tab: {a.tabSwitchCount} lần ·{" "}
-                          {formatTabLeaveDuration(a.tabSwitchTotalSeconds ?? 0)}
+                          {formatTabSummaryDuration({
+                            totalDurationSeconds: a.tabSwitchTotalSeconds ?? 0,
+                            count: a.tabSwitchCount ?? 0,
+                            eventCount: a.tabSwitchLogs?.length ?? 0,
+                            unreturnedCount: (a.tabSwitchLogs ?? []).filter(
+                              (ev) => !ev.returnedAt
+                            ).length,
+                          })}
                         </button>
                       )}
                     </td>

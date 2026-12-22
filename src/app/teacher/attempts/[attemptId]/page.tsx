@@ -28,8 +28,8 @@ import {
 import { TeacherAttemptStudentHeading } from "@/components/TeacherAttemptStudentHeading";
 import {
   formatTabEventTimestamp,
-  formatTabLeaveDuration,
   formatTabLeaveDurationVerbose,
+  formatTabSummaryDuration,
   summarizeTabSwitchLogs,
 } from "@/lib/tab-switch-log";
 
@@ -374,7 +374,12 @@ export default async function TeacherAttemptDetailPage({
                   </span>
                   <span className="rounded-full bg-white px-3 py-0.5 font-mono text-xs font-bold text-slate-800 border border-amber-200">
                     Tổng thời gian rời:{" "}
-                    {formatTabLeaveDuration(tabSummary.totalDurationSeconds)}
+                    {formatTabSummaryDuration({
+                      totalDurationSeconds: tabSummary.totalDurationSeconds,
+                      count: tabSummary.count,
+                      eventCount: tabSummary.events.length,
+                      unreturnedCount: tabSummary.unreturnedCount,
+                    })}
                   </span>
                 </div>
               </div>
@@ -451,9 +456,13 @@ export default async function TeacherAttemptDetailPage({
                     </span>
                     <span className="font-mono font-bold">
                       Tổng thời gian chuyển tab:{" "}
-                      {formatTabLeaveDurationVerbose(
-                        tabSummary.totalDurationSeconds
-                      )}
+                      {formatTabSummaryDuration({
+                        totalDurationSeconds: tabSummary.totalDurationSeconds,
+                        count: tabSummary.count,
+                        eventCount: tabSummary.events.length,
+                        unreturnedCount: tabSummary.unreturnedCount,
+                        verbose: true,
+                      })}
                     </span>
                   </div>
                   {tabSummary.count > tabSummary.events.length && (
@@ -476,9 +485,13 @@ export default async function TeacherAttemptDetailPage({
                     <p className="font-bold text-amber-950">
                       Tổng số lần chuyển tab: {tabSummary.count} lần · Tổng thời
                       gian chuyển tab:{" "}
-                      {formatTabLeaveDurationVerbose(
-                        tabSummary.totalDurationSeconds
-                      )}
+                      {formatTabSummaryDuration({
+                        totalDurationSeconds: tabSummary.totalDurationSeconds,
+                        count: tabSummary.count,
+                        eventCount: tabSummary.events.length,
+                        unreturnedCount: tabSummary.unreturnedCount,
+                        verbose: true,
+                      })}
                     </p>
                   </div>
                 )

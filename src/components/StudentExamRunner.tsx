@@ -899,14 +899,15 @@ export function StudentExamRunner({
       if (closeActive && activeTabLeaveRef.current) {
         const active = activeTabLeaveRef.current;
         activeTabLeaveRef.current = null;
-        const returnedAtMs = Date.now();
+        const returnedAtMs = getServerNowMs();
+        const safeLeftMs = Math.min(active.leftAtMs, returnedAtMs);
         const durationSeconds = Math.max(
           0,
-          Math.round((returnedAtMs - active.leftAtMs) / 1000)
+          Math.round((returnedAtMs - safeLeftMs) / 1000)
         );
         pendingTabEventsRef.current.set(active.id, {
           id: active.id,
-          leftAt: new Date(active.leftAtMs).toISOString(),
+          leftAt: new Date(safeLeftMs).toISOString(),
           returnedAt: new Date(returnedAtMs).toISOString(),
           durationSeconds,
           reason: active.reason,
@@ -915,7 +916,7 @@ export function StudentExamRunner({
       }
       return Array.from(pendingTabEventsRef.current.values()).slice(-100);
     },
-    [persistPendingTabEvents]
+    [getServerNowMs, persistPendingTabEvents]
   );
 
   const clearConfirmedTabEvents = useCallback(
@@ -924,10 +925,11 @@ export function StudentExamRunner({
       let removedAnyTab = false;
       for (const [evKey, snap] of sentSnapshots.entries()) {
         const cur = pendingTabEventsRef.current.get(evKey);
-        const curSnap = cur
-          ? `${cur.returnedAt ?? "OPEN"}|${cur.reason ?? ""}`
-          : "";
-        if (cur && curSnap === snap) {
+        // Giữ lại các sự kiện chưa có giờ quay lại (returnedAt === null) trong sessionStorage
+        // để nếu trình duyệt/điện thoại reload hoặc khôi phục tab giữa chừng vẫn chốt được đúng thời lượng rời.
+        if (!cur || !cur.returnedAt) continue;
+        const curSnap = `${cur.returnedAt ?? "OPEN"}|${cur.reason ?? ""}`;
+        if (curSnap === snap) {
           pendingTabEventsRef.current.delete(evKey);
           removedAnyTab = true;
         }
@@ -1024,7 +1026,7 @@ export function StudentExamRunner({
         }
         return;
       }
-      const leftAtMs = Date.now();
+      const leftAtMs = getServerNowMs();
       tabEventSeqRef.current += 1;
       const id = `tab_${leftAtMs}_${tabEventSeqRef.current}_${Math.random()
         .toString(36)
@@ -1044,21 +1046,22 @@ export function StudentExamRunner({
       persistPendingTabEvents();
       setTabSwitchCount((c) => c + 1);
     },
-    [persistPendingTabEvents, submitting]
+    [getServerNowMs, persistPendingTabEvents, submitting]
   );
 
   const closeTabLeaveEvent = useCallback(() => {
     const active = activeTabLeaveRef.current;
     if (!active) return;
     activeTabLeaveRef.current = null;
-    const returnedAtMs = Date.now();
+    const returnedAtMs = getServerNowMs();
+    const safeLeftMs = Math.min(active.leftAtMs, returnedAtMs);
     const durationSeconds = Math.max(
       0,
-      Math.round((returnedAtMs - active.leftAtMs) / 1000)
+      Math.round((returnedAtMs - safeLeftMs) / 1000)
     );
     pendingTabEventsRef.current.set(active.id, {
       id: active.id,
-      leftAt: new Date(active.leftAtMs).toISOString(),
+      leftAt: new Date(safeLeftMs).toISOString(),
       returnedAt: new Date(returnedAtMs).toISOString(),
       durationSeconds,
       reason: active.reason,
@@ -1070,7 +1073,7 @@ export function StudentExamRunner({
         `Đã ghi nhận chuyển tab / rời trang (${durationSeconds}s) gửi kèm cho giáo viên. Bạn vẫn có thể tiếp tục làm bài bình thường.`
       );
     }
-  }, [initialAttempt.exam.antiCheatMode, persistPendingTabEvents]);
+  }, [getServerNowMs, initialAttempt.exam.antiCheatMode, persistPendingTabEvents]);
 
   const recordInstantTabNoticeEvent = useCallback(
     (reason: string) => {
@@ -1081,7 +1084,7 @@ export function StudentExamRunner({
       ) {
         return;
       }
-      const nowMs = Date.now();
+      const nowMs = getServerNowMs();
       if (nowMs - lastTabReportMsRef.current < 1500) return;
       lastTabReportMsRef.current = nowMs;
       tabEventSeqRef.current += 1;
@@ -1108,7 +1111,12 @@ export function StudentExamRunner({
         );
       }
     },
-    [initialAttempt.exam.antiCheatMode, persistPendingTabEvents, submitting]
+    [
+      getServerNowMs,
+      initialAttempt.exam.antiCheatMode,
+      persistPendingTabEvents,
+      submitting,
+    ]
   );
 
   const stopAllAutosave = useCallback(
@@ -2567,7 +2575,7 @@ export function StudentExamRunner({
       if (savedRaw) {
         const parsed = JSON.parse(savedRaw) as unknown;
         if (Array.isArray(parsed)) {
-          const nowMs = Date.now();
+          const nowMs = getServerNowMs();
           let updatedAny = false;
           for (const item of parsed) {
             if (
@@ -2580,12 +2588,14 @@ export function StudentExamRunner({
               if (!pendingTabEventsRef.current.has(key)) {
                 const leftMs = Date.parse(ev.leftAt);
                 if (!ev.returnedAt && Number.isFinite(leftMs)) {
+                  const safeLeftMs = Math.min(leftMs, nowMs);
                   const durationSeconds = Math.max(
                     0,
-                    Math.round((nowMs - leftMs) / 1000)
+                    Math.round((nowMs - safeLeftMs) / 1000)
                   );
                   pendingTabEventsRef.current.set(key, {
                     ...ev,
+                    leftAt: new Date(safeLeftMs).toISOString(),
                     returnedAt: new Date(nowMs).toISOString(),
                     durationSeconds,
                   });
@@ -2604,7 +2614,7 @@ export function StudentExamRunner({
     } catch {
       // ignore invalid session cache
     }
-  }, [persistPendingTabEvents, tabSwitchStorageKey]);
+  }, [getServerNowMs, persistPendingTabEvents, tabSwitchStorageKey]);
 
   useEffect(() => {
     const clearUnloadResetTimer = () => {

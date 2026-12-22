@@ -6,8 +6,8 @@ import { useScrollLock } from "@/lib/scroll-lock";
 import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
 import {
   formatTabEventTimestamp,
-  formatTabLeaveDuration,
   formatTabLeaveDurationVerbose,
+  formatTabSummaryDuration,
   type TabSwitchEventEntry,
 } from "@/lib/tab-switch-log";
 
@@ -105,7 +105,12 @@ export function TeacherTabSwitchModal({
                 <span>Tổng thời gian rời</span>
               </div>
               <div className="mt-0.5 font-mono text-xl font-bold text-slate-900 tabular-nums">
-                {formatTabLeaveDuration(target.totalDurationSeconds)}
+                {formatTabSummaryDuration({
+                  totalDurationSeconds: target.totalDurationSeconds,
+                  count: target.count,
+                  eventCount: target.events.length,
+                  unreturnedCount,
+                })}
               </div>
             </div>
           </div>
@@ -180,7 +185,13 @@ export function TeacherTabSwitchModal({
                 </span>
                 <span className="font-mono font-bold">
                   Tổng thời gian chuyển tab:{" "}
-                  {formatTabLeaveDurationVerbose(target.totalDurationSeconds)}
+                  {formatTabSummaryDuration({
+                    totalDurationSeconds: target.totalDurationSeconds,
+                    count: target.count,
+                    eventCount: target.events.length,
+                    unreturnedCount,
+                    verbose: true,
+                  })}
                 </span>
               </div>
               {target.count > target.events.length && (

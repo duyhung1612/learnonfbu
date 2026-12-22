@@ -13,7 +13,7 @@ import {
 } from "@/lib/grading";
 import { TeacherExamResultsClient } from "@/components/TeacherExamResultsClient";
 import {
-  formatTabLeaveDuration,
+  formatTabSummaryDuration,
   summarizeTabSwitchLogs,
 } from "@/lib/tab-switch-log";
 
@@ -485,7 +485,12 @@ export default async function TeacherExamResultsPage({
                         <div className="flex items-center gap-2">
                           <span className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
                             Chuyển tab: {tSum.count} lần ·{" "}
-                            {formatTabLeaveDuration(tSum.totalDurationSeconds)}
+                            {formatTabSummaryDuration({
+                              totalDurationSeconds: tSum.totalDurationSeconds,
+                              count: tSum.count,
+                              eventCount: tSum.events.length,
+                              unreturnedCount: tSum.unreturnedCount,
+                            })}
                           </span>
                           <Link
                             href={`/teacher/attempts/${ta.id}`}

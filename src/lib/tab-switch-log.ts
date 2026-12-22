@@ -81,14 +81,21 @@ export function normalizeTabSwitchLogs(raw: unknown): TabSwitchEventEntry[] {
       returnedMsRaw !== null && returnedMsRaw >= leftMs ? returnedMsRaw : null;
 
     let durationSeconds: number | null = null;
-    if (returnedMs !== null) {
-      durationSeconds = Math.max(0, Math.round((returnedMs - leftMs) / 1000));
-    } else if (
+    const storedDuration =
       typeof rec.durationSeconds === "number" &&
       Number.isFinite(rec.durationSeconds) &&
       rec.durationSeconds >= 0
-    ) {
-      durationSeconds = Math.min(86400, Math.round(rec.durationSeconds));
+        ? Math.min(86400, Math.round(rec.durationSeconds))
+        : null;
+    if (returnedMs !== null) {
+      const diffSeconds = Math.max(0, Math.round((returnedMs - leftMs) / 1000));
+      // Bảo toàn durationSeconds nếu bản ghi cũ từng bị kẹp mốc giờ (returnedAt ≈ leftAt)
+      durationSeconds =
+        diffSeconds === 0 && storedDuration !== null && storedDuration > 0
+          ? storedDuration
+          : diffSeconds;
+    } else if (storedDuration !== null) {
+      durationSeconds = storedDuration;
     }
 
     const rawId = typeof rec.id === "string" ? rec.id.trim() : "";
@@ -137,25 +144,69 @@ export function mergeTabSwitchLogs(params: {
     const inc = params.incoming[i];
     const rawLeftMs = parseIsoMs(inc.leftAt);
     if (rawLeftMs === null) continue;
-    const leftMs = minMs > 0 ? clampMs(rawLeftMs, minMs, maxMs) : Math.min(rawLeftMs, maxMs);
-
     const rawReturnedMs = parseIsoMs(inc.returnedAt ?? undefined);
+    const hasValidRawOrder =
+      rawReturnedMs !== null && rawReturnedMs >= rawLeftMs;
+    const rawDiffSec = hasValidRawOrder
+      ? Math.max(0, Math.round((rawReturnedMs - rawLeftMs) / 1000))
+      : null;
+    const incomingDurSec =
+      typeof inc.durationSeconds === "number" &&
+      Number.isFinite(inc.durationSeconds) &&
+      inc.durationSeconds >= 0
+        ? Math.min(86400, Math.round(inc.durationSeconds))
+        : null;
+    const maxWindowSec =
+      minMs > 0 ? Math.max(0, Math.round((maxMs - minMs) / 1000)) : 86400;
+    const desiredDurSec =
+      rawDiffSec !== null || incomingDurSec !== null
+        ? Math.min(86400, maxWindowSec, Math.max(rawDiffSec ?? 0, incomingDurSec ?? 0))
+        : null;
+
+    let leftMs =
+      minMs > 0 ? clampMs(rawLeftMs, minMs, maxMs) : Math.min(rawLeftMs, maxMs);
+
     let returnedMs: number | null = null;
     if (rawReturnedMs !== null) {
-      const clampedRet = minMs > 0 ? clampMs(rawReturnedMs, leftMs, maxMs) : Math.max(leftMs, Math.min(rawReturnedMs, maxMs));
-      returnedMs = clampedRet;
+      returnedMs =
+        minMs > 0
+          ? clampMs(rawReturnedMs, minMs, maxMs)
+          : Math.min(rawReturnedMs, maxMs);
+      if (returnedMs < leftMs) {
+        returnedMs = leftMs;
+      }
+      // Nếu đồng hồ thiết bị học sinh bị lệch so với server khiến kẹp biên làm hiệu (returnedAt - leftAt) về 0s,
+      // dịch mốc trong phạm vi hợp lệ [minMs, maxMs] để giữ đúng thời lượng rời thực tế.
+      if (
+        desiredDurSec !== null &&
+        desiredDurSec > 0 &&
+        Math.round((returnedMs - leftMs) / 1000) < desiredDurSec
+      ) {
+        const desiredMs = desiredDurSec * 1000;
+        if (leftMs <= minMs + 1000) {
+          returnedMs = Math.min(maxMs, leftMs + desiredMs);
+        } else {
+          leftMs = Math.max(minMs, returnedMs - desiredMs);
+        }
+        if (returnedMs < leftMs) {
+          returnedMs = leftMs;
+        }
+      }
     }
 
     let durationSeconds: number | null = null;
     if (returnedMs !== null) {
-      durationSeconds = Math.max(0, Math.round((returnedMs - leftMs) / 1000));
-    } else if (
-      typeof inc.durationSeconds === "number" &&
-      Number.isFinite(inc.durationSeconds) &&
-      inc.durationSeconds >= 0
-    ) {
+      const clampedDiffSec = Math.max(
+        0,
+        Math.round((returnedMs - leftMs) / 1000)
+      );
+      durationSeconds =
+        desiredDurSec !== null && desiredDurSec > clampedDiffSec
+          ? desiredDurSec
+          : clampedDiffSec;
+    } else if (incomingDurSec !== null) {
       const maxAllowed = Math.max(0, Math.round((maxMs - leftMs) / 1000));
-      durationSeconds = Math.min(86400, maxAllowed, Math.round(inc.durationSeconds));
+      durationSeconds = Math.min(86400, maxAllowed, incomingDurSec);
     }
 
     const reason = normalizeTabSwitchReason(inc.reason);
@@ -275,6 +326,27 @@ export function formatTabLeaveDurationVerbose(
   const s = Math.max(0, Math.round(seconds));
   if (s < 60) return `${s} giây`;
   return `${formatTabLeaveDuration(s)} (${s} giây)`;
+}
+
+export function formatTabSummaryDuration(params: {
+  totalDurationSeconds: number;
+  count: number;
+  eventCount: number;
+  unreturnedCount: number;
+  verbose?: boolean;
+}): string {
+  const { totalDurationSeconds, count, eventCount, unreturnedCount, verbose } =
+    params;
+  if (
+    totalDurationSeconds <= 0 &&
+    count > 0 &&
+    (eventCount === 0 || unreturnedCount >= eventCount)
+  ) {
+    return "Chưa ghi nhận";
+  }
+  return verbose
+    ? formatTabLeaveDurationVerbose(totalDurationSeconds)
+    : formatTabLeaveDuration(totalDurationSeconds);
 }
 
 export function formatTabEventTimestamp(iso: string | null | undefined): string {

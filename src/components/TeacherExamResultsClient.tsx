@@ -33,7 +33,7 @@ import {
   type TeacherTabSwitchModalTarget,
 } from "./TeacherTabSwitchModal";
 import {
-  formatTabLeaveDuration,
+  formatTabSummaryDuration,
   type TabSwitchEventEntry,
 } from "@/lib/tab-switch-log";
 
@@ -655,7 +655,14 @@ export function TeacherExamResultsClient(props: {
                         className="mt-1 inline-flex items-center whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 hover:bg-amber-200"
                       >
                         Chuyển tab: {s.totalTabSwitchCount} lần ·{" "}
-                        {formatTabLeaveDuration(s.totalTabSwitchSeconds ?? 0)}
+                        {formatTabSummaryDuration({
+                          totalDurationSeconds: s.totalTabSwitchSeconds ?? 0,
+                          count: s.totalTabSwitchCount ?? 0,
+                          eventCount: s.tabSwitchLogs?.length ?? 0,
+                          unreturnedCount: (s.tabSwitchLogs ?? []).filter(
+                            (ev) => !ev.returnedAt
+                          ).length,
+                        })}
                       </button>
                     )}
                   </td>
@@ -821,7 +828,14 @@ export function TeacherExamResultsClient(props: {
                               className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 hover:bg-amber-200"
                             >
                               Chuyển tab: {a.tabSwitchCount} lần ·{" "}
-                              {formatTabLeaveDuration(a.tabSwitchTotalSeconds ?? 0)}
+                              {formatTabSummaryDuration({
+                                totalDurationSeconds: a.tabSwitchTotalSeconds ?? 0,
+                                count: a.tabSwitchCount ?? 0,
+                                eventCount: a.tabSwitchLogs?.length ?? 0,
+                                unreturnedCount: (a.tabSwitchLogs ?? []).filter(
+                                  (ev) => !ev.returnedAt
+                                ).length,
+                              })}
                             </button>
                           )}
                           {a.antiCheatFlags?.some((f) => f.code === "SPEED_TOO_FAST") && (
