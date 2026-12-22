@@ -42,6 +42,7 @@ import {
   mergeTabSwitchLogs,
   type IncomingTabSwitchEvent,
 } from "@/lib/tab-switch-log";
+import { buildOpaqueRewriteChips } from "@/lib/sentence-rewrite-server";
 import type { RunnerAttemptData, RunnerQuestion } from "@/components/StudentExamRunner";
 
 /**
@@ -725,6 +726,15 @@ export async function buildActiveAttemptRunnerData(
       readingPassage: q.readingPassage || null,
       essaySubtype: (q.essaySubtype as EssaySubtype | null) ?? null,
       essayPromptHint: q.essayPromptHint || null,
+      ...(q.questionType === "ESSAY" && q.essaySubtype === "SENTENCE_REWRITE"
+        ? {
+            rewriteChips: buildOpaqueRewriteChips({
+              attemptId: attempt.id,
+              questionId: q.id,
+              sampleAnswer: q.essaySampleAnswer,
+            }),
+          }
+        : {}),
       content: q.content,
       selectedChoiceId: savedAns?.selectedChoiceId ?? null,
       textAnswer: savedAns?.textAnswer ?? "",

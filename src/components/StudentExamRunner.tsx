@@ -58,6 +58,8 @@ import {
 } from "@/lib/student-skill-nav";
 import { AudioListeningPlayer } from "./AudioListeningPlayer";
 import { QuestionBugButton } from "./FeedbackModal";
+import { SentenceRewriteInput } from "./SentenceRewriteInput";
+import type { RewritePhraseChip } from "@/lib/sentence-rewrite";
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
 import { StudentPinnedSkillBar } from "./StudentPinnedSkillBar";
 import { AnimatedSelect } from "./AnimatedSelect";
@@ -131,6 +133,7 @@ export interface RunnerQuestion {
   readingPassage?: string | null;
   essaySubtype?: EssaySubtypeKind | null;
   essayPromptHint?: string | null;
+  rewriteChips?: RewritePhraseChip[];
   content: string;
   selectedChoiceId: string | null;
   textAnswer?: string;
@@ -3879,23 +3882,37 @@ export function StudentExamRunner({
             <div>
               <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                 <PenLine className="h-3.5 w-3.5 text-purple-700" />
-                <span>Viết câu trả lời của bạn:</span>
+                <span>
+                  {q.essaySubtype === "SENTENCE_REWRITE"
+                    ? "Chọn cách làm và hoàn thành câu:"
+                    : "Viết câu trả lời của bạn:"}
+                </span>
               </label>
-              <textarea
-                rows={3}
-                disabled={lockedInPractice}
-                value={q.textAnswer || ""}
-                onChange={(e) => handleEssayChange(q.id, e.target.value)}
-                onBlur={(e) => handleEssayBlur(q.id, e.target.value)}
-                placeholder={
-                  q.essaySubtype === "VI_TO_EN"
-                    ? "Nhập câu tiếng Anh hoàn chỉnh..."
-                    : q.essaySubtype === "EN_TO_VI"
-                    ? "Nhập bản dịch tiếng Việt hoàn chỉnh..."
-                    : "Viết lại câu hoàn chỉnh..."
-                }
-                className="w-full select-text rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-100 disabled:bg-slate-100 disabled:text-slate-600"
-              />
+              {q.essaySubtype === "SENTENCE_REWRITE" ? (
+                <SentenceRewriteInput
+                  questionId={q.id}
+                  chips={q.rewriteChips || []}
+                  value={q.textAnswer || ""}
+                  disabled={lockedInPractice}
+                  onChange={(nextVal) => handleEssayChange(q.id, nextVal)}
+                  onBlur={(curVal) => handleEssayBlur(q.id, curVal)}
+                  placeholder="Viết lại câu hoàn chỉnh..."
+                />
+              ) : (
+                <textarea
+                  rows={3}
+                  disabled={lockedInPractice}
+                  value={q.textAnswer || ""}
+                  onChange={(e) => handleEssayChange(q.id, e.target.value)}
+                  onBlur={(e) => handleEssayBlur(q.id, e.target.value)}
+                  placeholder={
+                    q.essaySubtype === "VI_TO_EN"
+                      ? "Nhập câu tiếng Anh hoàn chỉnh..."
+                      : "Nhập bản dịch tiếng Việt hoàn chỉnh..."
+                  }
+                  className="w-full select-text rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-100 disabled:bg-slate-100 disabled:text-slate-600"
+                />
+              )}
               {isPractice && !lockedInPractice && (
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <span className="text-[11px] text-slate-500">
@@ -3912,7 +3929,9 @@ export function StudentExamRunner({
                 </div>
               )}
               <p className="mt-1 text-[11px] text-slate-500">
-                Hệ thống tự động lưu khi bạn gõ. Giáo viên sẽ kiểm tra và chốt điểm Tự luận sau khi nộp bài.
+                {q.essaySubtype === "SENTENCE_REWRITE"
+                  ? "Hệ thống tự động lưu câu trả lời của bạn (dù kéo thả hay gõ chữ). Giáo viên sẽ kiểm tra và chốt điểm Tự luận sau khi nộp bài."
+                  : "Hệ thống tự động lưu khi bạn gõ. Giáo viên sẽ kiểm tra và chốt điểm Tự luận sau khi nộp bài."}
               </p>
             </div>
           </div>

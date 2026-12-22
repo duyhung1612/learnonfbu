@@ -34,6 +34,7 @@ import {
   ListeningImageRef,
   ListeningMediaEditor,
 } from "./ListeningMediaEditor";
+import { SentenceRewriteTeacherPreview } from "./SentenceRewriteInput";
 
 const TYPE_BADGE: Record<QuestionKind, { label: string; cls: string }> = {
   MULTIPLE_CHOICE: {
@@ -1558,6 +1559,13 @@ export function QuestionListEditor(props: {
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600 disabled:bg-slate-50"
                       />
                     </div>
+
+                    {q.essaySubtype === "SENTENCE_REWRITE" && (
+                      <SentenceRewriteTeacherPreview
+                        previewKey={`q-${qIdx}`}
+                        sampleAnswer={q.essaySampleAnswer || ""}
+                      />
+                    )}
                   </div>
                 )}
 
@@ -2021,47 +2029,55 @@ export function QuestionListEditor(props: {
           </div>
 
           {draftNewQ.questionType === "ESSAY" ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Dạng Tự luận
-                </label>
-                <AnimatedSelect<EssaySubtypeKind>
-                  ariaLabel="Dạng Tự luận câu mới"
-                  size="sm"
-                  value={draftNewQ.essaySubtype || "EN_TO_VI"}
-                  onChange={(nextSub) =>
-                    setDraftNewQ({
-                      ...draftNewQ,
-                      essaySubtype: nextSub,
-                    })
-                  }
-                  options={(Object.keys(ESSAY_SUBTYPE_LABELS) as EssaySubtypeKind[]).map(
-                    (k) => ({
-                      value: k,
-                      label: ESSAY_SUBTYPE_LABELS[k],
-                    })
-                  )}
-                />
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Dạng Tự luận
+                  </label>
+                  <AnimatedSelect<EssaySubtypeKind>
+                    ariaLabel="Dạng Tự luận câu mới"
+                    size="sm"
+                    value={draftNewQ.essaySubtype || "EN_TO_VI"}
+                    onChange={(nextSub) =>
+                      setDraftNewQ({
+                        ...draftNewQ,
+                        essaySubtype: nextSub,
+                      })
+                    }
+                    options={(Object.keys(ESSAY_SUBTYPE_LABELS) as EssaySubtypeKind[]).map(
+                      (k) => ({
+                        value: k,
+                        label: ESSAY_SUBTYPE_LABELS[k],
+                      })
+                    )}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Đáp án mẫu *
+                  </label>
+                  <input
+                    type="text"
+                    value={draftNewQ.essaySampleAnswer || ""}
+                    onChange={(e) =>
+                      setDraftNewQ({
+                        ...draftNewQ,
+                        essaySampleAnswer: e.target.value,
+                        errors: [],
+                      })
+                    }
+                    placeholder="Nhập câu đáp án chuẩn..."
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Đáp án mẫu *
-                </label>
-                <input
-                  type="text"
-                  value={draftNewQ.essaySampleAnswer || ""}
-                  onChange={(e) =>
-                    setDraftNewQ({
-                      ...draftNewQ,
-                      essaySampleAnswer: e.target.value,
-                      errors: [],
-                    })
-                  }
-                  placeholder="Nhập câu đáp án chuẩn..."
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs"
+              {draftNewQ.essaySubtype === "SENTENCE_REWRITE" && (
+                <SentenceRewriteTeacherPreview
+                  previewKey="draft-new"
+                  sampleAnswer={draftNewQ.essaySampleAnswer || ""}
                 />
-              </div>
+              )}
             </div>
           ) : draftNewQ.questionType === "MATCHING" ? (
             <div className="space-y-2">
