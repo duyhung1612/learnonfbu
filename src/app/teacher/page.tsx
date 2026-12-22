@@ -389,7 +389,7 @@ export default async function TeacherDashboardPage() {
                 {
                   href: "/teacher/classes/summary",
                   title: "Tổng hợp Điểm Chăm theo lớp",
-                  desc: "Xem xếp hạng, điểm TB và xuất file Excel từng lớp",
+                  desc: "Xem xếp hạng, TB mọi lượt và xuất file Excel từng lớp",
                   icon: Award,
                   tone: "border-amber-200/80 bg-amber-50/50 hover:border-amber-300",
                   iconBox: "bg-amber-100 text-amber-700",

@@ -460,7 +460,7 @@ export function TeacherStudentsClient(props: {
             </>
           )}
           <span className="text-slate-400">
-            · Điểm TB tính trung bình trên tất cả lượt đã chấm chốt
+            · TB mọi lượt tính trung bình trên tất cả lượt đã chấm chốt
           </span>
         </div>
         <AdminPiiMaskToggle defaultMasked />

@@ -161,6 +161,32 @@ const EXAM_STATUS_META: Record<ExamStatus, { label: string; cls: string }> = {
   },
 };
 
+function formatClassAssignedExamsHeading(
+  exams: Array<{ subject?: string | null }>
+): string {
+  const seen = new Set<string>();
+  const subjects: string[] = [];
+  for (const ex of exams) {
+    const cleaned = (ex.subject || "")
+      .trim()
+      .replace(/^môn\s+/i, "")
+      .trim();
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      subjects.push(cleaned);
+    }
+  }
+  if (subjects.length === 1) {
+    return `Bài tập môn ${subjects[0]}`;
+  }
+  if (subjects.length === 2) {
+    return `Bài tập môn ${subjects.join(" / ")}`;
+  }
+  return "Bài tập / đề kiểm tra";
+}
+
 function formatDateTimeVi(iso: string | null): string {
   if (!iso) return "Không giới hạn";
   const d = new Date(iso);
@@ -2038,7 +2064,7 @@ export function TeacherClassesClient(props: {
               <h2 className="text-base font-bold">Danh sách lớp học phần</h2>
             </div>
             <p className="mt-0.5 text-xs text-slate-500">
-              Nhấn trực tiếp vào lớp bất kỳ để xem sinh viên xin vào lớp &amp; các bài tập tiếng Anh đã giao.
+              Nhấn trực tiếp vào lớp bất kỳ để xem sinh viên xin vào lớp &amp; các bài tập / đề kiểm tra đã giao.
             </p>
           </div>
           <Link
@@ -2692,7 +2718,7 @@ export function TeacherClassesClient(props: {
         )}
       </AnimatePresence>
 
-      {/* Modal quản lý lớp học phần: Phần 1 (Sinh viên xin vào lớp & danh sách) + Phần 2 (Bài tập tiếng Anh đã giao) */}
+      {/* Modal quản lý lớp học phần: Phần 1 (Sinh viên xin vào lớp & danh sách) + Phần 2 (Bài tập / đề kiểm tra đã giao theo môn) */}
       <AnimatePresence>
         {managingClass && (
           <motion.div
@@ -3324,7 +3350,7 @@ export function TeacherClassesClient(props: {
                   </section>
                 )}
 
-                {/* PHẦN 2: Bài tập tiếng Anh đã được giao trong lớp */}
+                {/* PHẦN 2: Bài tập / đề kiểm tra đã được giao trong lớp (hiển thị đúng theo môn) */}
                 {(modalSectionMode === "all" ||
                   modalSectionMode === "exams") && (
                   <section
@@ -3339,8 +3365,10 @@ export function TeacherClassesClient(props: {
                       <h4 className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
                         <BookOpen className="h-4 w-4 text-indigo-700" />
                         <span>
-                          Phần 2 · Bài tập tiếng Anh đã giao cho lớp{" "}
-                          {managingClass.code} ({managingClass.exams.length} bài)
+                          Phần 2 ·{" "}
+                          {formatClassAssignedExamsHeading(managingClass.exams)}{" "}
+                          đã giao cho lớp {managingClass.code} (
+                          {managingClass.exams.length} bài)
                         </span>
                       </h4>
                       <span className="text-[11px] text-slate-500">
@@ -3403,7 +3431,7 @@ export function TeacherClassesClient(props: {
                     {filteredModalExams.length === 0 ? (
                       <div className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
                         {managingClass.exams.length === 0
-                          ? `Lớp ${managingClass.code} chưa được giao bài tập / đề kiểm tra tiếng Anh nào.`
+                          ? `Lớp ${managingClass.code} chưa được giao bài tập / đề kiểm tra nào.`
                           : "Không có bài tập nào khớp từ khóa tìm kiếm."}
                       </div>
                     ) : (

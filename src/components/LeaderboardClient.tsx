@@ -648,11 +648,11 @@ export function LeaderboardClient(props: Props) {
             <p className="text-xs leading-relaxed text-slate-700 max-w-2xl">
               {sortBy === "avg" ? (
                 <>
-                  Xếp hạng theo <strong>Điểm TB (lấy điểm cao nhất mỗi đề)</strong> có điều chỉnh theo số đề đã làm để người làm nhiều đề không bị thua người chỉ làm 1 đề rồi nghỉ; đồng hạng ưu tiên số đề, tỷ lệ đúng, Điểm Chăm và hoạt động gần nhất.
+                  Xếp hạng theo <strong>TB tốt nhất (điểm cao nhất mỗi đề)</strong> có điều chỉnh theo số đề đã làm để người làm nhiều đề không bị thua người chỉ làm 1 đề rồi nghỉ; đồng hạng ưu tiên số đề, tỷ lệ đúng, Điểm Chăm và hoạt động gần nhất.
                 </>
               ) : (
                 <>
-                  Xếp hạng theo <strong>Tổng Điểm Chăm</strong> (tối đa 100đ/ngày từ ôn tập, kiểm tra, ôn thẻ, đúng hạn &amp; báo lỗi); đồng hạng ưu tiên Điểm TB tốt nhất mỗi đề, số đề đã làm, tỷ lệ đúng, chuỗi học và hoạt động gần nhất. Top 3 nhận Bằng khen online + điểm cộng học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
+                  Xếp hạng theo <strong>Tổng Điểm Chăm</strong> (tối đa 100đ/ngày từ ôn tập, kiểm tra, ôn thẻ, đúng hạn &amp; báo lỗi); đồng hạng ưu tiên TB tốt nhất mỗi đề, số đề đã làm, tỷ lệ đúng, chuỗi học và hoạt động gần nhất. Top 3 nhận Bằng khen online + điểm cộng học phần (<strong>+{top1}đ / +{top2}đ / +{top3}đ</strong>).
                 </>
               )}
             </p>
@@ -960,7 +960,7 @@ export function LeaderboardClient(props: Props) {
             value={sortBy}
             options={[
               { value: "diligence", label: "Xếp theo Điểm Chăm" },
-              { value: "avg", label: "Xếp theo Điểm TB (tốt nhất mỗi đề)" },
+              { value: "avg", label: "Xếp theo TB tốt nhất (mỗi đề)" },
             ]}
             onChange={(nextSort) => {
               setSortBy(nextSort);
@@ -1432,7 +1432,7 @@ export function LeaderboardClient(props: Props) {
             )}
             <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-slate-600">
               {sortBy === "avg"
-                ? "Xếp theo Điểm TB (tốt nhất mỗi đề)"
+                ? "Xếp theo TB tốt nhất (mỗi đề)"
                 : "Xếp theo Điểm Chăm"}
             </span>
           </div>

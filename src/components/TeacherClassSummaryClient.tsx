@@ -332,7 +332,7 @@ export function TeacherClassSummaryClient(props: Props) {
             />
 
             <AnimatedSelect<"ALL" | "HIGH" | "MID" | "LOW" | "NONE">
-              ariaLabel="Lọc theo mức điểm trung bình"
+              ariaLabel="Lọc theo mức TB mọi lượt"
               size="sm"
               value={scoreBandFilter}
               onChange={(v) => {
