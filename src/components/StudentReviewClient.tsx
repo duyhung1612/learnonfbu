@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, Crown, Eye, Flag, Loader2, RotateCcw, Sparkles, XCircle } from "lucide-react";
@@ -64,6 +64,57 @@ export function StudentReviewClient(props: {
   const [pickedChoiceLabel, setPickedChoiceLabel] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const correctStreakRef = useRef(0);
+  const lastBlockToastAtRef = useRef(0);
+
+  const warnBlocked = useCallback(
+    (label: string) => {
+      const now = Date.now();
+      if (now - lastBlockToastAtRef.current < 2000) return;
+      lastBlockToastAtRef.current = now;
+      showToast(
+        `Nội dung đề và đáp án được bảo vệ: không được phép ${label}.`,
+        "err"
+      );
+    },
+    [showToast]
+  );
+
+  function isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return false;
+    return Boolean(
+      target.closest("input, textarea, select, [contenteditable='true']")
+    );
+  }
+
+  function handleBlockedAction(e: React.SyntheticEvent, label: string) {
+    if (isEditableTarget(e.target)) return;
+    e.preventDefault();
+    warnBlocked(label);
+  }
+
+  useEffect(() => {
+    document.body.classList.add("fbu-content-protected");
+    function handleKeyDown(e: KeyboardEvent) {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      if (isEditableTarget(e.target)) return;
+      const key = (e.key || "").toLowerCase();
+      if (key === "c") {
+        e.preventDefault();
+        warnBlocked("sao chép");
+      } else if (key === "x") {
+        e.preventDefault();
+        warnBlocked("cắt nội dung");
+      } else if (key === "a") {
+        e.preventDefault();
+        warnBlocked("chọn tất cả nội dung");
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.classList.remove("fbu-content-protected");
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [warnBlocked]);
 
   async function loadPremiumBatch(options: {
     mode: "due" | "wrong" | "unsure";
@@ -203,7 +254,13 @@ export function StudentReviewClient(props: {
   }
 
   return (
-    <div className="space-y-6">
+    <div
+      onCopy={(e) => handleBlockedAction(e, "sao chép")}
+      onCut={(e) => handleBlockedAction(e, "cắt nội dung")}
+      onDragStart={(e) => handleBlockedAction(e, "kéo nội dung")}
+      style={{ WebkitTouchCallout: "none" }}
+      className="space-y-6 select-none"
+    >
       {/* Thanh công cụ ôn nhanh & ôn riêng câu sai — CHỈ hiển thị cho sinh viên Premium */}
       {isPremium && (
         <section
@@ -456,6 +513,7 @@ export function StudentReviewClient(props: {
                 <img
                   src={current.question.imageUrl}
                   alt="Ảnh câu hỏi ôn tập"
+                  draggable={false}
                   className="mx-auto max-h-56 w-auto rounded-lg object-contain"
                 />
               </div>

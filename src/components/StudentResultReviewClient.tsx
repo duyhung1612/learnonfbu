@@ -230,10 +230,11 @@ export function StudentResultReviewClient({
   }
 
   useEffect(() => {
+    document.body.classList.add("fbu-content-protected");
     function handleKeyDown(e: KeyboardEvent) {
-      if (!(e.ctrlKey || e.metaKey)) return;
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
       if (isEditableTarget(e.target)) return;
-      const key = e.key.toLowerCase();
+      const key = (e.key || "").toLowerCase();
       if (key === "c") {
         e.preventDefault();
         warnBlocked("sao chép");
@@ -243,16 +244,13 @@ export function StudentResultReviewClient({
       } else if (key === "a") {
         e.preventDefault();
         warnBlocked("chọn tất cả nội dung");
-      } else if (key === "s") {
-        e.preventDefault();
-        warnBlocked("lưu trang");
-      } else if (key === "p") {
-        e.preventDefault();
-        warnBlocked("in / xuất PDF trang kết quả");
       }
     }
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.classList.remove("fbu-content-protected");
+      window.removeEventListener("keydown", handleKeyDown);
+    };
   }, [warnBlocked]);
 
   const [filter, setFilter] = useState<ReviewFilter>("ALL");
@@ -410,7 +408,6 @@ export function StudentResultReviewClient({
       <div
         onCopy={(e) => handleBlockedAction(e, "sao chép")}
         onCut={(e) => handleBlockedAction(e, "cắt nội dung")}
-        onContextMenu={(e) => handleBlockedAction(e, "mở chuột phải")}
         onDragStart={(e) => handleBlockedAction(e, "kéo nội dung")}
         style={{ WebkitTouchCallout: "none" }}
         className="space-y-4 select-none"

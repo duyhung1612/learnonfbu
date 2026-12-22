@@ -19,6 +19,24 @@ function isActiveExamPath(): boolean {
     path.startsWith("/student/attempts/") && !path.endsWith("/result")
   );
 }
+
+function isProtectedPrintPath(): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return false;
+  }
+  if (
+    document.body.classList.contains("fbu-exam-active") ||
+    document.body.classList.contains("fbu-content-protected")
+  ) {
+    return true;
+  }
+  const path = window.location.pathname || "";
+  return (
+    path.startsWith("/student/attempts/") ||
+    path === "/student/review" ||
+    path.startsWith("/student/review/")
+  );
+}
 const INSPECT_COMBO_CODES = new Set(["KeyI", "KeyJ", "KeyC", "KeyK", "KeyM"]);
 const INSPECT_COMBO_KEYS = new Set(["I", "J", "C", "K", "M"]);
 const MAC_INSPECT_CODES = new Set(["KeyI", "KeyJ", "KeyC", "KeyU", "KeyK"]);
@@ -147,17 +165,24 @@ export function DevToolsGuard() {
       if (!blockedKind) return;
 
       if (blockedKind === "PRINT") {
-        if (!isActiveExamPath()) return;
+        const activeExam = isActiveExamPath();
+        if (!activeExam && !isProtectedPrintPath()) return;
         event.preventDefault();
         event.stopPropagation();
-        window.dispatchEvent(
-          new CustomEvent("fbu:devtools-attempt", {
-            detail: { reason: "Cố in / xuất PDF đề thi" },
-          })
-        );
-        notifyRestricted(
-          "Tính năng in hoặc xuất PDF bị khóa trong lúc đang làm bài thi."
-        );
+        if (activeExam) {
+          window.dispatchEvent(
+            new CustomEvent("fbu:devtools-attempt", {
+              detail: { reason: "Cố in / xuất PDF đề thi" },
+            })
+          );
+          notifyRestricted(
+            "Tính năng in hoặc xuất PDF bị khóa trong lúc đang làm bài thi."
+          );
+        } else {
+          notifyRestricted(
+            "Tính năng in hoặc xuất PDF bị khóa trên trang xem lại đề và ôn tập."
+          );
+        }
         return;
       }
 
@@ -181,10 +206,17 @@ export function DevToolsGuard() {
     };
 
     const handleBeforePrint = () => {
-      if (!isActiveExamPath()) return;
-      notifyRestricted(
-        "Nội dung đề thi bị ẩn khi in / xuất PDF để bảo mật kỳ thi."
-      );
+      if (isActiveExamPath()) {
+        notifyRestricted(
+          "Nội dung đề thi bị ẩn khi in / xuất PDF để bảo mật kỳ thi."
+        );
+        return;
+      }
+      if (isProtectedPrintPath()) {
+        notifyRestricted(
+          "Nội dung câu hỏi và đáp án bị ẩn khi in / xuất PDF để bảo vệ đề."
+        );
+      }
     };
 
     const checkDockedDevTools = () => {

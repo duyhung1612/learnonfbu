@@ -3640,7 +3640,7 @@ export function StudentExamRunner({
                     ? "Nhập bản dịch tiếng Việt hoàn chỉnh..."
                     : "Viết lại câu hoàn chỉnh..."
                 }
-                className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-100 disabled:bg-slate-100 disabled:text-slate-600"
+                className="w-full select-text rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-100 disabled:bg-slate-100 disabled:text-slate-600"
               />
               {isPractice && !lockedInPractice && (
                 <div className="mt-2 flex items-center justify-between gap-2">
@@ -3908,8 +3908,19 @@ export function StudentExamRunner({
   }
 
   const blockClipboard = initialAttempt.exam.blockCopyPaste !== false;
-  function handleBlockedAction(e: React.SyntheticEvent, label: string) {
+  function isEditableElement(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return false;
+    return Boolean(
+      target.closest("input, textarea, select, [contenteditable='true']")
+    );
+  }
+  function handleBlockedAction(
+    e: React.SyntheticEvent,
+    label: string,
+    allowInsideEditable = false
+  ) {
     if (!blockClipboard) return;
+    if (allowInsideEditable && isEditableElement(e.target)) return;
     e.preventDefault();
     setAntiCheatWarning(
       `Chế độ làm bài bảo mật đang bật: không được phép ${label} hoặc mở menu chuột phải.`
@@ -3919,10 +3930,10 @@ export function StudentExamRunner({
   return (
     <div
       ref={runnerRootRef}
-      onCopy={(e) => handleBlockedAction(e, "sao chép")}
-      onCut={(e) => handleBlockedAction(e, "cắt nội dung")}
+      onCopy={(e) => handleBlockedAction(e, "sao chép", true)}
+      onCut={(e) => handleBlockedAction(e, "cắt nội dung", true)}
       onPaste={(e) => handleBlockedAction(e, "dán nội dung")}
-      onContextMenu={(e) => handleBlockedAction(e, "mở chuột phải")}
+      onContextMenu={(e) => handleBlockedAction(e, "mở chuột phải", true)}
       className="min-h-screen flex flex-col bg-slate-50 select-none"
     >
       <div
