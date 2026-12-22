@@ -64,6 +64,12 @@ import { AnimatedSelect } from "./AnimatedSelect";
 import { useToast } from "./ToastProvider";
 import { dispatchPetReaction } from "@/lib/pet-events";
 import {
+  PROTECTED_SHORTCUT_LABELS,
+  classifyProtectedContentShortcut,
+  isEditableContentTarget,
+  isPageWideProtectedShortcut,
+} from "@/lib/content-protection";
+import {
   ANSWER_BATCH_DEBOUNCE_MS,
   ANSWER_BATCH_MAX_ITEMS,
   ANSWER_BATCH_MAX_WAIT_MS,
@@ -2301,34 +2307,36 @@ export function StudentExamRunner({
         "Hệ thống phát hiện công cụ kiểm tra trình duyệt (DevTools) đang mở. Vui lòng đóng DevTools trong khi làm bài thi."
       );
     };
+    const handleContentBlocked = (event: Event) => {
+      const label =
+        event instanceof CustomEvent &&
+        event.detail &&
+        typeof event.detail.label === "string"
+          ? event.detail.label
+          : PROTECTED_SHORTCUT_LABELS.SCREENSHOT_SAVE;
+      setAntiCheatWarning(
+        `Nội dung đề thi được bảo vệ: không được phép ${label}.`
+      );
+    };
 
     document.addEventListener("visibilitychange", handleVisibility);
     window.addEventListener("blur", handleBlur);
     window.addEventListener("fbu:devtools-attempt", handleDevToolsAttempt);
     window.addEventListener("fbu:devtools-detected", handleDevToolsDetected);
+    window.addEventListener("fbu:content-blocked", handleContentBlocked);
     const handleProtectedCopyShortcuts = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) {
-        return;
-      }
+      const kind = classifyProtectedContentShortcut(event);
+      if (!kind) return;
       if (
-        event.target instanceof Element &&
-        event.target.closest("input, textarea, select, [contenteditable='true']")
+        !isPageWideProtectedShortcut(kind) &&
+        isEditableContentTarget(event.target)
       ) {
         return;
       }
-      const key = (event.key || "").toLowerCase();
-      if (key === "c" || key === "x" || key === "a") {
-        event.preventDefault();
-        setAntiCheatWarning(
-          `Nội dung đề thi được bảo vệ: không được phép ${
-            key === "c"
-              ? "sao chép"
-              : key === "x"
-              ? "cắt nội dung"
-              : "chọn tất cả nội dung"
-          }.`
-        );
-      }
+      event.preventDefault();
+      setAntiCheatWarning(
+        `Nội dung đề thi được bảo vệ: không được phép ${PROTECTED_SHORTCUT_LABELS[kind]}.`
+      );
     };
     window.addEventListener("keydown", handleProtectedCopyShortcuts);
     return () => {
@@ -2337,6 +2345,7 @@ export function StudentExamRunner({
       window.removeEventListener("blur", handleBlur);
       window.removeEventListener("fbu:devtools-attempt", handleDevToolsAttempt);
       window.removeEventListener("fbu:devtools-detected", handleDevToolsDetected);
+      window.removeEventListener("fbu:content-blocked", handleContentBlocked);
       window.removeEventListener("keydown", handleProtectedCopyShortcuts);
     };
   }, [
@@ -3934,12 +3943,6 @@ export function StudentExamRunner({
   }
 
   const blockPaste = initialAttempt.exam.blockCopyPaste !== false;
-  function isEditableElement(target: EventTarget | null): boolean {
-    if (!(target instanceof Element)) return false;
-    return Boolean(
-      target.closest("input, textarea, select, [contenteditable='true']")
-    );
-  }
   function handleBlockedAction(
     e: React.SyntheticEvent,
     label: string,
@@ -3947,7 +3950,7 @@ export function StudentExamRunner({
     onlyWhenPasteBlocked = false
   ) {
     if (onlyWhenPasteBlocked && !blockPaste) return;
-    if (allowInsideEditable && isEditableElement(e.target)) return;
+    if (allowInsideEditable && isEditableContentTarget(e.target)) return;
     e.preventDefault();
     setAntiCheatWarning(
       `Nội dung đề thi được bảo vệ: không được phép ${label} hoặc mở menu chuột phải.`

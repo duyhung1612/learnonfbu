@@ -2,6 +2,11 @@
 
 import { useEffect, useRef } from "react";
 import { useToast } from "./ToastProvider";
+import {
+  PROTECTED_SHORTCUT_LABELS,
+  classifyProtectedContentShortcut,
+  isEditableContentTarget,
+} from "@/lib/content-protection";
 
 const WARN_COOLDOWN_MS = 2600;
 const DOCKED_DEVTOOLS_THRESHOLD_PX = 260;
@@ -42,21 +47,9 @@ const INSPECT_COMBO_KEYS = new Set(["I", "J", "C", "K", "M"]);
 const MAC_INSPECT_CODES = new Set(["KeyI", "KeyJ", "KeyC", "KeyU", "KeyK"]);
 const MAC_INSPECT_KEYS = new Set(["I", "J", "C", "U", "K"]);
 
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  if (tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (tag === "INPUT") {
-    const input = target as HTMLInputElement;
-    return input.type !== "hidden";
-  }
-  return Boolean(target.closest("[contenteditable='true']"));
-}
-
 function classifyBlockedShortcut(
   event: KeyboardEvent
-): "INSPECT" | "SAVE" | "PRINT" | null {
+): "INSPECT" | "SCREENSHOT_SAVE" | "SAVE" | "PRINT" | null {
   const code = event.code || "";
   const key = (event.key || "").toUpperCase();
 
@@ -91,8 +84,15 @@ function classifyBlockedShortcut(
 
   if (hasCtrlOrMeta && !event.shiftKey && !event.altKey) {
     if (code === "KeyU" || key === "U") return "INSPECT";
-    if (code === "KeyS" || key === "S") return "SAVE";
-    if (code === "KeyP" || key === "P") return "PRINT";
+  }
+
+  const contentKind = classifyProtectedContentShortcut(event);
+  if (
+    contentKind === "SCREENSHOT_SAVE" ||
+    contentKind === "SAVE" ||
+    contentKind === "PRINT"
+  ) {
+    return contentKind;
   }
 
   return null;
@@ -186,6 +186,28 @@ export function DevToolsGuard() {
         return;
       }
 
+      if (blockedKind === "SCREENSHOT_SAVE") {
+        const activeExam = isActiveExamPath();
+        if (!activeExam && !isProtectedPrintPath()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (activeExam) {
+          window.dispatchEvent(
+            new CustomEvent("fbu:content-blocked", {
+              detail: { label: PROTECTED_SHORTCUT_LABELS.SCREENSHOT_SAVE },
+            })
+          );
+          notifyRestricted(
+            "Tính năng chụp hoặc lưu trang đề thi (Ctrl+Shift+S) đã bị khóa để bảo vệ nội dung bài thi."
+          );
+        } else {
+          notifyRestricted(
+            "Tính năng chụp hoặc lưu trang (Ctrl+Shift+S) đã bị khóa trên trang xem lại đề và ôn tập."
+          );
+        }
+        return;
+      }
+
       event.preventDefault();
       event.stopPropagation();
 
@@ -199,6 +221,13 @@ export function DevToolsGuard() {
           "Thao tác F12 / kiểm tra mã nguồn bị hạn chế để bảo vệ dữ liệu bài thi."
         );
       } else {
+        if (isActiveExamPath()) {
+          window.dispatchEvent(
+            new CustomEvent("fbu:content-blocked", {
+              detail: { label: PROTECTED_SHORTCUT_LABELS.SAVE },
+            })
+          );
+        }
         notifyRestricted(
           "Tính năng lưu trang đã bị tắt để bảo vệ nội dung hệ thống."
         );
@@ -253,7 +282,7 @@ export function DevToolsGuard() {
     };
 
     const handleContextMenu = (event: MouseEvent) => {
-      if (isEditableTarget(event.target)) return;
+      if (isEditableContentTarget(event.target)) return;
       event.preventDefault();
       notifyRestricted(
         "Chuột phải đã được khóa trên khu vực này để bảo vệ nội dung hệ thống."

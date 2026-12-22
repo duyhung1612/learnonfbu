@@ -20,6 +20,12 @@ import { stripDocumentHeaderFooterNoise } from "@/lib/question-text-sanitizer";
 import { useIsMobileLite } from "@/lib/use-mobile-result-lite";
 import { useToast } from "./ToastProvider";
 import { useScrollLock } from "@/lib/scroll-lock";
+import {
+  PROTECTED_SHORTCUT_LABELS,
+  classifyProtectedContentShortcut,
+  isEditableContentTarget,
+  isPageWideProtectedShortcut,
+} from "@/lib/content-protection";
 
 export const RESULT_REVIEW_PAGE_SIZE = 20;
 
@@ -215,9 +221,7 @@ export function StudentResultReviewClient({
   function isEditableTarget(target: EventTarget | null): boolean {
     if (!(target instanceof Element)) return false;
     if (bugModalRef.current?.contains(target)) return true;
-    return Boolean(
-      target.closest("input, textarea, select, [contenteditable='true']")
-    );
+    return isEditableContentTarget(target);
   }
 
   function handleBlockedAction(
@@ -225,26 +229,22 @@ export function StudentResultReviewClient({
     label: string
   ) {
     if (isEditableTarget(e.target)) return;
+    const alreadyPrevented = e.defaultPrevented;
     e.preventDefault();
+    if (e.type === "contextmenu" && alreadyPrevented) return;
     warnBlocked(label);
   }
 
   useEffect(() => {
     document.body.classList.add("fbu-content-protected");
     function handleKeyDown(e: KeyboardEvent) {
-      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
-      if (isEditableTarget(e.target)) return;
-      const key = (e.key || "").toLowerCase();
-      if (key === "c") {
-        e.preventDefault();
-        warnBlocked("sao chép");
-      } else if (key === "x") {
-        e.preventDefault();
-        warnBlocked("cắt nội dung");
-      } else if (key === "a") {
-        e.preventDefault();
-        warnBlocked("chọn tất cả nội dung");
+      const kind = classifyProtectedContentShortcut(e);
+      if (!kind) return;
+      if (!isPageWideProtectedShortcut(kind) && isEditableTarget(e.target)) {
+        return;
       }
+      e.preventDefault();
+      warnBlocked(PROTECTED_SHORTCUT_LABELS[kind]);
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => {
@@ -409,6 +409,7 @@ export function StudentResultReviewClient({
         onCopy={(e) => handleBlockedAction(e, "sao chép")}
         onCut={(e) => handleBlockedAction(e, "cắt nội dung")}
         onDragStart={(e) => handleBlockedAction(e, "kéo nội dung")}
+        onContextMenu={(e) => handleBlockedAction(e, "mở menu chuột phải")}
         style={{ WebkitTouchCallout: "none" }}
         className="space-y-4 select-none"
       >
