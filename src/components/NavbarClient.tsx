@@ -1389,11 +1389,8 @@ export function NavbarClient({
                     <div className="p-1.5 space-y-0.5">
                     {overflowNavLinks.length > 0 && (
                       <div className="mb-1 border-b border-slate-100 pb-1.5">
-                        <div className="flex items-center justify-between px-2.5 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
-                          <span>Điều hướng thêm</span>
-                          <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-600 tabular-nums">
-                            {overflowNavLinks.length}
-                          </span>
+                        <div className="px-2.5 pt-1 pb-1 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                          Điều hướng thêm
                         </div>
                         <div className="space-y-0.5">
                           {overflowNavLinks.map((item) => {
