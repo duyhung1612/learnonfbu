@@ -429,7 +429,7 @@ export async function POST(request: Request) {
     if (!classResolution.ok || classResolution.classes.length === 0) {
       const reasons = !classResolution.ok
         ? classResolution.reasons
-        : ["Không tìm thấy lớp tiếng Anh nào khớp với dữ liệu gửi lên."];
+        : ["Không tìm thấy lớp học nào khớp với dữ liệu gửi lên."];
       const msg = reasons.join(" | ");
       await recordSubmissionLog({
         idempotencyKey: data.idempotencyKey,
@@ -462,9 +462,16 @@ export async function POST(request: Request) {
       (c) => !GOOGLE_FORM_ALLOWED_CLASS_CODES.has(c.code.toUpperCase())
     );
     if (disallowedClasses.length > 0) {
-      const msg = `Lớp ${disallowedClasses
-        .map((c) => c.code)
-        .join(", ")} không nằm trong danh sách lớp miễn phí cho phép tạo tự động từ Google Form.`;
+      const hasPaidTin2 = disallowedClasses.some(
+        (c) => c.code.toUpperCase() === "TIN2"
+      );
+      const msg = hasPaidTin2
+        ? `Lớp ${disallowedClasses
+            .map((c) => c.code)
+            .join(", ")} không hỗ trợ tự duyệt qua Google Form (Tin học 2 có phí 20.000đ, vui lòng đăng ký trực tiếp trên web hoặc liên hệ Admin).`
+        : `Lớp ${disallowedClasses
+            .map((c) => c.code)
+            .join(", ")} không nằm trong danh sách lớp miễn phí cho phép tạo tự động từ Google Form.`;
       await recordSubmissionLog({
         idempotencyKey: data.idempotencyKey,
         sheetRow: data.sheetRow,

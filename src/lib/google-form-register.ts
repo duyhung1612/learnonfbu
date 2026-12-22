@@ -23,6 +23,7 @@ export const GOOGLE_FORM_ALLOWED_CLASS_CODES = new Set([
   "CN01",
   "CN02",
   "CN-CNTT1",
+  "TIN1",
 ]);
 
 export const GOOGLE_FORM_ALLOWED_EMAIL_DOMAINS = new Set([
@@ -40,7 +41,7 @@ const MAJOR_ALLOWLIST_ENTRIES: ReadonlyArray<{
     aliases: ["cong nghe thong tin", "cntt", "it", "information technology"],
   },
   {
-    canonical: "Tài chính Ngân hàng",
+    canonical: "Tài chính - Ngân hàng",
     aliases: ["tai chinh ngan hang", "tai chinh - ngan hang", "tai chinh", "ngan hang", "tcnh"],
   },
   {
@@ -398,6 +399,9 @@ function pickClassesText(obj: Record<string, unknown>): string {
     "classes",
     "englishClasses",
     "lopTiengAnh",
+    "lopHoc",
+    "lopTinHoc",
+    "monHoc",
     "classCodes",
     "lop",
   ];
@@ -531,7 +535,7 @@ export function parseGoogleFormRegisterPayload(
 
   const rawClassesText = pickClassesText(obj).slice(0, 300);
   if (!rawClassesText) {
-    errors.push("Thiếu lớp tiếng Anh muốn chọn.");
+    errors.push("Thiếu lớp học muốn chọn.");
   } else if (
     FORMULA_INJECTION_PREFIX_RE.test(rawClassesText) ||
     SUSPICIOUS_LINK_OR_CODE_RE.test(rawClassesText)

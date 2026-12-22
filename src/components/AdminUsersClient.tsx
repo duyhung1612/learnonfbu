@@ -2472,6 +2472,13 @@ export function AdminUsersClient(props: {
                     CN-CNTT1
                   </code>
                 </li>
+                <li className="flex flex-wrap items-center gap-1.5">
+                  <span>• Tin học 1</span>
+                  <span className="text-slate-400">→</span>
+                  <code className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[11px] text-blue-700">
+                    TIN1
+                  </code>
+                </li>
               </ul>
             </div>
 

@@ -174,27 +174,6 @@ function backfillPendingRows() {
         errorCount++;
         SpreadsheetApp.flush();
         Utilities.sleep(200);
-      } else if (
-        data &&
-        (data.status === "PERMANENT_FAILURE" ||
-          data.status === "INVALID_EMAIL" ||
-          data.permanentEmailError === true)
-      ) {
-        errorCount++;
-        var permMsg =
-          statusText ||
-          "Lỗi vĩnh viễn Gmail: Địa chỉ sai/chưa tồn tại (dừng gửi — cần sửa Gmail)";
-        if (permMsg.indexOf("Lỗi vĩnh viễn") !== 0) {
-          permMsg = "Lỗi vĩnh viễn Gmail: " + permMsg;
-        }
-        writeStatusCell_(sheet, item.rowNum, cols.statusCol, permMsg);
-        details.push({
-          row: item.rowNum,
-          mssv: item.mssv,
-          email: item.email,
-          outcome: "PERMANENT_FAILURE",
-          message: permMsg
-        });
       } else {
         skippedCount++;
       }
@@ -277,7 +256,7 @@ function checkConfigStatus() {
     "• Gmail: " + (cols.colEmail > 0 ? "Cột " + cols.colEmail : "CHƯA THẤY"),
     "• SĐT Zalo: " + (cols.colPhone > 0 ? "Cột " + cols.colPhone : "Không thấy (tùy chọn)"),
     "• Ngành học: " + (cols.colMajor > 0 ? "Cột " + cols.colMajor : "Không thấy (tùy chọn)"),
-    "• Lớp tiếng Anh: " + (cols.colClass > 0 ? "Cột " + cols.colClass : "CHƯA THẤY"),
+    "• Lớp học muốn chọn: " + (cols.colClass > 0 ? "Cột " + cols.colClass : "CHƯA THẤY"),
     "• Cột trạng thái: " + (cols.statusCol > 0 ? "Cột " + cols.statusCol : "Sẽ tự thêm khi chạy")
   ];
 
@@ -673,12 +652,14 @@ function detectColumns_(sheet) {
     } else if (
       colMssv === -1 &&
       (key === "mssv" ||
+        key === "msv" ||
         key === "masinhvien" ||
         key === "masv" ||
         key === "tendangnhap" ||
         key === "username" ||
         key === "masosinhvien" ||
         key.indexOf("mssv") === 0 ||
+        key.indexOf("msv") === 0 ||
         key.indexOf("masinhvien") === 0 ||
         key.indexOf("masosinhvien") === 0 ||
         key.indexOf("masv") === 0 ||
@@ -738,14 +719,37 @@ function detectColumns_(sheet) {
       colClass === -1 &&
       (key === "loptienganhmuonchon" ||
         key === "loptienganh" ||
+        key === "loptinhoc" ||
+        key === "loptinhocmuonchon" ||
+        key === "lophoc" ||
+        key === "lophocmuonchon" ||
+        key === "lophocdangky" ||
         key === "lopmuonchon" ||
+        key === "lopmuonhoc" ||
+        key === "lopmuondangky" ||
+        key === "lopbanmuonchon" ||
+        key === "lopbanmuonhoc" ||
         key === "lop" ||
         key === "lophocphan" ||
         key === "lophocphandangky" ||
         key === "lopdangky" ||
+        key === "dangkylop" ||
+        key === "lopmonmuonchon" ||
+        key === "lopmonhoc" ||
+        key === "monhocmuonchon" ||
+        key === "monhocdangky" ||
+        key === "chonmon" ||
         key.indexOf("loptienganh") === 0 ||
+        key.indexOf("loptinhoc") === 0 ||
+        key.indexOf("lophoc") === 0 ||
         key.indexOf("chonlop") === 0 ||
-        key.indexOf("lopmuonchon") === 0)
+        key.indexOf("lopmuonchon") === 0 ||
+        key.indexOf("lopmuonhoc") === 0 ||
+        key.indexOf("lopmuondangky") === 0 ||
+        key.indexOf("lopmon") === 0 ||
+        key.indexOf("dangkylop") === 0 ||
+        key.indexOf("monhocmuon") === 0 ||
+        key.indexOf("monhocdangky") === 0)
     ) {
       colClass = colIndex;
     } else if (
@@ -825,7 +829,7 @@ function formatMissingColumnsMessage_(cols) {
   if (cols.colName === -1) missing.push("Họ tên");
   if (cols.colMssv === -1) missing.push("MSV");
   if (cols.colEmail === -1) missing.push("Gmail / Email");
-  if (cols.colClass === -1) missing.push("Lớp tiếng Anh muốn chọn");
+  if (cols.colClass === -1) missing.push("Lớp học muốn chọn");
   return (
     "Không tìm thấy cột: " +
     missing.join(", ") +
@@ -1223,28 +1227,7 @@ function processGroupedRowsCore_(config, options) {
         );
         if (data && data.status !== "RECOVERED_SENT") {
           createdCount++;
-        } else if (
-        data &&
-        (data.status === "PERMANENT_FAILURE" ||
-          data.status === "INVALID_EMAIL" ||
-          data.permanentEmailError === true)
-      ) {
-        errorCount++;
-        var permMsg =
-          statusText ||
-          "Lỗi vĩnh viễn Gmail: Địa chỉ sai/chưa tồn tại (dừng gửi — cần sửa Gmail)";
-        if (permMsg.indexOf("Lỗi vĩnh viễn") !== 0) {
-          permMsg = "Lỗi vĩnh viễn Gmail: " + permMsg;
-        }
-        writeStatusCell_(sheet, item.rowNum, cols.statusCol, permMsg);
-        details.push({
-          row: item.rowNum,
-          mssv: item.mssv,
-          email: item.email,
-          outcome: "PERMANENT_FAILURE",
-          message: permMsg
-        });
-      } else {
+        } else {
           existsCount++;
         }
         if (data && data.emailSent) {
@@ -1559,7 +1542,7 @@ function processSingleRow_(sheet, rowNum, cols, config, forceRetry) {
   if (cols.colName === -1) missingColsError.push("Thiếu cột Họ tên");
   if (cols.colMssv === -1) missingColsError.push("Thiếu cột MSV");
   if (cols.colEmail === -1) missingColsError.push("Thiếu cột Gmail");
-  if (cols.colClass === -1) missingColsError.push("Thiếu cột Lớp tiếng Anh");
+  if (cols.colClass === -1) missingColsError.push("Thiếu cột Lớp học muốn chọn");
   if (missingColsError.length > 0) {
     var colErr = "Lỗi: " + missingColsError.join(" | ");
     writeStatusCell_(sheet, rowNum, cols.statusCol, colErr);

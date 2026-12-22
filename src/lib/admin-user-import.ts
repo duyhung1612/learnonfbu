@@ -143,6 +143,42 @@ export const CLASS_ALIAS_TO_CODE: Record<string, string> = {
   cntt: "CN-CNTT1",
   "cntt 1": "CN-CNTT1",
   cntt1: "CN-CNTT1",
+
+  // Tin học 1 -> TIN1
+  tin1: "TIN1",
+  "tin 1": "TIN1",
+  tin01: "TIN1",
+  "tin 01": "TIN1",
+  th1: "TIN1",
+  "th 1": "TIN1",
+  th01: "TIN1",
+  "th 01": "TIN1",
+  "tin hoc 1": "TIN1",
+  "tin hoc 01": "TIN1",
+  "lop tin hoc 1": "TIN1",
+  "lop tin hoc 01": "TIN1",
+  "lop tin 1": "TIN1",
+  "lop tin1": "TIN1",
+  "lop th1": "TIN1",
+  "lop th 1": "TIN1",
+
+  // Tin học 2 -> TIN2 (chỉ dùng cho Admin import / nhận diện đúng mã; Google Form KHÔNG tự duyệt TIN2 vì lớp có phí 20.000đ)
+  tin2: "TIN2",
+  "tin 2": "TIN2",
+  tin02: "TIN2",
+  "tin 02": "TIN2",
+  th2: "TIN2",
+  "th 2": "TIN2",
+  th02: "TIN2",
+  "th 02": "TIN2",
+  "tin hoc 2": "TIN2",
+  "tin hoc 02": "TIN2",
+  "lop tin hoc 2": "TIN2",
+  "lop tin hoc 02": "TIN2",
+  "lop tin 2": "TIN2",
+  "lop tin2": "TIN2",
+  "lop th2": "TIN2",
+  "lop th 2": "TIN2",
 };
 
 export interface ImportableClassOption {
@@ -352,6 +388,7 @@ export function detectImportColumns(headerRow: string[]): ImportColumnIndices {
     (h) =>
       [
         "mssv",
+        "msv",
         "masinhvien",
         "masv",
         "tendangnhap",
@@ -362,6 +399,7 @@ export function detectImportColumns(headerRow: string[]): ImportColumnIndices {
         "magiangvien",
       ].includes(h) ||
       h.startsWith("mssv") ||
+      h.startsWith("msv") ||
       h.startsWith("masinhvien") ||
       h.startsWith("masosinhvien") ||
       h.startsWith("masv") ||
@@ -397,18 +435,41 @@ export function detectImportColumns(headerRow: string[]): ImportColumnIndices {
       [
         "loptienganhmuonchon",
         "loptienganh",
+        "loptinhoc",
+        "loptinhocmuonchon",
+        "lophoc",
+        "lophocmuonchon",
+        "lophocdangky",
         "lopmuonchon",
+        "lopmuonhoc",
+        "lopmuondangky",
+        "lopbanmuonchon",
+        "lopbanmuonhoc",
         "lop",
         "class",
         "malop",
         "lophocphan",
         "lophocphandangky",
         "lopdangky",
+        "dangkylop",
         "tenlop",
         "danhsachlop",
+        "lopmonmuonchon",
+        "lopmonhoc",
+        "monhocmuonchon",
+        "monhocdangky",
+        "chonmon",
       ].includes(h) ||
       (h.startsWith("lop") &&
-        (h.includes("tienganh") || h.includes("chon") || h.includes("hocphan")))
+        (h.includes("tienganh") ||
+          h.includes("tinhoc") ||
+          h.includes("chon") ||
+          h.includes("hocphan") ||
+          h.includes("muonhoc") ||
+          h.includes("muondangky"))) ||
+      h.startsWith("lophoc") ||
+      h.startsWith("chonlop") ||
+      h.startsWith("dangkylop")
   );
 
   const colRole = findFirst((h) =>

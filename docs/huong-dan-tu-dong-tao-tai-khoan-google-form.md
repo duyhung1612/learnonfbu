@@ -2,7 +2,7 @@
 
 Khi sinh viên điền Google Form đăng ký, dữ liệu tự động chạy vào Google Sheet và gọi thẳng lên hệ thống Learn on FBU để:
 - Tạo tài khoản sinh viên với **Tên đăng nhập = MSSV** (tài khoản kích hoạt sẵn, lần đầu đăng nhập sẽ đổi mật khẩu).
-- Tự động xếp vào đúng lớp tiếng Anh: `Tiếng Anh 1` → **TA1**, `Tiếng Anh 2` → **TA2**, `Tiếng Anh 3` → **TA3**, `Tiếng Anh chuyên ngành 1` → **CN01**, `Tiếng Anh chuyên ngành 2` → **CN02**, `Tiếng Anh chuyên ngành CNTT` → **CN-CNTT1** (chọn nhiều lớp ngăn cách bằng dấu phẩy `,` cũng tự xếp đủ).
+- Tự động xếp vào đúng lớp miễn phí đã chọn: `Tiếng Anh 1` → **TA1**, `Tiếng Anh 2` → **TA2**, `Tiếng Anh 3` → **TA3**, `Tiếng Anh chuyên ngành 1` → **CN01**, `Tiếng Anh chuyên ngành 2` → **CN02**, `Tiếng Anh chuyên ngành CNTT` → **CN-CNTT1**, `Tin học 1` → **TIN1** (chọn nhiều lớp ngăn cách bằng dấu phẩy `,` cũng tự xếp đủ). Lưu ý: **Tin học 2 (`TIN2`, có phí 20.000đ)** **không** tự duyệt qua Google Form.
 - Tự động gửi **mật khẩu tạm** qua Gmail cho sinh viên.
 - Ghi kết quả ngay vào cột **`Trạng thái tạo tài khoản`** trên Google Sheet (`Đã tạo`, `Đã tồn tại`, hoặc `Lỗi: ...`).
 
@@ -103,4 +103,4 @@ Mở link Google Form và điền thử lần lượt 3 lượt (khuyên dùng M
 | `Lỗi: Sai khóa bí mật` | `WEBHOOK_SECRET` trong Apps Script khác `GOOGLE_FORM_WEBHOOK_SECRET` trên Vercel | Dán lại cho giống nhau hoàn toàn (không dư dấu cách) |
 | `Lỗi: Chưa cấu hình khóa bí mật trên máy chủ` | Chưa thêm `GOOGLE_FORM_WEBHOOK_SECRET` trên Vercel hoặc chưa Redeploy | Thêm biến ở Bước 1 và bấm **Redeploy** |
 | `Đã tạo (chưa gửi được Gmail: ...)` | Tài khoản đã tạo và xếp lớp xong nhưng biến `GMAIL_USER` / `GMAIL_APP_PASSWORD` trên Vercel lỗi hoặc thiếu | Kiểm tra lại cấu hình Gmail trên Vercel, gửi lại hoặc reset mật khẩu ở trang Admin |
-| `Lỗi: Không tìm thấy lớp phù hợp...` | Tên lớp trên Form khác hoàn toàn mã/tên lớp trên web | Sửa lại lựa chọn trên Form cho đúng (`Tiếng Anh 1`, `Tiếng Anh 2`, `Tiếng Anh 3`, `Tiếng Anh chuyên ngành 1`, `Tiếng Anh chuyên ngành 2`, `Tiếng Anh chuyên ngành CNTT` hoặc mã `TA1`, `TA2`, `TA3`, `CN01`, `CN02`, `CN-CNTT1`) |
+| `Lỗi: Không tìm thấy lớp phù hợp...` | Tên lớp trên Form khác hoàn toàn mã/tên lớp trên web | Sửa lại lựa chọn trên Form cho đúng (`Tiếng Anh 1`, `Tiếng Anh 2`, `Tiếng Anh 3`, `Tiếng Anh chuyên ngành 1`, `Tiếng Anh chuyên ngành 2`, `Tiếng Anh chuyên ngành CNTT`, `Tin học 1` hoặc mã `TA1`, `TA2`, `TA3`, `CN01`, `CN02`, `CN-CNTT1`, `TIN1`). **Không** dùng Google Form cho `Tin học 2` (`TIN2`, phí 20.000đ). |
