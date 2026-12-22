@@ -152,7 +152,7 @@ export function PremiumBenefitsCard({
           {isPublicHome ? (
             <ul className="mt-1.5 space-y-1 text-xs text-slate-500">
               <li>
-                • <strong className="text-amber-900">{PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong> (hơn 3 lần thường), tự tráo câu &amp; đáp án A/B/C/D.
+                • <strong className="text-amber-900">{PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài</strong> (hơn 6 lần thường), tự tráo câu &amp; đáp án A/B/C/D.
               </li>
               <li>
                 • Ôn riêng câu sai (10/20/30 câu), biệt danh màu/hiệu ứng, pet đội vương miện, khung mùa &amp; tặng{" "}
@@ -169,7 +169,7 @@ export function PremiumBenefitsCard({
                 <strong className="text-amber-900">
                   {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày cho mỗi bài
                 </strong>{" "}
-                (hơn 3 lần thường, tự reset 00:00 giờ VN).
+                (hơn 6 lần thường, tự reset 00:00 giờ VN).
               </li>
               <li>
                 • <strong>Tráo câu hỏi &amp; đáp án A/B/C/D</strong>, lưu chế độ tráo yêu thích, về thứ tự gốc, ôn riêng câu sai &amp; tạo vòng ôn nhanh 10/20/30 câu.

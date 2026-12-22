@@ -29,11 +29,11 @@ function test(name: string, fn: () => void) {
   }
 }
 
-test("Hằng số giới hạn mới: Thường 3/ngày/bài, Premium 10/ngày/bài", () => {
+test("Hằng số giới hạn mới: Thường 3/ngày/bài, Premium 20/ngày/bài", () => {
   assert.equal(STANDARD_STUDENT_DAILY_MAX_ATTEMPTS, 3);
-  assert.equal(PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS, 10);
+  assert.equal(PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS, 20);
   assert.equal(resolveStudentDailyMaxAttempts(false), 3);
-  assert.equal(resolveStudentDailyMaxAttempts(true), 10);
+  assert.equal(resolveStudentDailyMaxAttempts(true), 20);
 });
 
 test("Không bị nâng giới hạn bởi Exam.maxAttempts cũ hoặc extraAttempts cũ", () => {
@@ -52,7 +52,7 @@ test("Không bị nâng giới hạn bởi Exam.maxAttempts cũ hoặc extraAtte
         extraAttempts: 10,
         isPremium: true,
       }),
-      10
+      20
     );
   }
 });
@@ -164,14 +164,14 @@ test("Premium hết hạn: áp dụng ngay giới hạn 3/ngày/bài ở lần k
     status: "SUBMITTED",
   }));
 
-  // Khi còn Premium: 1 -> 9/10, 4 -> 6/10
+  // Khi còn Premium: 1 -> 19/20, 4 -> 16/20
   assert.equal(
     summarizeDailyAttempts({ attempts: oneAttempt, isPremium: true, now }).remainingToday,
-    9
+    19
   );
   assert.equal(
     summarizeDailyAttempts({ attempts: fourAttempts, isPremium: true, now }).remainingToday,
-    6
+    16
   );
 
   // Sau khi Premium hết hạn: 1 -> 2/3, 2 -> 1/3, 4 -> 0/3 (khóa ngay)
@@ -225,7 +225,7 @@ test("Bỏ qua lượt đã xóa mềm (deletedAt) và vẫn cho tiếp tục l�
 test("Chuỗi hiển thị lượt hôm nay và thời gian reset qua giao thừa", () => {
   assert.equal(formatDailyRemainingText(3, 3), "Còn 3/3 lượt hôm nay");
   assert.equal(formatDailyRemainingText(-3, 3), "Còn 0/3 lượt hôm nay");
-  assert.equal(formatDailyRemainingText(10, 10), "Còn 10/10 lượt hôm nay");
+  assert.equal(formatDailyRemainingText(20, 20), "Còn 20/20 lượt hôm nay");
 
   const nye = new Date("2026-12-31T16:30:00.000Z"); // 23:30 31/12/2026 VN
   const bounds = getVietnamDayBoundsUtc(nye);
@@ -261,7 +261,7 @@ test("Kiểm tra bảo vệ API start route & khóa nút giao diện", () => {
   assert.ok(startBtn.includes("formatDailyRemainingText"));
 });
 
-test("Không còn chuỗi ghi cứng giới hạn cũ '2 lượt/ngày' hoặc 'gấp 5 lần thường' trong src/", () => {
+test("Không còn chuỗi ghi cứng giới hạn cũ trong src/", () => {
   const root = path.resolve(__dirname, "..");
   const targets = [
     "src/components/TeacherClassesClient.tsx",
@@ -274,7 +274,10 @@ test("Không còn chuỗi ghi cứng giới hạn cũ '2 lượt/ngày' hoặc '
     const content = fs.readFileSync(path.join(root, rel), "utf8");
     assert.ok(!/Thường\s*2\b/.test(content), `${rel} không được ghi cứng 'Thường 2'`);
     assert.ok(!/2\s*lượt\/ngày/.test(content), `${rel} không được ghi cứng '2 lượt/ngày'`);
+    assert.ok(!/Premium\s*10\b/.test(content), `${rel} không được ghi cứng 'Premium 10'`);
+    assert.ok(!/10\s*lượt\/ngày/.test(content), `${rel} không được ghi cứng '10 lượt/ngày'`);
     assert.ok(!/gấp\s*5\s*lần\s*thường/i.test(content), `${rel} không được ghi 'gấp 5 lần thường'`);
+    assert.ok(!/hơn\s*3\s*lần\s*thường/i.test(content), `${rel} không được ghi 'hơn 3 lần thường'`);
   }
 });
 
