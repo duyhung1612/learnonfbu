@@ -162,13 +162,7 @@ export async function POST(request: Request) {
     },
   });
 
-  revalidateCacheTagsNow(
-    CACHE_TAGS.saleBatches,
-    CACHE_TAGS.homePublic,
-    CACHE_TAGS.classes,
-    CACHE_TAGS.publicClasses,
-    CACHE_TAGS.registerClasses
-  );
+  revalidateCacheTagsNow(CACHE_TAGS.saleBatches, CACHE_TAGS.publicClasses);
 
   recordAccessLogAsync({
     userId: guard.user.id,
@@ -244,13 +238,7 @@ export async function PATCH(request: Request) {
     return row;
   });
 
-  revalidateCacheTagsNow(
-    CACHE_TAGS.saleBatches,
-    CACHE_TAGS.homePublic,
-    CACHE_TAGS.classes,
-    CACHE_TAGS.publicClasses,
-    CACHE_TAGS.registerClasses
-  );
+  revalidateCacheTagsNow(CACHE_TAGS.saleBatches, CACHE_TAGS.publicClasses);
 
   if (parsed.data.endsAt) {
     recordAccessLogAsync({

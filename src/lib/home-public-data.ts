@@ -259,7 +259,7 @@ export const getCachedHomePublicData = unstable_cache(
 );
 
 /**
- * Giữ cache 6h cho phần dữ liệu nặng (Top 3, số liệu tổng quan, học liệu, đề mẫu),
+ * Giữ cache 30 phút cho phần dữ liệu nặng (Top 3, số liệu tổng quan, học liệu, đề mẫu),
  * nhưng luôn phủ giá bán, trạng thái mở lớp và hạn đợt đăng ký mới nhất trực tiếp từ DB (2 truy vấn siêu nhẹ <1ms).
  */
 export async function getHomePublicDataWithLivePricing(): Promise<CachedHomePublicData> {

@@ -24,8 +24,8 @@ export const CACHE_TAGS = {
 export type CacheTagName = (typeof CACHE_TAGS)[keyof typeof CACHE_TAGS];
 
 export const CACHE_TTL_SECONDS = {
-  homePublic: 6 * 60 * 60, // 6 giờ (đồng bộ với Bảng Phong Thần)
-  leaderboard: 6 * 60 * 60, // 6 giờ
+  homePublic: 30 * 60, // 30 phút (tổng SV, SV từng lớp, số bài từng lớp, lượt nộp, GV, học phần, Top 3)
+  leaderboard: 30 * 60, // 30 phút (Bảng Phong Thần công khai Top 20)
   appSettings: 12 * 60 * 60, // 12 giờ
   publicClasses: 12 * 60 * 60, // 12 giờ
   saleBatches: 12 * 60 * 60, // 12 giờ
@@ -34,7 +34,7 @@ export const CACHE_TTL_SECONDS = {
   classesLite: 60 * 60, // 1 giờ
   studentStatusCounts: 30 * 60, // 30 phút
   peerStats: 30 * 60, // 30 phút
-  registerClasses: 5 * 60, // 5 phút
+  registerClasses: 30 * 60, // 30 phút (số SV từng lớp trên trang đăng ký; giá & mở/đóng lớp luôn đọc mới)
   announcements: 15 * 60, // 15 phút (tự làm mới ngay khi Admin tạo/sửa/xóa)
   slogans: 60 * 60, // 1 giờ (tự làm mới ngay khi Admin sửa mẫu slogan)
   userSloganStats: 30 * 60, // 30 phút cho thống kê slogan từng tài khoản (tách khỏi tag mẫu slogan)

@@ -293,7 +293,7 @@ export async function POST(request: Request) {
       });
     });
 
-  revalidateCacheTagsNow(CACHE_TAGS.registerClasses, CACHE_TAGS.studentStatusCounts);
+  revalidateCacheTagsNow(CACHE_TAGS.studentStatusCounts);
 
     recordAccessLogAsync({
       userId: created.id,

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
+import { CACHE_TAGS, revalidateCacheTagsNow, type CacheTagName } from "@/lib/cache-revalidate";
 import { UserStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
@@ -168,13 +168,14 @@ export async function PATCH(
   });
 
   if (target.status !== nextStatus) {
-    revalidateCacheTagsNow(
+    const tagsToBust: CacheTagName[] = [
       CACHE_TAGS.classes,
-      CACHE_TAGS.registerClasses,
       CACHE_TAGS.studentStatusCounts,
-      CACHE_TAGS.leaderboard,
-      CACHE_TAGS.homePublic
-    );
+    ];
+    if (nextStatus !== "ACTIVE") {
+      tagsToBust.push(CACHE_TAGS.leaderboard, CACHE_TAGS.homePublic);
+    }
+    revalidateCacheTagsNow(...tagsToBust);
   }
 
   let approvalEmailSent = false;
@@ -336,11 +337,7 @@ export async function DELETE(
       },
     });
   });
-  revalidateCacheTagsNow(
-    CACHE_TAGS.classes,
-    CACHE_TAGS.registerClasses,
-    CACHE_TAGS.studentStatusCounts
-  );
+  revalidateCacheTagsNow(CACHE_TAGS.classes, CACHE_TAGS.studentStatusCounts);
 
   if (target.email) {
     await sendApprovalRejectedEmail({

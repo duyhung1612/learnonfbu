@@ -651,7 +651,6 @@ export async function POST(request: Request) {
           if (addedClassCodes.length > 0) {
             revalidateCacheTagsNow(
               CACHE_TAGS.classes,
-              CACHE_TAGS.registerClasses,
               CACHE_TAGS.studentStatusCounts
             );
           }
@@ -1269,10 +1268,9 @@ export async function POST(request: Request) {
       throw txErr;
     }
 
-    // Sinh viên mới tạo chưa có điểm/lượt thi nên không cần xóa cache 6h của Bảng Phong Thần & Trang chủ
+    // Sinh viên mới tạo chưa có điểm/lượt thi nên không cần xóa cache 30 phút của Bảng Phong Thần, Trang chủ & Đăng ký
     revalidateCacheTagsNow(
       CACHE_TAGS.classes,
-      CACHE_TAGS.registerClasses,
       CACHE_TAGS.studentStatusCounts
     );
 

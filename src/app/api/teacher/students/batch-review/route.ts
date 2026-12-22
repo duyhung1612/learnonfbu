@@ -192,10 +192,7 @@ export async function POST(request: Request) {
 
   revalidateCacheTagsNow(
     CACHE_TAGS.classes,
-    CACHE_TAGS.registerClasses,
-    CACHE_TAGS.studentStatusCounts,
-    CACHE_TAGS.leaderboard,
-    CACHE_TAGS.homePublic
+    CACHE_TAGS.studentStatusCounts
   );
 
   let approvalEmailsSent = 0;

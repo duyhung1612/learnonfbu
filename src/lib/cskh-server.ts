@@ -53,7 +53,7 @@ const fetchCachedSupportClasses = unstable_cache(
   ["support-class-options-v4"],
   {
     revalidate: CACHE_TTL_SECONDS.publicClasses,
-    tags: [CACHE_TAGS.publicClasses, CACHE_TAGS.homePublic, CACHE_TAGS.saleBatches],
+    tags: [CACHE_TAGS.publicClasses, CACHE_TAGS.saleBatches],
   }
 );
 

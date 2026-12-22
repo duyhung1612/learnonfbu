@@ -1285,7 +1285,6 @@ export async function fulfillOrderTransaction(params: {
   if (!txOutcome.alreadyFulfilled) {
     revalidateCacheTagsNow(
       CACHE_TAGS.classes,
-      CACHE_TAGS.registerClasses,
       CACHE_TAGS.studentStatusCounts
     );
 

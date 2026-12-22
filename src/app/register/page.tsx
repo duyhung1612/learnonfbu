@@ -80,12 +80,7 @@ const getCachedClasses = unstable_cache(
   ["register-class-options-v4"],
   {
     revalidate: CACHE_TTL_SECONDS.registerClasses,
-    tags: [
-      CACHE_TAGS.registerClasses,
-      CACHE_TAGS.publicClasses,
-      CACHE_TAGS.homePublic,
-      CACHE_TAGS.saleBatches,
-    ],
+    tags: [CACHE_TAGS.registerClasses, CACHE_TAGS.publicClasses],
   }
 );
 

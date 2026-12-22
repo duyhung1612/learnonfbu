@@ -159,7 +159,7 @@ export async function POST(
         };
       });
 
-      revalidateCacheTagsNow(CACHE_TAGS.classes, CACHE_TAGS.registerClasses, CACHE_TAGS.homePublic);
+      revalidateCacheTagsNow(CACHE_TAGS.classes);
       recordAccessLogAsync({
         userId: guard.user.id,
         username: guard.user.username,
@@ -282,7 +282,7 @@ export async function POST(
       };
     });
 
-    revalidateCacheTagsNow(CACHE_TAGS.classes, CACHE_TAGS.registerClasses);
+    revalidateCacheTagsNow(CACHE_TAGS.classes);
     recordAccessLogAsync({
       userId: guard.user.id,
       username: guard.user.username,
@@ -392,7 +392,7 @@ export async function DELETE(
     );
   }
 
-  revalidateCacheTagsNow(CACHE_TAGS.classes, CACHE_TAGS.registerClasses);
+  revalidateCacheTagsNow(CACHE_TAGS.classes);
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,
@@ -493,7 +493,7 @@ export async function PATCH(
       return { cls, student: enrollment.student };
     });
 
-    revalidateCacheTagsNow(CACHE_TAGS.classes, CACHE_TAGS.registerClasses);
+    revalidateCacheTagsNow(CACHE_TAGS.classes);
     recordAccessLogAsync({
       userId: guard.user.id,
       username: guard.user.username,

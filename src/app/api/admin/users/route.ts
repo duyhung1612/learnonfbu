@@ -366,17 +366,10 @@ export async function POST(request: Request) {
       CACHE_TAGS.studentStatusCounts,
     ];
     if (txResult.hasClassChanges) {
-      tagsToBust.push(CACHE_TAGS.classes, CACHE_TAGS.registerClasses);
+      tagsToBust.push(CACHE_TAGS.classes);
     }
     if (parsed.data.isTestAccount) {
       tagsToBust.push(CACHE_TAGS.testAccountStats);
-    }
-    if (
-      parsed.data.role === Role.TEACHER ||
-      parsed.data.role === Role.STUDENT ||
-      txResult.hasClassChanges
-    ) {
-      tagsToBust.push(CACHE_TAGS.homePublic, CACHE_TAGS.leaderboard);
     }
     revalidateCacheTagsNow(...tagsToBust);
 

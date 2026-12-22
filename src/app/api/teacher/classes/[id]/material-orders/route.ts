@@ -592,10 +592,7 @@ export async function PATCH(
 
     revalidateCacheTagsNow(
       CACHE_TAGS.classes,
-      CACHE_TAGS.registerClasses,
-      CACHE_TAGS.studentStatusCounts,
-      CACHE_TAGS.leaderboard,
-      CACHE_TAGS.homePublic
+      CACHE_TAGS.studentStatusCounts
     );
 
     const resolvedBuyerName = await resolveBuyerNameByContact(prisma, {

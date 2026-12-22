@@ -496,7 +496,6 @@ export async function POST(request: Request) {
     let targetUsername: string | null =
       currentUser?.role === "STUDENT" ? currentUser.username : normalizedStudentCode;
     let pendingUserCreated = false;
-    let enrollmentCreated = false;
 
     if (currentUser?.role === "STUDENT") {
       const existingEnr = await prisma.classEnrollment.findUnique({
@@ -520,7 +519,6 @@ export async function POST(request: Request) {
             requestNote: parsed.data.note?.trim() || null,
           },
         });
-        enrollmentCreated = true;
       } else if (existingEnr.approvalStatus === "REJECTED") {
         await prisma.classEnrollment.update({
           where: { id: existingEnr.id },
@@ -540,7 +538,6 @@ export async function POST(request: Request) {
             requestNote: parsed.data.note?.trim() || null,
           },
         });
-        enrollmentCreated = true;
       }
     } else {
       // Khách chưa đăng nhập: kiểm tra trùng email/MSSV/SĐT trước khi tạo tài khoản PENDING mới
@@ -619,19 +616,14 @@ export async function POST(request: Request) {
               requestNote: parsed.data.note?.trim() || null,
             },
           });
-          enrollmentCreated = true;
         }
       }
       // Nếu đã trùng tài khoản sẵn có mà khách chưa đăng nhập: giữ nguyên đơn PENDING cho Admin/giáo viên kiểm tra,
       // không tự gắn/kích hoạt/tiết lộ thông tin tài khoản.
     }
 
-    if (pendingUserCreated || enrollmentCreated) {
-      revalidateCacheTagsNow(
-        CACHE_TAGS.classes,
-        CACHE_TAGS.registerClasses,
-        CACHE_TAGS.studentStatusCounts
-      );
+    if (pendingUserCreated) {
+      revalidateCacheTagsNow(CACHE_TAGS.studentStatusCounts);
     }
 
     const notifyEmail = parsedStoredContact.email || currentUser?.email || null;

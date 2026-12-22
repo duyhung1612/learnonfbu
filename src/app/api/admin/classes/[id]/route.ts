@@ -164,11 +164,19 @@ export async function PATCH(
     });
   });
 
+  const shouldBustHomePublic =
+    (parsed.data.name !== undefined && parsed.data.name !== existing.name) ||
+    (parsed.data.maxCapacity !== undefined &&
+      parsed.data.maxCapacity !== existing.maxCapacity) ||
+    parsed.data.materialPaymentNote !== undefined ||
+    uniqueStudentIds !== null ||
+    (parsed.data.isOpen === true && !existing.isOpen);
+
   revalidateCacheTagsNow(
     CACHE_TAGS.classes,
     CACHE_TAGS.publicClasses,
     CACHE_TAGS.registerClasses,
-    CACHE_TAGS.homePublic
+    ...(shouldBustHomePublic ? [CACHE_TAGS.homePublic] : [])
   );
   return NextResponse.json({ class: updated });
 }

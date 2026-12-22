@@ -19,7 +19,7 @@ function parseSortBy(raw: string | null): LeaderboardSortBy {
 
 /**
  * Endpoint Bảng Phong Thần công khai cho khách (không đọc cookie/session).
- * Được loại trừ khỏi no-store trong next.config.ts để Vercel CDN cache trực tiếp 5 phút (0ms Fluid CPU).
+ * Được loại trừ khỏi no-store trong next.config.ts để Vercel CDN cache trực tiếp 30 phút (0ms Fluid CPU).
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
     {
       headers: {
         "Cache-Control":
-          "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
+          "public, max-age=60, s-maxage=1800, stale-while-revalidate=60",
       },
     }
   );
