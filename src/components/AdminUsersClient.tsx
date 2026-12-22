@@ -59,7 +59,6 @@ import {
 } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
-import { StudentNickname } from "./StudentNickname";
 
 export interface AdminUserRow {
   id: string;
@@ -2908,32 +2907,38 @@ export function AdminUsersClient(props: {
                         key={u.id}
                         className="transition-colors duration-150 hover:bg-blue-50/40"
                       >
-                        {/* 1. Tài khoản: STT + Online/Offline + Tên riêng (1 hàng) */}
+                        {/* 1. Tài khoản: STT + Online/Offline + Tên riêng (+ biệt danh nhỏ bên dưới nếu có) */}
                         <td className="py-2.5 px-2 align-middle">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="shrink-0 text-[11px] font-semibold tabular-nums text-slate-400">
-                              {(safeUserPage - 1) * props.pageSize + idx + 1}.
+                          <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5">
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              <span className="text-[11px] font-semibold tabular-nums text-slate-400">
+                                {(safeUserPage - 1) * props.pageSize + idx + 1}.
+                              </span>
+                              <span
+                                title={effectiveOnline ? "Đang online" : "Offline"}
+                                aria-label={effectiveOnline ? "Đang online" : "Offline"}
+                                className={`h-2 w-2 rounded-full ${
+                                  effectiveOnline ? "bg-emerald-500" : "bg-slate-400"
+                                }`}
+                              />
                             </span>
                             <span
-                              title={effectiveOnline ? "Đang online" : "Offline"}
-                              aria-label={effectiveOnline ? "Đang online" : "Offline"}
-                              className={`h-2 w-2 shrink-0 rounded-full ${
-                                effectiveOnline ? "bg-emerald-500" : "bg-slate-400"
-                              }`}
-                            />
-                            <span
                               title={`${masked ? maskDisplayName(u.fullName) : u.fullName} (${effectiveOnline ? "Đang online" : "Offline"})`}
-                              className="min-w-0 flex-1 truncate text-[13px] font-semibold text-slate-900"
+                              className="min-w-0 truncate text-[13px] font-semibold leading-snug text-slate-900"
                             >
                               {masked ? maskDisplayName(u.fullName) : u.fullName}
                             </span>
-                            {u.role === "STUDENT" && u.nickname && (
-                              <StudentNickname
-                                nickname={u.nickname}
-                                staffMode
-                                compact
-                                className="max-w-[140px]"
-                              />
+                            {u.role === "STUDENT" && u.nickname?.trim() && (
+                              <span
+                                data-testid="student-nickname"
+                                title={`Biệt danh: ${u.nickname.trim()}`}
+                                className="col-start-2 mt-0.5 min-w-0 truncate text-[10px] leading-tight text-slate-500"
+                              >
+                                Biệt danh:{" "}
+                                <span className="font-medium text-slate-600">
+                                  {u.nickname.trim()}
+                                </span>
+                              </span>
                             )}
                           </div>
                         </td>
