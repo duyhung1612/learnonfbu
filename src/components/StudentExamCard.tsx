@@ -406,7 +406,9 @@ export function StudentExamCard({
       const mx = Math.round(rxRel * 100);
       const my = Math.round(ryRel * 100);
       spotlightRef.current.style.opacity = "1";
-      spotlightRef.current.style.background = `radial-gradient(280px circle at ${mx}% ${my}%, rgba(99, 102, 241, 0.14), transparent 72%)`;
+      spotlightRef.current.style.background = exam.isPremiumAttemptBoost
+        ? `radial-gradient(300px circle at ${mx}% ${my}%, rgba(245, 158, 11, 0.22), transparent 72%)`
+        : `radial-gradient(280px circle at ${mx}% ${my}%, rgba(99, 102, 241, 0.14), transparent 72%)`;
     }
   }
 
@@ -456,6 +458,8 @@ export function StudentExamCard({
       onMouseLeave={handleMouseLeave}
       className={`fbu-et-ticket fbu-et-skill-${primarySkill} ${
         activeSeason ? `fbu-et-ticket-season-${activeSeason}` : ""
+      } ${
+        exam.isPremiumAttemptBoost ? "fbu-et-ticket-premium" : ""
       } group relative flex w-full flex-col overflow-hidden rounded-2xl border-2 md:flex-row`}
     >
       {/* Vệt sáng lướt & ánh sáng theo chuột */}
@@ -750,8 +754,18 @@ export function StudentExamCard({
           </div>
 
           <div className="min-w-0 flex-1 space-y-0.5">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-100/85">
-              Điểm cao nhất
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="truncate text-[10px] font-bold uppercase tracking-wider text-indigo-100/85">
+                Điểm cao nhất
+              </span>
+              {exam.isPremiumAttemptBoost && !isLocked && (
+                <span
+                  title="Đã cộng lượt Premium"
+                  className="fbu-premium-badge inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-black leading-none"
+                >
+                  ★ VIP
+                </span>
+              )}
             </div>
             <div
               className={`truncate text-[13.5px] font-extrabold leading-snug ${scoreSummaryMeta.cls}`}
@@ -791,14 +805,6 @@ export function StudentExamCard({
                   : formatDailyRemainingText(remainingToday, dailyMax)}
               </span>
             </span>
-            {exam.isPremiumAttemptBoost && !isLocked && (
-              <span
-                title="Đã cộng lượt Premium"
-                className="shrink-0 text-[11px] text-amber-300"
-              >
-                ★
-              </span>
-            )}
           </div>
           {!isLocked && (
             <div className="truncate pl-5 text-[10.5px] font-medium text-indigo-100/80">

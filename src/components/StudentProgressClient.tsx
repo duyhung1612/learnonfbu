@@ -126,13 +126,16 @@ export function StudentProgressClient(props: ProgressProps) {
     <div className="space-y-6">
       {/* Cây Tri Thức & Tiến độ % */}
       <section
-        className={`rounded-2xl border p-4 sm:p-6 shadow-sm ${
+        className={`relative rounded-2xl border p-4 sm:p-6 shadow-sm ${
           props.isPremium
-            ? "fbu-premium-card border-amber-400"
+            ? "fbu-premium-card border-2 border-amber-400"
             : "border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-teal-50"
         }`}
       >
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
+        {props.isPremium && (
+          <div aria-hidden="true" className="fbu-premium-sheen-layer" />
+        )}
+        <div className="relative z-10 flex flex-col gap-6 sm:flex-row sm:items-center">
           <div className="flex justify-center">
             <div className="fbu-char-float origin-bottom">
               <KnowledgeTreeIllustration stage={props.treeStage} />
@@ -152,14 +155,28 @@ export function StudentProgressClient(props: ProgressProps) {
             </p>
 
             <div className="space-y-1">
-              <div className="h-3 w-full overflow-hidden rounded-full bg-emerald-100">
-                <motion.div
-                  initial={{ scaleX: 0 }}
-                  animate={{ scaleX: 1 }}
-                  transition={{ duration: 0.55, ease: UX_EASE }}
-                  style={{ width: `${props.treePercent}%` }}
-                  className="h-full origin-left rounded-full bg-emerald-600 will-change-transform"
-                />
+              <div
+                className={`h-3 w-full overflow-hidden rounded-full ${
+                  props.isPremium ? "fbu-premium-progress-track" : "bg-emerald-100"
+                }`}
+              >
+                <div
+                  ref={(el) => {
+                    if (el) {
+                      el.style.width = `${Math.max(0, Math.min(100, props.treePercent))}%`;
+                    }
+                  }}
+                  className="h-full"
+                >
+                  <motion.div
+                    initial={{ scaleX: 0 }}
+                    animate={{ scaleX: 1 }}
+                    transition={{ duration: 0.55, ease: UX_EASE }}
+                    className={`h-full w-full origin-left rounded-full will-change-transform ${
+                      props.isPremium ? "fbu-premium-progress-bar" : "bg-emerald-600"
+                    }`}
+                  />
+                </div>
               </div>
               <div className="flex justify-between gap-1 text-[10px] font-semibold text-slate-500 sm:text-[11px]">
                 <span>Mầm (0%)</span>
@@ -448,9 +465,10 @@ export function StudentProgressClient(props: ProgressProps) {
       {props.isPremium && (
         <section
           data-testid="premium-progress-insights"
-          className="fbu-premium-card rounded-2xl border border-amber-300 p-5 shadow-sm space-y-5"
+          className="fbu-premium-card relative rounded-2xl border-2 border-amber-400 p-5 shadow-sm space-y-5"
         >
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div aria-hidden="true" className="fbu-premium-sheen-layer" />
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="fbu-premium-badge inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold">
                 <Crown className="h-3.5 w-3.5 shrink-0" />
@@ -470,7 +488,7 @@ export function StudentProgressClient(props: ProgressProps) {
             </div>
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-2">
+          <div className="relative z-10 grid gap-5 lg:grid-cols-2">
             {/* Biểu đồ cột nhẹ CSS 14 ngày gần nhất */}
             <div className="rounded-xl border border-amber-200/80 bg-white/95 p-4 space-y-3">
               <div className="text-xs font-bold text-slate-800">
@@ -493,7 +511,9 @@ export function StudentProgressClient(props: ProgressProps) {
                           title={`${d.label}: ${d.points} Điểm Chăm`}
                         >
                           <div
-                            style={{ height: `${pct}%` }}
+                            ref={(el) => {
+                              if (el) el.style.height = `${pct}%`;
+                            }}
                             className={`w-full rounded-t-md transition-all ${
                               d.points > 0
                                 ? "bg-gradient-to-t from-amber-500 to-yellow-300"
@@ -532,12 +552,16 @@ export function StudentProgressClient(props: ProgressProps) {
                           {sk.percent}% ({sk.correct}/{sk.total})
                         </span>
                       </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                      <div className="fbu-premium-progress-track h-2 w-full overflow-hidden rounded-full">
                         <div
-                          style={{ width: `${sk.percent}%` }}
+                          ref={(el) => {
+                            if (el) {
+                              el.style.width = `${Math.max(0, Math.min(100, sk.percent))}%`;
+                            }
+                          }}
                           className={`h-full rounded-full ${
                             sk.percent >= 80
-                              ? "bg-emerald-500"
+                              ? "fbu-premium-progress-bar"
                               : sk.percent >= 50
                               ? "bg-amber-500"
                               : "bg-rose-500"
@@ -551,7 +575,7 @@ export function StudentProgressClient(props: ProgressProps) {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 border-t border-amber-200/70 pt-3">
+          <div className="relative z-10 flex flex-wrap items-center gap-2 border-t border-amber-200/70 pt-3">
             <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-900">
               <Sparkles className="h-3.5 w-3.5 text-amber-600" />
               Tạo vòng ôn nhanh ngay:
@@ -560,14 +584,14 @@ export function StudentProgressClient(props: ProgressProps) {
               <Link
                 key={sz}
                 href={`/student/review?quickRound=${sz}`}
-                className="inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100"
+                className="fbu-premium-btn-soft inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-bold"
               >
                 {sz} câu
               </Link>
             ))}
             <Link
               href="/student/review?mode=wrong"
-              className="inline-flex items-center rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-rose-700"
+              className="fbu-premium-btn inline-flex items-center rounded-lg px-3 py-1.5 text-xs font-extrabold"
             >
               Ôn riêng câu sai
             </Link>

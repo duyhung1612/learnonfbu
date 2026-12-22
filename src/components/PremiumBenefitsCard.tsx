@@ -19,13 +19,16 @@ export function PremiumBenefitsCard({
 
   return (
     <section
-      className={`rounded-2xl border p-4 sm:p-5 shadow-xs transition ${
+      className={`relative rounded-2xl border p-4 sm:p-5 shadow-xs transition ${
         isPremium
-          ? "fbu-premium-card border-amber-400"
+          ? "fbu-premium-card border-2 border-amber-400"
           : "border-amber-200/90 bg-gradient-to-br from-amber-50/70 via-white to-sky-50/60"
       }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
+      {isPremium && (
+        <div aria-hidden="true" className="fbu-premium-sheen-layer" />
+      )}
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2.5">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <PremiumBadge
@@ -58,7 +61,7 @@ export function PremiumBenefitsCard({
             href="/profile?filter=premium#avatar-shop-section"
             className={`inline-flex w-full shrink-0 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-center text-xs font-bold transition sm:w-auto sm:py-1.5 ${
               isPremium
-                ? "bg-amber-500 text-amber-950 hover:bg-amber-400 shadow-2xs"
+                ? "fbu-premium-btn font-extrabold"
                 : "border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
             }`}
           >
@@ -71,7 +74,7 @@ export function PremiumBenefitsCard({
       </div>
 
       <div
-        className={`mt-3 grid gap-3 ${
+        className={`relative z-10 mt-3 grid gap-3 ${
           isCompact ? "sm:grid-cols-2" : "md:grid-cols-2"
         }`}
       >

@@ -17,6 +17,7 @@ import {
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import { StudentHomeClient } from "@/components/StudentHomeClient";
 import { AvatarCharacter, StyledUserName } from "@/components/AvatarCharacter";
+import { PremiumMomentEffect } from "@/components/PremiumMomentEffect";
 import { resolveStudentEffectiveEquippedCharacter } from "@/lib/avatar-shop-server";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +72,12 @@ export default async function StudentHomePage({
   });
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-50">
+    <div
+      className={`flex-1 flex flex-col ${
+        user.isPremium ? "fbu-premium-page-bg" : "bg-slate-50"
+      }`}
+    >
+      {user.isPremium && <PremiumMomentEffect variant="login" />}
 
       <StudentHomeClient
         classes={classes}
@@ -83,13 +89,16 @@ export default async function StudentHomePage({
         topContent={
           <>
             <div
-              className={`flex flex-col gap-3 rounded-2xl px-4 py-3.5 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:gap-4 ${
+              className={`relative flex flex-col gap-3 rounded-2xl px-4 py-3.5 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:gap-4 ${
                 user.isPremium
                   ? "fbu-premium-card border-2"
                   : "border border-slate-200 bg-white shadow-xs"
               }`}
             >
-              <div className="flex items-center gap-3 min-w-0 flex-1">
+              {user.isPremium && (
+                <div aria-hidden="true" className="fbu-premium-sheen-layer" />
+              )}
+              <div className="relative z-10 flex items-center gap-3 min-w-0 flex-1">
                 {user.isPremium && (
                   <Link href="/profile" className="shrink-0" title="Tùy chỉnh nhân vật Premium">
                     <AvatarCharacter
@@ -136,12 +145,20 @@ export default async function StudentHomePage({
                   </p>
                 </div>
               </div>
-              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:shrink-0 lg:flex-nowrap lg:justify-end">
+              <div className="relative z-10 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:shrink-0 lg:flex-nowrap lg:justify-end">
                 <Link
                   href="/student/progress"
-                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-center text-xs font-bold leading-snug text-orange-800 transition hover:bg-orange-100 sm:order-2 sm:h-9 sm:min-h-0 sm:w-auto sm:whitespace-nowrap"
+                  className={`inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-center text-xs font-bold leading-snug transition sm:order-2 sm:h-9 sm:min-h-0 sm:w-auto sm:whitespace-nowrap ${
+                    user.isPremium
+                      ? "fbu-premium-btn"
+                      : "border-orange-200 bg-orange-50 text-orange-800 hover:bg-orange-100"
+                  }`}
                 >
-                  <Flame className="h-3.5 w-3.5 shrink-0 text-orange-600" />
+                  <Flame
+                    className={`h-3.5 w-3.5 shrink-0 ${
+                      user.isPremium ? "" : "text-orange-600"
+                    }`}
+                  />
                   <span>
                     Chuỗi {effectiveStreak} ngày · {todayDiligencePoints}/100đ Chăm
                   </span>
@@ -149,7 +166,11 @@ export default async function StudentHomePage({
                 <div className="grid grid-cols-1 gap-2 min-[390px]:grid-cols-2 sm:contents">
                   <Link
                     href="/student/classes"
-                    className="inline-flex min-h-[40px] w-full min-w-0 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-center text-xs font-bold leading-snug text-blue-700 transition hover:bg-blue-100 sm:order-1 sm:h-9 sm:min-h-0 sm:w-auto sm:whitespace-nowrap"
+                    className={`inline-flex min-h-[40px] w-full min-w-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-center text-xs font-bold leading-snug transition sm:order-1 sm:h-9 sm:min-h-0 sm:w-auto sm:whitespace-nowrap ${
+                      user.isPremium
+                        ? "fbu-premium-btn-soft"
+                        : "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"
+                    }`}
                   >
                     <GraduationCap className="h-3.5 w-3.5 shrink-0" />
                     <span className="whitespace-normal sm:whitespace-nowrap">
@@ -158,9 +179,13 @@ export default async function StudentHomePage({
                   </Link>
                   <Link
                     href="/student/history"
-                    className="inline-flex min-h-[40px] w-full min-w-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-center text-xs font-bold leading-snug text-slate-700 transition hover:bg-slate-100 sm:order-3 sm:h-9 sm:min-h-0 sm:w-auto sm:whitespace-nowrap"
+                    className={`inline-flex min-h-[40px] w-full min-w-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-center text-xs font-bold leading-snug transition sm:order-3 sm:h-9 sm:min-h-0 sm:w-auto sm:whitespace-nowrap ${
+                      user.isPremium
+                        ? "fbu-premium-btn-soft"
+                        : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    }`}
                   >
-                    <History className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                    <History className={`h-3.5 w-3.5 shrink-0 ${user.isPremium ? "" : "text-slate-500"}`} />
                     <span className="whitespace-normal sm:whitespace-nowrap">
                       Xem lịch sử làm bài
                     </span>

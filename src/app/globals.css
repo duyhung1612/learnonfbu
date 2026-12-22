@@ -2003,23 +2003,130 @@ body.fbu-screen-shield-active [data-protected-print="true"] {
   }
 }
 
+@keyframes fbuPremiumRingSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fbuPremiumSparkleTwinkle {
+  0%, 100% {
+    opacity: 0.2;
+    transform: scale(0.65) rotate(0deg);
+  }
+  45%, 55% {
+    opacity: 0.96;
+    transform: scale(1.1) rotate(22deg);
+  }
+}
+
+@keyframes fbuPremiumFoilSweep {
+  0%, 66% {
+    transform: translate3d(-150%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  72% {
+    opacity: 0.85;
+  }
+  96% {
+    opacity: 0.25;
+  }
+  100% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes fbuPremiumBarGloss {
+  0%, 60% {
+    transform: translate3d(-120%, 0, 0);
+  }
+  100% {
+    transform: translate3d(260%, 0, 0);
+  }
+}
+
 @keyframes fbuPremiumAuraPulse {
   0%, 100% {
-    box-shadow: 0 0 0 2px #fbbf24, 0 0 10px 1px rgba(245, 158, 11, 0.42);
+    box-shadow:
+      0 0 0 2px #f59e0b,
+      0 0 12px 1px rgba(245, 158, 11, 0.36);
   }
   50% {
-    box-shadow: 0 0 0 2.5px #fde047, 0 0 16px 2px rgba(245, 158, 11, 0.62);
+    box-shadow:
+      0 0 0 2.5px #fde047,
+      0 0 18px 3px rgba(251, 191, 36, 0.56);
   }
 }
 
 @keyframes fbuPremiumHaloOrbit {
   0%, 100% {
-    opacity: 0.45;
-    transform: scale(1);
+    opacity: 0.42;
+    transform: scale(0.98) rotate(0deg);
   }
   50% {
-    opacity: 0.82;
-    transform: scale(1.03);
+    opacity: 0.78;
+    transform: scale(1.04) rotate(180deg);
+  }
+}
+
+@keyframes fbuPremiumMomentHalo {
+  0% {
+    opacity: 0;
+    transform: scale(0.78);
+  }
+  30% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.36);
+  }
+}
+
+@keyframes fbuPremiumMomentBanner {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.96);
+  }
+  8%, 82% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -6px, 0) scale(0.98);
+  }
+}
+
+@keyframes fbuPremiumConfettiBurst {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.35) rotate(0deg);
+  }
+  18% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--fx-x, 0px), var(--fx-y, -60px), 0) scale(0.9) rotate(var(--fx-r, 120deg));
+  }
+}
+
+@keyframes fbuPremiumRimFlash {
+  0% {
+    opacity: 0;
+    transform: translate3d(-120%, 0, 0) skewX(-20deg);
+  }
+  35% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(260%, 0, 0) skewX(-20deg);
   }
 }
 
@@ -2041,69 +2148,143 @@ body.fbu-screen-shield-active [data-protected-print="true"] {
 @keyframes fbuLeaderboardGlow {
   0%, 100% {
     box-shadow:
-      0 8px 22px -6px rgba(245, 158, 11, 0.34),
-      0 0 0 1.5px rgba(251, 191, 36, 0.55);
+      0 10px 26px -8px rgba(217, 119, 6, 0.34),
+      0 0 0 1.5px rgba(245, 158, 11, 0.58),
+      inset 0 1px 0 rgba(255, 251, 235, 0.9);
   }
   50% {
     box-shadow:
-      0 12px 30px -4px rgba(245, 158, 11, 0.52),
-      0 0 0 2px rgba(253, 224, 71, 0.8);
+      0 14px 34px -6px rgba(245, 158, 11, 0.52),
+      0 0 0 2px rgba(253, 224, 71, 0.88),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
   }
 }
 
 .fbu-premium-card {
-  border-color: rgba(245, 158, 11, 0.78);
-  background: linear-gradient(135deg, #fffbeb 0%, #ffffff 48%, #fef3c7 100%);
+  position: relative;
+  border-color: rgba(217, 119, 6, 0.78);
+  background:
+    radial-gradient(circle at 6% 0%, rgba(254, 240, 138, 0.34), transparent 38%),
+    radial-gradient(circle at 96% 100%, rgba(251, 191, 36, 0.24), transparent 40%),
+    linear-gradient(135deg, #fffdf4 0%, #ffffff 48%, #fef3c7 100%);
   box-shadow:
-    0 10px 26px -10px rgba(217, 119, 6, 0.3),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    0 12px 30px -12px rgba(180, 83, 9, 0.34),
+    0 0 0 1px rgba(253, 224, 71, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
 [data-color-theme="DARK"] .fbu-premium-card {
   border-color: rgba(251, 191, 36, 0.68) !important;
-  background: linear-gradient(
-    135deg,
-    rgba(120, 53, 15, 0.42) 0%,
-    rgba(15, 23, 42, 0.96) 52%,
-    rgba(146, 64, 14, 0.34) 100%
-  ) !important;
+  background:
+    radial-gradient(circle at 8% 0%, rgba(251, 191, 36, 0.16), transparent 42%),
+    radial-gradient(circle at 95% 100%, rgba(217, 119, 6, 0.14), transparent 44%),
+    linear-gradient(
+      135deg,
+      rgba(120, 53, 15, 0.44) 0%,
+      rgba(13, 19, 36, 0.97) 52%,
+      rgba(146, 64, 14, 0.36) 100%
+    ) !important;
   box-shadow:
-    0 10px 28px -8px rgba(245, 158, 11, 0.25),
-    inset 0 1px 0 rgba(251, 191, 36, 0.16);
+    0 14px 34px -10px rgba(245, 158, 11, 0.26),
+    0 0 0 1px rgba(253, 224, 71, 0.18),
+    inset 0 1px 0 rgba(254, 240, 138, 0.22);
 }
 
 [data-color-theme="EYE_CARE"] .fbu-premium-card {
-  border-color: rgba(217, 119, 6, 0.58) !important;
-  background: linear-gradient(135deg, #fffdf8 0%, #ffffff 55%, #fef8e4 100%) !important;
+  border-color: rgba(180, 83, 9, 0.56) !important;
+  background:
+    radial-gradient(circle at 8% 0%, rgba(253, 230, 138, 0.28), transparent 42%),
+    linear-gradient(135deg, #fffdf7 0%, #fcf8ec 54%, #f8eed2 100%) !important;
   box-shadow:
-    0 8px 20px -10px rgba(180, 83, 9, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    0 10px 24px -12px rgba(146, 64, 14, 0.26),
+    0 0 0 1px rgba(217, 119, 6, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* Lớp ánh kim lướt nhẹ đặt trong phần tử overflow:hidden để không cắt tooltip/dropdown */
+.fbu-premium-sheen-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.fbu-premium-sheen-layer::after {
+  content: "";
+  position: absolute;
+  inset: -10% 0;
+  width: 38%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 251, 235, 0.52) 48%,
+    rgba(253, 224, 71, 0.24) 56%,
+    transparent 100%
+  );
+  transform: translate3d(-150%, 0, 0) skewX(-22deg);
+  animation: fbuPremiumFoilSweep 6.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+[data-color-theme="DARK"] .fbu-premium-sheen-layer::after {
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(254, 240, 138, 0.2) 50%,
+    rgba(245, 158, 11, 0.1) 58%,
+    transparent 100%
+  );
+}
+
+[data-color-theme="EYE_CARE"] .fbu-premium-sheen-layer::after {
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 251, 235, 0.34) 50%,
+    transparent 100%
+  );
 }
 
 .fbu-premium-name {
   background-image: linear-gradient(
-    95deg,
-    #78350f 0%,
-    #b45309 22%,
-    #f59e0b 46%,
-    #d97706 70%,
-    #78350f 100%
+    96deg,
+    #5c2806 0%,
+    #92400e 22%,
+    #d97706 44%,
+    #b45309 64%,
+    #78350f 86%,
+    #5c2806 100%
   );
   background-size: 220% auto;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent !important;
-  animation: fbuPremiumShimmer 3.2s linear infinite;
-  filter: drop-shadow(0 1px 1px rgba(217, 119, 6, 0.25));
+  animation: fbuPremiumShimmer 3.6s linear infinite;
+  filter: drop-shadow(0 1px 0.5px rgba(217, 119, 6, 0.2));
+}
+
+[data-color-theme="EYE_CARE"] .fbu-premium-name {
+  background-image: linear-gradient(
+    96deg,
+    #451a03 0%,
+    #7c2d12 28%,
+    #b45309 50%,
+    #78350f 76%,
+    #451a03 100%
+  );
+  background-size: 220% auto;
+  filter: none;
 }
 
 [data-color-theme="DARK"] .fbu-premium-name,
 .fbu-premium-name-on-dark {
   background-image: linear-gradient(
-    95deg,
+    96deg,
     #fde68a 0%,
-    #fbbf24 24%,
-    #ffffff 48%,
+    #fbbf24 22%,
+    #fffbeb 48%,
     #f59e0b 72%,
     #fde68a 100%
   );
@@ -2111,11 +2292,97 @@ body.fbu-screen-shield-active [data-protected-print="true"] {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent !important;
-  filter: drop-shadow(0 1px 8px rgba(245, 158, 11, 0.45));
+  filter: drop-shadow(0 1px 8px rgba(245, 158, 11, 0.48));
+}
+
+/* Vòng avatar Premium xoay chuyển sắc ánh kim mượt bằng GPU */
+.fbu-premium-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  padding: 2.5px;
+  isolation: isolate;
+  overflow: visible !important;
+  flex-shrink: 0;
+}
+
+.fbu-premium-avatar-wrap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from 0deg,
+    #92400e,
+    #f59e0b,
+    #fef08a,
+    #ffffff,
+    #fbbf24,
+    #b45309,
+    #fde047,
+    #92400e
+  );
+  animation: fbuPremiumRingSpin 4.8s linear infinite;
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.fbu-premium-avatar-wrap::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(253, 224, 71, 0.56) 0%,
+    rgba(245, 158, 11, 0.34) 55%,
+    transparent 76%
+  );
+  filter: blur(5px);
+  z-index: -1;
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+[data-color-theme="EYE_CARE"] .fbu-premium-avatar-wrap::after {
+  opacity: 0.46;
+}
+
+[data-color-theme="DARK"] .fbu-premium-avatar-wrap::after {
+  opacity: 0.82;
+}
+
+.fbu-premium-avatar-wrap > img,
+.fbu-premium-avatar-wrap > [data-avatar-inner] {
+  position: relative;
+  z-index: 1;
+}
+
+.fbu-premium-avatar-wrap-lg {
+  padding: 3.5px;
+}
+
+.fbu-premium-avatar-glint {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  z-index: 3;
+  width: 11px;
+  height: 11px;
+  pointer-events: none;
+  background: radial-gradient(circle, #ffffff 0%, #fef08a 42%, rgba(245, 158, 11, 0) 75%);
+  clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%);
+  animation: fbuPremiumSparkleTwinkle 3.8s ease-in-out infinite;
+  filter: drop-shadow(0 0 4px rgba(253, 224, 71, 0.9));
 }
 
 .fbu-premium-avatar-ring {
-  box-shadow: 0 0 0 2px #fbbf24, 0 0 10px 1px rgba(245, 158, 11, 0.42);
+  box-shadow:
+    0 0 0 2px #fbbf24,
+    0 0 12px 1px rgba(245, 158, 11, 0.44);
   animation: fbuPremiumAuraPulse 3s ease-in-out infinite;
 }
 
@@ -2128,44 +2395,399 @@ body.fbu-screen-shield-active [data-protected-print="true"] {
 .fbu-premium-avatar-halo::before {
   content: "";
   position: absolute;
-  inset: -3px;
+  inset: -4px;
   border-radius: inherit;
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(254, 240, 138, 0.55) 0%,
-    rgba(251, 191, 36, 0.45) 55%,
-    rgba(245, 158, 11, 0.08) 100%
+  background: conic-gradient(
+    from 0deg,
+    rgba(254, 240, 138, 0.62),
+    rgba(245, 158, 11, 0.48),
+    rgba(255, 255, 255, 0.65),
+    rgba(217, 119, 6, 0.36),
+    rgba(254, 240, 138, 0.62)
   );
-  filter: blur(3px);
+  filter: blur(5px);
   z-index: -1;
   pointer-events: none;
-  animation: fbuPremiumHaloOrbit 3.4s ease-in-out infinite;
+  animation: fbuPremiumHaloOrbit 5.6s linear infinite;
 }
 
+/* Huy hiệu Premium dạng lá vàng ánh kim + tia sáng quét nhẹ */
 .fbu-premium-badge {
-  background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 45%, #d97706 100%);
-  color: #451a03;
-  border: 1px solid rgba(254, 240, 138, 0.9);
-  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.28);
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    135deg,
+    #fde68a 0%,
+    #f59e0b 32%,
+    #fef08a 52%,
+    #d97706 80%,
+    #b45309 100%
+  );
+  color: #3b1502;
+  border: 1px solid rgba(254, 249, 195, 0.95);
+  box-shadow:
+    0 2px 10px -2px rgba(180, 83, 9, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  text-shadow: 0 1px 0 rgba(255, 251, 235, 0.35);
+}
+
+.fbu-premium-badge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.65) 50%,
+    transparent 100%
+  );
+  transform: translate3d(-160%, 0, 0) skewX(-22deg);
+  animation: fbuPremiumFoilSweep 5.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+[data-color-theme="EYE_CARE"] .fbu-premium-badge {
+  background: linear-gradient(
+    135deg,
+    #f5d07a 0%,
+    #d97706 42%,
+    #f3d58d 62%,
+    #b45309 100%
+  );
+  color: #2f1102;
+  border-color: rgba(254, 243, 199, 0.85);
 }
 
 [data-color-theme="DARK"] .fbu-premium-badge,
 [data-color-theme="DARK"] .fbu-premium-badge * {
+  color: #3b1502 !important;
+}
+
+/* Nút tài khoản Premium trên Navbar (không overflow:hidden để không cắt chấm đỏ thông báo) */
+.fbu-premium-trigger {
+  position: relative;
+  border-color: rgba(217, 119, 6, 0.78) !important;
+  background: linear-gradient(110deg, #fffbeb 0%, #fef9e7 48%, #fde68a 140%) !important;
+  box-shadow:
+    0 4px 14px -4px rgba(217, 119, 6, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+.fbu-premium-trigger:hover {
+  border-color: rgba(245, 158, 11, 0.95) !important;
+  box-shadow:
+    0 6px 18px -4px rgba(245, 158, 11, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98) !important;
+}
+
+[data-color-theme="EYE_CARE"] .fbu-premium-trigger {
+  background: linear-gradient(110deg, #fffdf6 0%, #f8f0d8 60%, #f3dfb0 140%) !important;
+  border-color: rgba(180, 83, 9, 0.62) !important;
+}
+
+[data-color-theme="DARK"] .fbu-premium-trigger {
+  background: linear-gradient(115deg, rgba(120, 53, 15, 0.48) 0%, rgba(15, 23, 42, 0.96) 55%, rgba(146, 64, 14, 0.42) 100%) !important;
+  border-color: rgba(251, 191, 36, 0.68) !important;
+  box-shadow:
+    0 4px 16px -4px rgba(245, 158, 11, 0.32),
+    inset 0 1px 0 rgba(254, 240, 138, 0.2) !important;
+}
+
+/* Menu tài khoản desktop & thẻ hero mobile Premium */
+.fbu-premium-menu {
+  border-color: rgba(217, 119, 6, 0.72) !important;
+  box-shadow:
+    0 24px 52px -12px rgba(15, 23, 42, 0.22),
+    0 0 0 1px rgba(251, 191, 36, 0.32),
+    0 10px 30px -10px rgba(217, 119, 6, 0.28) !important;
+}
+
+.fbu-premium-menu-header {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(253, 224, 71, 0.42), transparent 52%),
+    radial-gradient(circle at 100% 100%, rgba(245, 158, 11, 0.22), transparent 50%),
+    linear-gradient(145deg, #fffbeb 0%, #fef3c7 52%, #ffffff 100%) !important;
+  border-bottom-color: rgba(245, 158, 11, 0.38) !important;
+}
+
+[data-color-theme="EYE_CARE"] .fbu-premium-menu-header {
+  background:
+    radial-gradient(circle at 0% 0%, rgba(245, 208, 122, 0.36), transparent 54%),
+    linear-gradient(145deg, #fdf8e8 0%, #f6e8c2 58%, #fcfaf2 100%) !important;
+}
+
+[data-color-theme="DARK"] .fbu-premium-menu-header {
+  background:
+    radial-gradient(circle at 0% 0%, rgba(251, 191, 36, 0.24), transparent 55%),
+    linear-gradient(145deg, #2d1806 0%, #161829 58%, #261608 100%) !important;
+  border-bottom-color: rgba(251, 191, 36, 0.35) !important;
+}
+
+.fbu-premium-mobile-hero {
+  background:
+    radial-gradient(circle at 12% 10%, rgba(253, 224, 71, 0.36), transparent 46%),
+    radial-gradient(circle at 92% 90%, rgba(245, 158, 11, 0.3), transparent 48%),
+    linear-gradient(145deg, #2a1404 0%, #5c2806 46%, #854d0e 86%, #3b1904 100%);
+  border-bottom: 1.5px solid rgba(253, 224, 71, 0.45);
+  color: #fffbeb;
+}
+
+/* Nút bấm cao cấp Premium */
+.fbu-premium-btn {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 40%, #fde047 58%, #d97706 100%);
+  color: #3b1502 !important;
+  border: 1px solid rgba(254, 249, 195, 0.92);
+  box-shadow:
+    0 8px 22px -6px rgba(217, 119, 6, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, filter 180ms ease;
+}
+
+.fbu-premium-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 46%;
+  background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.55) 50%, transparent 100%);
+  transform: translate3d(-150%, 0, 0) skewX(-22deg);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.fbu-premium-btn:hover:not(:disabled) {
+  transform: translateY(-1.5px);
+  filter: brightness(1.04);
+  box-shadow:
+    0 12px 28px -6px rgba(217, 119, 6, 0.58),
+    0 0 0 2px rgba(253, 224, 71, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.fbu-premium-btn:hover:not(:disabled)::after {
+  transform: translate3d(260%, 0, 0) skewX(-22deg);
+}
+
+.fbu-premium-btn:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+[data-color-theme="DARK"] .fbu-premium-btn,
+[data-color-theme="DARK"] .fbu-premium-btn * {
+  color: #3b1502 !important;
+}
+
+.fbu-premium-btn-soft {
+  border-color: rgba(217, 119, 6, 0.58) !important;
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
+  color: #78350f !important;
+  box-shadow:
+    0 4px 12px -4px rgba(217, 119, 6, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 180ms ease;
+}
+
+.fbu-premium-btn-soft:hover {
+  transform: translateY(-1px);
+  border-color: rgba(217, 119, 6, 0.9) !important;
+  box-shadow: 0 8px 18px -6px rgba(217, 119, 6, 0.34);
+}
+
+[data-color-theme="EYE_CARE"] .fbu-premium-btn-soft {
+  background: linear-gradient(135deg, #fdf8e8 0%, #f5e5ba 100%) !important;
   color: #451a03 !important;
+}
+
+[data-color-theme="DARK"] .fbu-premium-btn-soft {
+  background: linear-gradient(135deg, rgba(120, 53, 15, 0.45) 0%, rgba(30, 41, 59, 0.92) 100%) !important;
+  border-color: rgba(251, 191, 36, 0.55) !important;
+  color: #fde68a !important;
+}
+
+/* Tab chọn lớp & thanh lọc Premium */
+.fbu-premium-class-tab-active {
+  background:
+    radial-gradient(circle at 12% 0%, rgba(253, 224, 71, 0.28), transparent 55%),
+    linear-gradient(135deg, #451a03 0%, #78350f 52%, #b45309 100%) !important;
+  color: #fffbeb !important;
+  border: 1.5px solid rgba(253, 224, 71, 0.82) !important;
+  box-shadow:
+    0 12px 26px -8px rgba(180, 83, 9, 0.52),
+    inset 0 1px 0 rgba(254, 240, 138, 0.45);
+}
+
+.fbu-premium-class-tab-idle:hover {
+  border-color: rgba(217, 119, 6, 0.65) !important;
+  box-shadow: 0 8px 20px -10px rgba(217, 119, 6, 0.3) !important;
+}
+
+/* Thanh tiến độ Premium vàng ánh kim + vệt bóng chạy mượt */
+.fbu-premium-progress-track {
+  background: rgba(148, 163, 184, 0.24);
+  border: 1px solid rgba(217, 119, 6, 0.26);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.1);
+}
+
+[data-color-theme="EYE_CARE"] .fbu-premium-progress-track {
+  background: rgba(180, 154, 116, 0.26);
+  border-color: rgba(180, 83, 9, 0.28);
+}
+
+[data-color-theme="DARK"] .fbu-premium-progress-track {
+  background: rgba(30, 41, 59, 0.95);
+  border-color: rgba(251, 191, 36, 0.25);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.fbu-premium-progress-bar {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(90deg, #b45309 0%, #f59e0b 45%, #fde047 78%, #d97706 100%);
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.42);
+}
+
+.fbu-premium-progress-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.62), transparent);
+  transform: translate3d(-120%, 0, 0);
+  animation: fbuPremiumBarGloss 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Thẻ bài kiểm tra của Premium: viền vàng, bóng đổ sang, cuống navy-gold */
+.fbu-et-ticket-premium {
+  --et-ticket-border: #d97706;
+  --et-hover-border: #f59e0b;
+  box-shadow:
+    0 12px 30px -12px rgba(217, 119, 6, 0.34),
+    0 0 0 1px rgba(253, 224, 71, 0.45);
+}
+
+.fbu-et-ticket-premium:hover {
+  border-color: #f59e0b !important;
+  box-shadow:
+    0 20px 40px -14px rgba(217, 119, 6, 0.46),
+    0 0 0 2px rgba(253, 224, 71, 0.58) !important;
+}
+
+[data-color-theme="DARK"] .fbu-et-ticket-premium {
+  --et-ticket-border: #f59e0b;
+  --et-hover-border: #fde047;
+  box-shadow:
+    0 14px 34px -12px rgba(245, 158, 11, 0.32),
+    0 0 0 1px rgba(251, 191, 36, 0.35);
+}
+
+.fbu-et-ticket-premium .fbu-et-sheen-sweep {
+  background: linear-gradient(
+    110deg,
+    transparent 18%,
+    rgba(254, 240, 138, 0.52) 45%,
+    rgba(255, 255, 255, 0.42) 52%,
+    rgba(245, 158, 11, 0.2) 60%,
+    transparent 78%
+  );
+}
+
+.fbu-et-ticket-premium .fbu-et-stub {
+  background:
+    radial-gradient(circle at 90% 10%, rgba(251, 191, 36, 0.28), transparent 48%),
+    linear-gradient(155deg, #172554 0%, #312e81 48%, #78350f 100%) !important;
+}
+
+[data-color-theme="DARK"] .fbu-et-ticket-premium .fbu-et-stub {
+  background:
+    radial-gradient(circle at 90% 10%, rgba(251, 191, 36, 0.26), transparent 50%),
+    linear-gradient(155deg, #0f172a 0%, #1e1b4b 50%, #451a03 100%) !important;
+}
+
+.fbu-et-ticket-premium .fbu-et-primary-cta {
+  background: linear-gradient(135deg, #fbbf24 0%, #fde047 50%, #f59e0b 100%);
+  color: #3b1502;
+  border: 1px solid #fef9c3;
+  box-shadow: 0 6px 18px -4px rgba(251, 191, 36, 0.56);
+}
+
+.fbu-et-ticket-premium .fbu-et-primary-cta:hover {
+  background: linear-gradient(135deg, #fde047 0%, #fef08a 50%, #fbbf24 100%);
+  color: #290e01;
+}
+
+/* Hiệu ứng ngắn 1 lần khi đăng nhập / vào lớp / nộp bài điểm cao (100% CSS class, tuân thủ CSP nghiêm ngặt) */
+.fbu-premium-moment-halo {
+  background: radial-gradient(
+    circle,
+    rgba(253, 224, 71, 0.56) 0%,
+    rgba(245, 158, 11, 0.28) 54%,
+    transparent 76%
+  );
+  filter: blur(8px);
+  animation: fbuPremiumMomentHalo 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fbu-premium-moment-banner {
+  animation: fbuPremiumMomentBanner 2.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.fbu-premium-confetti-dot {
+  box-shadow: 0 0 9px rgba(253, 224, 71, 0.9);
+  animation: fbuPremiumConfettiBurst 1.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.fbu-premium-burst-star {
+  clip-path: polygon(50% 0%, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0% 50%, 38% 38%);
+}
+
+.fbu-premium-burst-p0  { --fx-x: -125px; --fx-y: -44px; --fx-r: 140deg;  width: 11px; height: 11px; background-color: #fde047; animation-delay: 0ms; }
+.fbu-premium-burst-p1  { --fx-x: -88px;  --fx-y: -78px; --fx-r: -160deg; width: 8px;  height: 8px;  background-color: #fbbf24; animation-delay: 40ms; }
+.fbu-premium-burst-p2  { --fx-x: -44px;  --fx-y: -92px; --fx-r: 190deg;  width: 12px; height: 12px; background-color: #fffbeb; animation-delay: 20ms; }
+.fbu-premium-burst-p3  { --fx-x: 8px;    --fx-y: -98px; --fx-r: -120deg; width: 9px;  height: 9px;  background-color: #f59e0b; animation-delay: 60ms; }
+.fbu-premium-burst-p4  { --fx-x: 54px;   --fx-y: -86px; --fx-r: 160deg;  width: 12px; height: 12px; background-color: #fde047; animation-delay: 30ms; }
+.fbu-premium-burst-p5  { --fx-x: 98px;   --fx-y: -70px; --fx-r: -180deg; width: 8px;  height: 8px;  background-color: #fef08a; animation-delay: 50ms; }
+.fbu-premium-burst-p6  { --fx-x: 132px;  --fx-y: -36px; --fx-r: 145deg;  width: 11px; height: 11px; background-color: #fbbf24; animation-delay: 10ms; }
+.fbu-premium-burst-p7  { --fx-x: -142px; --fx-y: 8px;   --fx-r: -135deg; width: 8px;  height: 8px;  background-color: #f59e0b; animation-delay: 70ms; }
+.fbu-premium-burst-p8  { --fx-x: 142px;  --fx-y: 12px;  --fx-r: 175deg;  width: 10px; height: 10px; background-color: #fffbeb; animation-delay: 65ms; }
+.fbu-premium-burst-p9  { --fx-x: -102px; --fx-y: 44px;  --fx-r: 110deg;  width: 7px;  height: 7px;  background-color: #fef08a; animation-delay: 85ms; }
+.fbu-premium-burst-p10 { --fx-x: 96px;   --fx-y: 46px;  --fx-r: -145deg; width: 9px;  height: 9px;  background-color: #fbbf24; animation-delay: 80ms; }
+.fbu-premium-burst-p11 { --fx-x: 0px;    --fx-y: 52px;  --fx-r: 210deg;  width: 11px; height: 11px; background-color: #fde68a; animation-delay: 45ms; }
+
+.fbu-premium-rim-flash {
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(254, 240, 138, 0.56) 48%,
+    rgba(255, 255, 255, 0.38) 54%,
+    transparent 100%
+  );
+  animation: fbuPremiumRimFlash 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .fbu-premium-page-bg {
   position: relative;
   background:
-    radial-gradient(circle at 12% 10%, rgba(251, 191, 36, 0.18), transparent 42%),
-    radial-gradient(circle at 88% 18%, rgba(245, 158, 11, 0.14), transparent 40%),
-    linear-gradient(180deg, #fffbeb 0%, #f8fafc 46%, #fefce8 100%);
+    radial-gradient(circle at 10% 8%, rgba(251, 191, 36, 0.2), transparent 40%),
+    radial-gradient(circle at 90% 16%, rgba(245, 158, 11, 0.15), transparent 38%),
+    linear-gradient(180deg, #fffdf4 0%, #f8fafc 46%, #fefce8 100%);
+}
+
+[data-color-theme="EYE_CARE"] .fbu-premium-page-bg {
+  background:
+    radial-gradient(circle at 10% 8%, rgba(217, 119, 6, 0.14), transparent 42%),
+    radial-gradient(circle at 90% 16%, rgba(180, 83, 9, 0.1), transparent 40%),
+    #f6f0e2 !important;
 }
 
 [data-color-theme="DARK"] .fbu-premium-page-bg {
   background:
-    radial-gradient(circle at 14% 12%, rgba(245, 158, 11, 0.18), transparent 45%),
-    radial-gradient(circle at 86% 20%, rgba(217, 119, 6, 0.14), transparent 42%),
+    radial-gradient(circle at 14% 10%, rgba(245, 158, 11, 0.19), transparent 44%),
+    radial-gradient(circle at 86% 18%, rgba(217, 119, 6, 0.15), transparent 42%),
     #090e1a !important;
 }
 
@@ -2304,7 +2926,16 @@ body.fbu-screen-shield-active [data-protected-print="true"] {
   .fbu-frame-mythic-glow,
   .fbu-premium-name,
   .fbu-premium-avatar-ring,
+  .fbu-premium-avatar-wrap::before,
+  .fbu-premium-avatar-glint,
   .fbu-premium-avatar-halo::before,
+  .fbu-premium-badge::after,
+  .fbu-premium-sheen-layer::after,
+  .fbu-premium-progress-bar::after,
+  .fbu-premium-moment-halo,
+  .fbu-premium-moment-banner,
+  .fbu-premium-confetti-dot,
+  .fbu-premium-rim-flash,
   .fbu-premium-starry-snow::before,
   .fbu-premium-leaderboard-card,
   .fbu-nick-sparkle,
@@ -2348,7 +2979,16 @@ body.fbu-screen-shield-active [data-protected-print="true"] {
 [data-reduce-motion="true"] .fbu-text-shimmer,
 [data-reduce-motion="true"] .fbu-premium-name,
 [data-reduce-motion="true"] .fbu-premium-avatar-ring,
+[data-reduce-motion="true"] .fbu-premium-avatar-wrap::before,
+[data-reduce-motion="true"] .fbu-premium-avatar-glint,
 [data-reduce-motion="true"] .fbu-premium-avatar-halo::before,
+[data-reduce-motion="true"] .fbu-premium-badge::after,
+[data-reduce-motion="true"] .fbu-premium-sheen-layer::after,
+[data-reduce-motion="true"] .fbu-premium-progress-bar::after,
+[data-reduce-motion="true"] .fbu-premium-moment-halo,
+[data-reduce-motion="true"] .fbu-premium-moment-banner,
+[data-reduce-motion="true"] .fbu-premium-confetti-dot,
+[data-reduce-motion="true"] .fbu-premium-rim-flash,
 [data-reduce-motion="true"] .fbu-premium-starry-snow::before,
 [data-reduce-motion="true"] .fbu-premium-leaderboard-card,
 [data-reduce-motion="true"] .fbu-nick-sparkle,

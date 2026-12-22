@@ -26,6 +26,8 @@ import { extractUnitFromExamTitle } from "@/lib/student-skill-nav";
 import type { QuestionKind } from "@/lib/parsers/types";
 import { StudentResultStatsGrid } from "@/components/StudentResultAnimatedStats";
 import { PetReactionTrigger } from "@/components/PetReactionTrigger";
+import { PremiumBadge } from "@/components/PremiumBadge";
+import { PremiumMomentEffect } from "@/components/PremiumMomentEffect";
 import { isMobileUserAgent } from "@/lib/mobile-result-mode";
 import { MobileResultDocumentFlag } from "@/components/MobileResultEffectsGate";
 import {
@@ -350,9 +352,19 @@ export default async function StudentResultPage({
       <div
         data-protected-print="true"
         data-result-lite={initialIsMobile ? "true" : undefined}
-        className="flex-1 flex flex-col bg-slate-50"
+        className={`flex-1 flex flex-col ${
+          user.isPremium ? "fbu-premium-page-bg" : "bg-slate-50"
+        }`}
       >
       <MobileResultDocumentFlag initialIsMobile={initialIsMobile} />
+      {user.isPremium && !isEssayPending && finalScore >= 8 && (
+        <PremiumMomentEffect
+          variant="high-score"
+          scopeKey={full.id}
+          score={finalScore}
+          isMobileLite={initialIsMobile}
+        />
+      )}
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6 sm:py-6">
         <div className="space-y-5">
@@ -366,12 +378,24 @@ export default async function StudentResultPage({
               currentAttemptQuestionsByType={examCountsByType}
             />
           )}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
-            <div className="flex flex-wrap items-center justify-between gap-4">
+          <div
+            className={`relative rounded-2xl border p-4 shadow-sm sm:p-8 ${
+              user.isPremium
+                ? "fbu-premium-card border-2 border-amber-400"
+                : "border-slate-200 bg-white"
+            }`}
+          >
+            {user.isPremium && (
+              <div aria-hidden="true" className="fbu-premium-sheen-layer" />
+            )}
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
               <div>
-                <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
-                  {full.exam.subject}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                    {full.exam.subject}
+                  </span>
+                  {user.isPremium && <PremiumBadge size="xs" />}
+                </div>
                 <h1 className="mt-3 text-2xl font-bold text-slate-900">
                   Kết quả: {full.exam.title}
                 </h1>
@@ -421,7 +445,11 @@ export default async function StudentResultPage({
                 </Link>
                 <Link
                   href="/student"
-                  className="inline-flex items-center justify-center rounded-xl bg-blue-700 px-3 py-2 text-center text-xs font-semibold text-white transition-all duration-150 hover:bg-blue-800 active:scale-[0.97] sm:px-4 sm:text-sm"
+                  className={`inline-flex items-center justify-center rounded-xl px-3 py-2 text-center text-xs font-semibold transition-all duration-150 active:scale-[0.97] sm:px-4 sm:text-sm ${
+                    user.isPremium
+                      ? "fbu-premium-btn font-extrabold"
+                      : "bg-blue-700 text-white hover:bg-blue-800"
+                  }`}
                 >
                   Danh sách bài
                 </Link>

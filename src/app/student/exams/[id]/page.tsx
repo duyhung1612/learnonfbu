@@ -483,7 +483,11 @@ export default async function StudentExamDetailPage({
   ];
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-50">
+    <div
+      className={`flex-1 flex flex-col ${
+        user.isPremium ? "fbu-premium-page-bg" : "bg-slate-50"
+      }`}
+    >
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6 sm:py-6 space-y-5">
         {courseNavExams.length > 0 && (
@@ -496,7 +500,13 @@ export default async function StudentExamDetailPage({
             currentAttemptQuestionsByType={examCountsByType}
           />
         )}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div
+          className={`overflow-hidden rounded-2xl border shadow-sm ${
+            user.isPremium
+              ? "border-2 border-amber-400 bg-white shadow-[0_14px_34px_-12px_rgba(217,119,6,0.34)]"
+              : "border-slate-200 bg-white"
+          }`}
+        >
           {/* Banner Ảnh bìa bài kiểm tra */}
           <div className="relative h-40 sm:h-52 w-full overflow-hidden bg-slate-100">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -557,7 +567,9 @@ export default async function StudentExamDetailPage({
             <div
               className={
                 canStart
-                  ? "rounded-2xl border border-blue-200 bg-blue-50/60 p-4 sm:p-5"
+                  ? user.isPremium
+                    ? "fbu-premium-card relative rounded-2xl border-2 p-4 sm:p-5"
+                    : "rounded-2xl border border-blue-200 bg-blue-50/60 p-4 sm:p-5"
                   : "pt-1"
               }
             >

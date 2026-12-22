@@ -1200,7 +1200,7 @@ export function NavbarClient({
                     : hasActiveOverflow && !menuOpen
                     ? "border-blue-300 bg-blue-50/60 hover:border-blue-400"
                     : user.isPremium
-                    ? "border-amber-300 bg-gradient-to-r from-amber-50/90 to-white hover:border-amber-400"
+                    ? "fbu-premium-trigger"
                     : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"
                 }`}
               >
@@ -1220,29 +1220,42 @@ export function NavbarClient({
                     />
                   )
                 )}
-                {user.avatarUrl ? (
+                {user.isPremium ? (
+                  <span className="fbu-premium-avatar-wrap">
+                    {user.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={user.avatarUrl}
+                        alt={
+                          user.role === "STUDENT"
+                            ? `${user.fullName} (Tài khoản Premium)`
+                            : user.fullName
+                        }
+                        className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-white/85"
+                      />
+                    ) : (
+                      <span
+                        data-avatar-inner="true"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-600 via-amber-700 to-amber-900 text-[11px] font-extrabold text-amber-50 ring-1 ring-amber-200/70"
+                      >
+                        {getInitials(user.fullName)}
+                      </span>
+                    )}
+                    <span aria-hidden="true" className="fbu-premium-avatar-glint h-2.5 w-2.5 -top-0.5 -right-0.5" />
+                  </span>
+                ) : user.avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={user.avatarUrl}
                     alt={
                       user.role === "STUDENT"
-                        ? `${user.fullName} (${user.isPremium ? "Tài khoản Premium" : "Tài khoản Thường"})`
+                        ? `${user.fullName} (Tài khoản Thường)`
                         : user.fullName
                     }
-                    className={`h-8 w-8 shrink-0 rounded-full object-cover ${
-                      user.isPremium
-                        ? "ring-2 ring-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.38)]"
-                        : "ring-1 ring-blue-200"
-                    }`}
+                    className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-blue-200"
                   />
                 ) : (
-                  <span
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white ${
-                      user.isPremium
-                        ? "ring-2 ring-amber-400 shadow-[0_0_8px_rgba(245,158,11,0.38)] bg-gradient-to-br from-amber-600 to-amber-800"
-                        : "bg-blue-700"
-                    }`}
-                  >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-700 text-xs font-bold text-white">
                     {getInitials(user.fullName)}
                   </span>
                 )}
@@ -1289,40 +1302,58 @@ export function NavbarClient({
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.94, y: -6 }}
                     transition={{ duration: 0.18, ease: UX_SPRING }}
-                    className="fbu-popover hidden lg:block origin-top-right absolute right-0 mt-2 w-[19.75rem] max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white shadow-2xl z-[70]"
+                    className={`fbu-popover hidden lg:block origin-top-right absolute right-0 mt-2 w-[19.75rem] max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain rounded-2xl border bg-white shadow-2xl z-[70] ${
+                      user.isPremium ? "fbu-premium-menu" : "border-slate-200"
+                    }`}
                   >
                     {/* Header thẻ tài khoản đẹp trên Laptop */}
                     <div
                       className={`border-b border-slate-100 p-3.5 ${
                         user.isPremium
-                          ? "bg-gradient-to-br from-amber-50 via-yellow-50/70 to-white"
+                          ? "fbu-premium-menu-header"
                           : "bg-gradient-to-br from-blue-50/90 via-indigo-50/50 to-white"
                       }`}
                     >
-                      <div className="flex items-center gap-3">
-                        {user.avatarUrl ? (
+                      {user.isPremium && (
+                        <div aria-hidden="true" className="fbu-premium-sheen-layer" />
+                      )}
+                      <div className="relative z-10 flex items-center gap-3">
+                        {user.isPremium ? (
+                          <span className="fbu-premium-avatar-wrap">
+                            {user.avatarUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={user.avatarUrl}
+                                alt={
+                                  user.role === "STUDENT"
+                                    ? `${user.fullName} (Tài khoản Premium)`
+                                    : user.fullName
+                                }
+                                className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-white/90"
+                              />
+                            ) : (
+                              <span
+                                data-avatar-inner="true"
+                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-600 via-amber-700 to-amber-900 text-sm font-extrabold text-amber-50 ring-1 ring-amber-200/75"
+                              >
+                                {getInitials(user.fullName)}
+                              </span>
+                            )}
+                            <span aria-hidden="true" className="fbu-premium-avatar-glint" />
+                          </span>
+                        ) : user.avatarUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
                             src={user.avatarUrl}
                             alt={
                               user.role === "STUDENT"
-                                ? `${user.fullName} (${user.isPremium ? "Tài khoản Premium" : "Tài khoản Thường"})`
+                                ? `${user.fullName} (Tài khoản Thường)`
                                 : user.fullName
                             }
-                            className={`h-11 w-11 shrink-0 rounded-full object-cover shadow-xs ${
-                              user.isPremium
-                                ? "ring-2 ring-amber-400"
-                                : "ring-2 ring-blue-200"
-                            }`}
+                            className="h-11 w-11 shrink-0 rounded-full object-cover shadow-xs ring-2 ring-blue-200"
                           />
                         ) : (
-                          <span
-                            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-extrabold text-white shadow-xs ${
-                              user.isPremium
-                                ? "bg-gradient-to-br from-amber-500 to-orange-600 ring-2 ring-amber-300"
-                                : "bg-gradient-to-br from-blue-600 to-indigo-700 ring-2 ring-blue-200"
-                            }`}
-                          >
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-indigo-700 text-sm font-extrabold text-white shadow-xs ring-2 ring-blue-200">
                             {getInitials(user.fullName)}
                           </span>
                         )}
@@ -1352,7 +1383,7 @@ export function NavbarClient({
 
                       {/* 3 chỉ số nhanh: Điểm TB, Chuỗi học, Xu Chăm (ẩn với Quản trị viên) */}
                       {user.role !== "ADMIN" && (
-                        <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-center">
+                        <div className="relative z-10 mt-2.5 grid grid-cols-3 gap-1.5 text-center">
                           <div className="min-w-0 rounded-xl border border-blue-200/70 bg-white/90 px-1.5 py-1.5">
                             <div className="whitespace-nowrap text-[10px] font-semibold text-slate-500">
                               {user.role === "STUDENT" ? "Điểm TB" : "Điểm Chăm"}
@@ -1851,7 +1882,9 @@ export function NavbarClient({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -10, scale: 0.96 }}
             transition={{ duration: 0.18, ease: UX_SPRING }}
-            className="fbu-popover no-print fixed right-2.5 top-[calc(3.85rem+env(safe-area-inset-top,0px))] z-50 max-h-[calc(100dvh-9.35rem-env(safe-area-inset-bottom,0px))] w-[min(22rem,calc(100vw-1.25rem))] origin-top-right overflow-y-auto overflow-x-hidden overscroll-contain rounded-3xl border border-slate-200 bg-white shadow-2xl lg:hidden"
+            className={`fbu-popover no-print fixed right-2.5 top-[calc(3.85rem+env(safe-area-inset-top,0px))] z-50 max-h-[calc(100dvh-9.35rem-env(safe-area-inset-bottom,0px))] w-[min(22rem,calc(100vw-1.25rem))] origin-top-right overflow-y-auto overflow-x-hidden overscroll-contain rounded-3xl border bg-white shadow-2xl lg:hidden ${
+              user?.isPremium ? "fbu-premium-menu" : "border-slate-200"
+            }`}
           >
             {user ? (
               <div>
@@ -1859,17 +1892,24 @@ export function NavbarClient({
                 <div
                   className={`relative overflow-hidden px-4 pt-4 pb-3.5 ${
                     user.isPremium
-                      ? "bg-gradient-to-br from-amber-500 via-orange-500 to-amber-600 text-white"
+                      ? "fbu-premium-mobile-hero"
                       : "bg-gradient-to-br from-blue-700 via-indigo-600 to-violet-600 text-white"
                   }`}
                 >
+                  {user.isPremium && (
+                    <div aria-hidden="true" className="fbu-premium-sheen-layer" />
+                  )}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute -top-12 -right-10 h-36 w-36 rounded-full bg-white/15"
+                    className={`pointer-events-none absolute -top-12 -right-10 h-36 w-36 rounded-full ${
+                      user.isPremium ? "bg-amber-300/15" : "bg-white/15"
+                    }`}
                   />
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute -bottom-14 -left-10 h-32 w-32 rounded-full bg-white/10"
+                    className={`pointer-events-none absolute -bottom-14 -left-10 h-32 w-32 rounded-full ${
+                      user.isPremium ? "bg-yellow-200/10" : "bg-white/10"
+                    }`}
                   />
 
                   <button
@@ -1888,36 +1928,49 @@ export function NavbarClient({
                     className="relative z-10 flex items-center gap-3.5 pr-10"
                   >
                     <div className="relative shrink-0">
-                      {user.avatarUrl ? (
+                      {user.isPremium ? (
+                        <span className="fbu-premium-avatar-wrap fbu-premium-avatar-wrap-lg">
+                          {user.avatarUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={user.avatarUrl}
+                              alt={
+                                user.role === "STUDENT"
+                                  ? `${user.fullName} (Tài khoản Premium)`
+                                  : user.fullName
+                              }
+                              className="h-14 w-14 rounded-full object-cover shadow-lg ring-1 ring-amber-100/80"
+                            />
+                          ) : (
+                            <span
+                              data-avatar-inner="true"
+                              className="flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-amber-600 via-amber-800 to-[#2a1203] text-lg font-black text-amber-50 shadow-lg ring-1 ring-amber-200/70"
+                            >
+                              {getInitials(user.fullName)}
+                            </span>
+                          )}
+                          <span aria-hidden="true" className="fbu-premium-avatar-glint" />
+                        </span>
+                      ) : user.avatarUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={user.avatarUrl}
                           alt={
                             user.role === "STUDENT"
-                              ? `${user.fullName} (${user.isPremium ? "Tài khoản Premium" : "Tài khoản Thường"})`
+                              ? `${user.fullName} (Tài khoản Thường)`
                               : user.fullName
                           }
-                          className={`h-16 w-16 rounded-full object-cover shadow-lg ${
-                            user.isPremium
-                              ? "ring-3 ring-amber-200"
-                              : "ring-3 ring-white/85"
-                          }`}
+                          className="h-16 w-16 rounded-full object-cover shadow-lg ring-3 ring-white/85"
                         />
                       ) : (
-                        <span
-                          className={`flex h-16 w-16 items-center justify-center rounded-full text-xl font-black text-white shadow-lg ${
-                            user.isPremium
-                              ? "bg-gradient-to-br from-amber-600 to-orange-700 ring-3 ring-amber-200"
-                              : "bg-white/20 ring-3 ring-white/80 backdrop-blur-xs"
-                          }`}
-                        >
+                        <span className="flex h-16 w-16 items-center justify-center rounded-full bg-white/20 text-xl font-black text-white shadow-lg ring-3 ring-white/80 backdrop-blur-xs">
                           {getInitials(user.fullName)}
                         </span>
                       )}
                       {user.isPremium && (
                         <span
                           aria-hidden="true"
-                          className="absolute -right-1 -bottom-0.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-amber-400 text-amber-950 shadow-sm"
+                          className="absolute -right-0.5 -bottom-0.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#3b1502] bg-gradient-to-br from-yellow-200 via-amber-400 to-amber-600 text-[#3b1502] shadow-sm"
                         >
                           <Crown className="h-3.5 w-3.5" />
                         </span>
@@ -1926,7 +1979,13 @@ export function NavbarClient({
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-base font-extrabold leading-tight text-white break-words drop-shadow-2xs">
+                        <span
+                          className={`text-base font-extrabold leading-tight break-words ${
+                            user.isPremium
+                              ? "fbu-premium-name fbu-premium-name-on-dark"
+                              : "text-white drop-shadow-2xs"
+                          }`}
+                        >
                           {user.fullName}
                         </span>
                         {user.isPremium && <PremiumBadge size="xs" />}

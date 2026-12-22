@@ -26,6 +26,7 @@ import type {
 import { StudentExamCard } from "./StudentExamCard";
 import { PageFadeIn, StaggerCard, UX_SPRING } from "./MotionPrimitives";
 import { BatchDeadlineCountdown } from "./BatchDeadlineCountdown";
+import { PremiumMomentEffect } from "./PremiumMomentEffect";
 
 type ClassTodoFilter = "ALL" | "DO_NOW" | "UNCOMPLETED" | "UPCOMING" | "DONE";
 type RevealMenuTab = "ALL" | RevealModeKey;
@@ -64,6 +65,7 @@ export function StudentClassesClient({
   initialClassId,
   headerSection,
   purchaseSection,
+  isPremium = false,
 }: {
   classes: StudentEnrolledClassInfo[];
   exams: NormalizedStudentExamItem[];
@@ -71,6 +73,7 @@ export function StudentClassesClient({
   initialClassId?: string;
   headerSection?: React.ReactNode;
   purchaseSection?: React.ReactNode;
+  isPremium?: boolean;
 }) {
   const [selectedClassId, setSelectedClassId] = useState(
     (initialClassId && classes.some((c) => c.classId === initialClassId)
@@ -297,14 +300,22 @@ export function StudentClassesClient({
                       }}
                       className={`group flex h-full min-h-[72px] w-full min-w-0 flex-col items-start gap-2.5 rounded-2xl px-3.5 py-3 text-left transition-all duration-200 sm:flex-row sm:items-center sm:gap-3 sm:px-4 ${
                         active
-                          ? "bg-blue-700 bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-md shadow-blue-700/15 ring-2 ring-blue-200/80"
+                          ? isPremium
+                            ? "fbu-premium-class-tab-active"
+                            : "bg-blue-700 bg-gradient-to-br from-blue-600 to-blue-700 text-white shadow-md shadow-blue-700/15 ring-2 ring-blue-200/80"
+                          : isPremium
+                          ? "fbu-premium-class-tab-idle border border-amber-200/80 bg-white text-slate-700 shadow-xs hover:-translate-y-0.5 hover:bg-amber-50/45"
                           : "border border-slate-200/80 bg-white text-slate-700 shadow-xs hover:-translate-y-0.5 hover:border-blue-300 hover:bg-blue-50/40 hover:shadow-sm"
                       }`}
                     >
                       <span
                         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105 ${
                           active
-                            ? "bg-white/20 text-white ring-1 ring-white/25"
+                            ? isPremium
+                              ? "bg-amber-300/20 text-yellow-200 ring-1 ring-amber-200/45"
+                              : "bg-white/20 text-white ring-1 ring-white/25"
+                            : isPremium
+                            ? "border border-amber-200/90 bg-amber-50 text-amber-700 group-hover:border-amber-400"
                             : "border border-slate-200/80 bg-slate-100 text-slate-600 group-hover:border-blue-200/80 group-hover:bg-blue-100 group-hover:text-blue-700"
                         }`}
                       >
@@ -320,7 +331,11 @@ export function StudentClassesClient({
                         </span>
                         <span
                           className={`mt-0.5 block break-words text-[11px] font-medium leading-snug ${
-                            active ? "text-blue-100" : "text-slate-500"
+                            active
+                              ? isPremium
+                                ? "text-amber-100/90"
+                                : "text-blue-100"
+                              : "text-slate-500"
                           }`}
                         >
                           {cls.name}
@@ -333,13 +348,38 @@ export function StudentClassesClient({
             )}
 
       {/* Phần trên của Lớp: Thông tin lớp + 4 thẻ phân loại trạng thái */}
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6 space-y-5">
-        <div className="space-y-4">
+      <section
+        className={`relative rounded-2xl border p-4 shadow-sm sm:p-6 space-y-5 ${
+          isPremium
+            ? "fbu-premium-card border-2 border-amber-400"
+            : "border-slate-200/80 bg-white"
+        }`}
+      >
+        {isPremium && (
+          <>
+            <div aria-hidden="true" className="fbu-premium-sheen-layer" />
+            <PremiumMomentEffect
+              variant="enter-class"
+              scopeKey={activeClass.classId}
+            />
+          </>
+        )}
+        <div className="relative z-10 space-y-4">
           {/* Hàng tiêu đề lớp */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3">
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-700 px-3 py-1.5 font-mono text-xs font-extrabold tracking-wide text-white shadow-xs">
-                <GraduationCap className="h-3.5 w-3.5 shrink-0 text-blue-100" />
+              <span
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 font-mono text-xs font-extrabold tracking-wide shadow-xs ${
+                  isPremium
+                    ? "fbu-premium-badge"
+                    : "bg-blue-700 text-white"
+                }`}
+              >
+                <GraduationCap
+                  className={`h-3.5 w-3.5 shrink-0 ${
+                    isPremium ? "" : "text-blue-100"
+                  }`}
+                />
                 {activeClass.code}
               </span>
               <h2 className="min-w-0 text-lg font-extrabold leading-snug tracking-tight text-slate-900 sm:text-xl">
@@ -632,7 +672,11 @@ export function StudentClassesClient({
                       <motion.span
                         layoutId="student-class-menu-pill"
                         transition={{ duration: 0.28, ease: UX_SPRING }}
-                        className="absolute inset-0 rounded-lg bg-blue-700 shadow-xs"
+                        className={`absolute inset-0 rounded-lg shadow-xs ${
+                          isPremium
+                            ? "fbu-premium-class-tab-active"
+                            : "bg-blue-700"
+                        }`}
                       />
                     )}
                     <span className="relative z-10 flex items-center justify-between gap-1.5 text-xs font-bold">

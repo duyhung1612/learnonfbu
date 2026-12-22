@@ -29,12 +29,17 @@ export default async function StudentClassesPage({
   });
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-50">
+    <div
+      className={`flex-1 flex flex-col ${
+        user.isPremium ? "fbu-premium-page-bg" : "bg-slate-50"
+      }`}
+    >
       <StudentClassesClient
         classes={classes}
         exams={exams}
         enrollmentRequests={enrollmentRequests}
         initialClassId={typeof sp.classId === "string" ? sp.classId : undefined}
+        isPremium={Boolean(user.isPremium)}
         headerSection={
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -45,7 +50,11 @@ export default async function StudentClassesPage({
             </div>
             <Link
               href="/student"
-              className="inline-flex min-h-[38px] w-full items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-center text-xs font-semibold text-slate-700 hover:bg-slate-100 sm:min-h-0 sm:w-auto"
+              className={`inline-flex min-h-[38px] w-full items-center justify-center rounded-xl border px-4 py-2 text-center text-xs font-semibold sm:min-h-0 sm:w-auto ${
+                user.isPremium
+                  ? "fbu-premium-btn-soft font-bold"
+                  : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+              }`}
             >
               Xem tất cả bài kiểm tra →
             </Link>

@@ -153,27 +153,53 @@ function AvatarCircle({
       : "h-10 w-10 text-xs";
   const initials = getInitials(fullName);
 
+  if (isPremium) {
+    return (
+      <span
+        className={`fbu-premium-avatar-wrap ${
+          size === "lg" ? "fbu-premium-avatar-wrap-lg" : ""
+        }`}
+      >
+        {avatarUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={avatarUrl}
+            alt={fullName}
+            className={`${cls} shrink-0 rounded-full object-cover ring-1 ring-white/90`}
+          />
+        ) : (
+          <span
+            data-avatar-inner="true"
+            className={`${cls} inline-flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-amber-600 via-amber-700 to-amber-950 font-bold text-amber-50 ring-1 ring-amber-200/75`}
+          >
+            {initials || "F"}
+          </span>
+        )}
+        {size !== "xs" && (
+          <span
+            aria-hidden="true"
+            className={`fbu-premium-avatar-glint ${
+              size === "sm" ? "h-2.5 w-2.5 -top-0.5 -right-0.5" : ""
+            }`}
+          />
+        )}
+      </span>
+    );
+  }
+
   if (avatarUrl) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={avatarUrl}
         alt={fullName}
-        className={`${cls} shrink-0 rounded-full object-cover ${
-          isPremium
-            ? "fbu-premium-avatar-ring ring-2 ring-amber-400"
-            : "ring-2 ring-white shadow-xs"
-        }`}
+        className={`${cls} shrink-0 rounded-full object-cover ring-2 ring-white shadow-xs`}
       />
     );
   }
   return (
     <span
-      className={`${cls} inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white shadow-xs ring-2 ring-white ${
-        isPremium
-          ? "fbu-premium-avatar-ring bg-gradient-to-br from-amber-500 to-amber-700"
-          : "bg-blue-700"
-      }`}
+      className={`${cls} inline-flex shrink-0 items-center justify-center rounded-full font-bold text-white shadow-xs ring-2 ring-white bg-blue-700`}
     >
       {initials || "F"}
     </span>
@@ -669,7 +695,10 @@ export function LeaderboardClient(props: Props) {
                   : "border-blue-300 bg-white"
               }`}
             >
-              <div className="rounded-xl bg-white/94 p-3 text-slate-900 shadow-2xs space-y-2">
+              {mine.isPremium && (
+                <div aria-hidden="true" className="fbu-premium-sheen-layer" />
+              )}
+              <div className="relative z-10 rounded-xl bg-white/94 p-3 text-slate-900 shadow-2xs space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-bold uppercase text-slate-500">
                     Thứ hạng của bạn ({periodLabel})
@@ -1095,12 +1124,15 @@ export function LeaderboardClient(props: Props) {
                   )}
 
                   <div
-                    className={`fbu-lb-card-surface rounded-t-2xl border-2 border-b-0 bg-white/95 p-3.5 sm:p-4 text-center space-y-2.5 backdrop-blur-xs ${cardFrameStyle} ${
+                    className={`fbu-lb-card-surface relative overflow-hidden rounded-t-2xl border-2 border-b-0 bg-white/95 p-3.5 sm:p-4 text-center space-y-2.5 backdrop-blur-xs ${cardFrameStyle} ${
                       item.isPremium
                         ? "fbu-premium-leaderboard-card ring-2 ring-amber-400/85"
                         : ""
                     }`}
                   >
+                    {item.isPremium && (
+                      <div aria-hidden="true" className="fbu-premium-sheen-layer" />
+                    )}
                     {/* Sân khấu nhân vật mang NỀN TRANG CÁ NHÂN của từng sinh viên + Ảnh đại diện tách khỏi Thú cưng */}
                     <div
                       data-testid={`leaderboard-top-profile-bg-${rank}`}

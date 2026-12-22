@@ -1340,6 +1340,9 @@ export function StudentProfileClient(props: ProfileProps) {
             data-testid={isStudent ? "student-identity-card" : "staff-identity-card"}
             className={`relative flex flex-col gap-5 w-full min-w-0 max-w-full box-border rounded-2xl p-4 sm:p-6 transition-shadow duration-300 ${profileCardSurfaceClass}`}
           >
+        {isPremium && isStudent && (
+          <div aria-hidden="true" className="fbu-premium-sheen-layer" />
+        )}
         {needsProfileCheck && (
           <div
             role="status"
@@ -1401,12 +1404,14 @@ export function StudentProfileClient(props: ProfileProps) {
         )}
 
         {/* Khung đầu trang gọn gàng, căn đều toàn bộ chiều ngang */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-6">
+        <div className="relative z-10 grid grid-cols-1 gap-4 md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-6">
           <div className="relative h-16 w-16 shrink-0 sm:h-[72px] sm:w-[72px]">
             <label
               title="Bấm vào ảnh đại diện để chọn hoặc thay ảnh"
               data-testid="profile-avatar-picker"
-              className="group relative block h-full w-full cursor-pointer rounded-full focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-2 scroll-mb-40"
+              className={`group relative flex h-full w-full cursor-pointer items-center justify-center rounded-full focus-within:ring-2 focus-within:ring-blue-500 focus-within:ring-offset-2 scroll-mb-40 ${
+                isPremium ? "fbu-premium-avatar-wrap fbu-premium-avatar-wrap-lg" : ""
+              }`}
             >
               {avatarUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -1421,12 +1426,13 @@ export function StudentProfileClient(props: ProfileProps) {
                   data-account-tier={isStudent ? (isPremium ? "premium" : "standard") : "staff"}
                   className={`h-full w-full rounded-full object-cover transition group-hover:brightness-90 ${
                     isPremium
-                      ? "fbu-premium-avatar-ring"
+                      ? "ring-1 ring-white/90"
                       : "ring-2 ring-blue-200"
                   }`}
                 />
               ) : (
                 <div
+                  data-avatar-inner="true"
                   data-testid="profile-overview-avatar-fallback"
                   data-account-tier={isStudent ? (isPremium ? "premium" : "standard") : "staff"}
                   aria-label={
@@ -1436,7 +1442,7 @@ export function StudentProfileClient(props: ProfileProps) {
                   }
                   className={`flex h-full w-full items-center justify-center rounded-full text-xl font-extrabold text-white transition group-hover:brightness-95 ${
                     isPremium
-                      ? "fbu-premium-avatar-ring bg-gradient-to-br from-amber-600 to-amber-800"
+                      ? "bg-gradient-to-br from-amber-600 via-amber-700 to-amber-950 text-amber-50 ring-1 ring-amber-200/75"
                       : "bg-blue-700 ring-2 ring-blue-200"
                   }`}
                 >
@@ -1444,9 +1450,13 @@ export function StudentProfileClient(props: ProfileProps) {
                 </div>
               )}
 
+              {isPremium && (
+                <span aria-hidden="true" className="fbu-premium-avatar-glint" />
+              )}
+
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-slate-900/45 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-full bg-slate-900/45 text-white opacity-0 transition-opacity group-hover:opacity-100"
               >
                 <Camera className="h-5 w-5" />
               </span>

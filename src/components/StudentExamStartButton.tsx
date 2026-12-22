@@ -108,7 +108,11 @@ export function StudentExamStartButton(props: {
 
       {effectiveCanStart ? (
         <div className="space-y-2.5">
-          <div className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-blue-200/80 bg-white/80 px-3.5 py-2 text-xs font-semibold text-slate-700">
+          <div
+            className={`inline-flex flex-wrap items-center gap-2 rounded-xl border bg-white/80 px-3.5 py-2 text-xs font-semibold text-slate-700 ${
+              props.isPremium ? "border-amber-300/90 shadow-2xs" : "border-blue-200/80"
+            }`}
+          >
             <span
               data-testid="exam-detail-daily-attempts-badge"
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
@@ -124,7 +128,7 @@ export function StudentExamStartButton(props: {
                 : formatDailyRemainingText(remainingToday, dailyMax)}
             </span>
             {props.isPremium && (
-              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+              <span className="fbu-premium-badge rounded-full px-2 py-0.5 text-[10px] font-extrabold">
                 ★ Premium
               </span>
             )}
@@ -139,7 +143,11 @@ export function StudentExamStartButton(props: {
               onClick={handleStart}
               disabled={loading}
               data-testid="exam-start-button"
-              className="inline-flex w-full items-center justify-center gap-2.5 rounded-2xl bg-blue-700 px-10 py-4 text-lg font-extrabold text-white shadow-md transition-all duration-150 hover:bg-blue-800 active:scale-[0.98] disabled:opacity-60 sm:w-auto sm:min-w-[320px]"
+              className={`inline-flex w-full items-center justify-center gap-2.5 rounded-2xl px-10 py-4 text-lg font-extrabold shadow-md transition-all duration-150 active:scale-[0.98] disabled:opacity-60 sm:w-auto sm:min-w-[320px] ${
+                props.isPremium
+                  ? "fbu-premium-btn"
+                  : "bg-blue-700 text-white hover:bg-blue-800"
+              }`}
             >
               {loading ? (
                 <Loader2 className="h-6 w-6 animate-spin" />

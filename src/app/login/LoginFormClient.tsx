@@ -21,6 +21,7 @@ import {
 import { AuthFlipCard, useCardFlipNav } from "@/components/AuthFlipCard";
 import { UX_SPRING } from "@/components/MotionPrimitives";
 import { ThemeModeSwitcher } from "@/components/ColorThemeProvider";
+import { markPremiumLoginWelcome } from "@/components/PremiumMomentEffect";
 import { resolveZaloChatHref } from "@/lib/cskh";
 import {
   IS_TURNSTILE_CLIENT_ENABLED,
@@ -103,6 +104,9 @@ export function LoginFormClient({
 
       setLoading(false);
       setLoginSuccess(true);
+      if (data?.user?.isPremium) {
+        markPremiumLoginWelcome();
+      }
       const nextReduce = Boolean(data?.user?.reduceMotion);
       if (typeof document !== "undefined") {
         if (nextReduce) {
