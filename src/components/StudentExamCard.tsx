@@ -12,6 +12,7 @@ import {
   Clock,
   Eye,
   GitCompareArrows,
+  GraduationCap,
   Headphones,
   Layers,
   Lock,
@@ -131,10 +132,7 @@ function renderPrimarySkillIcon(skill: PrimaryTicketSkill, className: string) {
   }
 }
 
-function resolvePrimarySkill(exam: StudentExamCardData): {
-  primarySkill: PrimaryTicketSkill;
-  activeSkillsSummary: string | null;
-} {
+function resolvePrimarySkill(exam: StudentExamCardData): PrimaryTicketSkill {
   const counts = exam.questionCountsByType ?? {};
   const sectionSet = new Set(exam.sectionTypes ?? []);
   const activeParts = FIVE_SKILLS_SHORT.map((s) => {
@@ -143,38 +141,28 @@ function resolvePrimarySkill(exam: StudentExamCardData): {
     return { ...s, count, active };
   }).filter((p) => p.active);
 
-  const summary =
-    activeParts.length > 0
-      ? `${activeParts.length === 5 ? "Đủ 5 phần: " : ""}${activeParts
-          .map((p) => (p.count > 0 ? `${p.shortLabel} (${p.count})` : p.shortLabel))
-          .join(" · ")}`
-      : null;
-
   if (activeParts.length >= 4) {
-    return { primarySkill: "BALANCED", activeSkillsSummary: summary };
+    return "BALANCED";
   }
   if (activeParts.length === 0) {
     const fallbackText = `${exam.title} ${exam.subject}`.toLowerCase();
     if (/nghe|listening/.test(fallbackText)) {
-      return { primarySkill: "LISTENING", activeSkillsSummary: null };
+      return "LISTENING";
     }
     if (/tự luận|writing|essay/.test(fallbackText)) {
-      return { primarySkill: "ESSAY", activeSkillsSummary: null };
+      return "ESSAY";
     }
     if (/đọc|reading/.test(fallbackText)) {
-      return { primarySkill: "READING", activeSkillsSummary: null };
+      return "READING";
     }
     if (/nối|matching/.test(fallbackText)) {
-      return { primarySkill: "MATCHING", activeSkillsSummary: null };
+      return "MATCHING";
     }
-    return { primarySkill: "MULTIPLE_CHOICE", activeSkillsSummary: null };
+    return "MULTIPLE_CHOICE";
   }
 
   const top = [...activeParts].sort((a, b) => b.count - a.count)[0];
-  return {
-    primarySkill: top.key,
-    activeSkillsSummary: summary,
-  };
+  return top.key;
 }
 
 function resolveUnitDisplay(exam: StudentExamCardData): {
@@ -272,10 +260,7 @@ export function StudentExamCard({
     };
   }, []);
 
-  const { primarySkill, activeSkillsSummary } = useMemo(
-    () => resolvePrimarySkill(exam),
-    [exam]
-  );
+  const primarySkill = useMemo(() => resolvePrimarySkill(exam), [exam]);
   const unitInfo = useMemo(() => resolveUnitDisplay(exam), [exam]);
   const publishMeta = getExamPublishStatusLabel({
     status: exam.status,
@@ -387,6 +372,21 @@ export function StudentExamCard({
           (scoreRingCircumference * (1 - clampedScore / 10)).toFixed(2)
         )
       : scoreRingCircumference;
+
+  const scoreSummaryMeta = useMemo(() => {
+    if (exam.bestScore !== null) {
+      return exam.bestScore >= 5
+        ? { label: "Đạt yêu cầu", cls: "text-emerald-200" }
+        : { label: "Cần luyện thêm", cls: "text-amber-200" };
+    }
+    if (exam.hasPendingEssayReview) {
+      return { label: "Chờ chấm tự luận", cls: "text-indigo-100" };
+    }
+    if (exam.submittedCount > 0) {
+      return { label: "Chưa có điểm", cls: "text-white" };
+    }
+    return { label: "Chưa làm bài", cls: "text-white" };
+  }, [exam.bestScore, exam.hasPendingEssayReview, exam.submittedCount]);
 
   const activeSeason: ExamTicketSeasonTheme =
     seasonalThemeOverride !== undefined
@@ -530,14 +530,14 @@ export function StudentExamCard({
                 : activeSeason
                 ? "fbu-et-frosted-card"
                 : "fbu-et-frosted-default"
-            } relative z-10 flex flex-col justify-between gap-2.5 rounded-xl px-4 py-3 sm:px-5 sm:py-3.5`}
+            } @container relative z-10 flex flex-col justify-between gap-3 rounded-xl px-4 py-3.5 sm:px-5 sm:py-4`}
           >
-            {/* Hàng trên cùng ít nhãn: 1 trạng thái chính + (sắp hết hạn / mùa) + lớp dạng text */}
+            {/* Hàng trên cùng: trạng thái chính bên trái + nhãn mùa gọn góc phải */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span
                   data-testid="ticket-primary-status"
-                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${primaryStatusMeta.badgeCls}`}
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-extrabold ${primaryStatusMeta.badgeCls}`}
                 >
                   {primaryStatusMeta.code === "LOCKED" && (
                     <Lock className="h-3 w-3 shrink-0" />
@@ -551,102 +551,115 @@ export function StudentExamCard({
                 {isExpiringSoon && (
                   <span
                     data-testid="ticket-expiring-badge"
-                    className="inline-flex items-center gap-1 rounded-full border border-orange-300 bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-orange-900"
+                    className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-orange-300 bg-orange-100 px-2.5 py-0.5 text-[11px] font-extrabold text-orange-900"
                   >
                     <AlertTriangle className="h-3 w-3 shrink-0 text-orange-600" />
                     <span>Sắp hết hạn</span>
                   </span>
                 )}
-
-                {classLineText && (
-                  <span className="break-normal [overflow-wrap:normal] text-xs font-semibold text-slate-600">
-                    {classLineText}
-                  </span>
-                )}
               </div>
 
-              <SeasonalTicketChip season={activeSeason} />
+              {activeSeason && (
+                <div className="ml-auto shrink-0">
+                  <SeasonalTicketChip season={activeSeason} />
+                </div>
+              )}
             </div>
 
-            {/* Tên đề lớn, đậm, rõ */}
-            <h3 className="min-h-[2.75rem] text-base font-extrabold leading-snug tracking-tight break-words [overflow-wrap:anywhere] sm:min-h-0 sm:text-xl">
-              <Link
-                href={`/student/exams/${exam.id}`}
-                title={exam.title}
-                className="fbu-et-title transition-colors"
-              >
-                {exam.title}
-              </Link>
-            </h3>
+            {/* Nhóm lớp học + tên đề rõ thứ bậc */}
+            <div className="space-y-1">
+              {exam.classLabels.length > 0 && (
+                <div
+                  title={classLineText}
+                  className="flex min-w-0 items-center gap-1.5 text-[11.5px] font-medium text-slate-600"
+                >
+                  <GraduationCap className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                  <span className="min-w-0 truncate">
+                    {exam.classLabels.map((c, idx) => (
+                      <span key={`${c.code}-${idx}`}>
+                        {idx > 0 && (
+                          <span className="mx-1.5 text-slate-300">·</span>
+                        )}
+                        <span className="font-mono font-bold text-slate-700">
+                          {c.code}
+                        </span>
+                        {c.name && c.name !== c.code && (
+                          <span> · {c.name}</span>
+                        )}
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              )}
 
-            {/* 4 thông số chính rõ ràng: Số câu · Phút · Lượt hôm nay · Điểm cao nhất */}
-            <div className="grid grid-cols-2 gap-1.5 text-xs sm:flex sm:flex-wrap sm:items-center sm:gap-2">
-              <span className="fbu-et-stat-chip inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold sm:w-auto sm:justify-start sm:py-1">
-                <BookOpenCheck className="h-3.5 w-3.5 shrink-0 text-blue-600" />
-                <span>
-                  <strong className="font-extrabold tabular-nums">
-                    {exam.questionCount}
-                  </strong>{" "}
-                  câu
-                </span>
-              </span>
+              <h3 className="text-base font-extrabold leading-snug tracking-tight break-words [overflow-wrap:anywhere] sm:text-xl">
+                <Link
+                  href={`/student/exams/${exam.id}`}
+                  title={exam.title}
+                  className="fbu-et-title transition-colors"
+                >
+                  {exam.title}
+                </Link>
+              </h3>
+            </div>
 
-              <span className="fbu-et-stat-chip inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold sm:w-auto sm:justify-start sm:py-1">
-                <Clock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                <span>
-                  <strong className="font-extrabold tabular-nums">
-                    {exam.durationMinutes}
-                  </strong>{" "}
-                  phút
-                </span>
-              </span>
+            {/* 4 ô thông số chia đều: Số câu · Thời gian · Còn lượt · Điểm cao */}
+            <div className="grid grid-cols-2 gap-2 @[420px]:grid-cols-4">
+              <div className="fbu-et-stat-chip flex min-w-0 flex-col justify-center rounded-xl px-2.5 py-2">
+                <div className="flex items-center gap-1 text-[10px] font-semibold leading-none text-slate-500">
+                  <BookOpenCheck className="h-3 w-3 shrink-0 text-blue-600" />
+                  <span className="truncate">Số câu</span>
+                </div>
+                <div className="mt-1 truncate text-[13px] font-extrabold leading-tight tabular-nums">
+                  {exam.questionCount} câu
+                </div>
+              </div>
 
-              <span
-                className="fbu-et-stat-chip inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold sm:w-auto sm:justify-start sm:py-1"
+              <div className="fbu-et-stat-chip flex min-w-0 flex-col justify-center rounded-xl px-2.5 py-2">
+                <div className="flex items-center gap-1 text-[10px] font-semibold leading-none text-slate-500">
+                  <Clock className="h-3 w-3 shrink-0 text-amber-600" />
+                  <span className="truncate">Thời gian</span>
+                </div>
+                <div className="mt-1 truncate text-[13px] font-extrabold leading-tight tabular-nums">
+                  {exam.durationMinutes} phút
+                </div>
+              </div>
+
+              <div
+                className="fbu-et-stat-chip flex min-w-0 flex-col justify-center rounded-xl px-2.5 py-2"
                 title={`${formatDailyRemainingText(remainingToday, dailyMax)} (${resetHintText}, không cộng dồn). Tổng lượt đã nộp tất cả ngày: ${exam.submittedCount}.`}
               >
-                <RotateCcw className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
-                <span>
-                  Còn{" "}
-                  <strong className="font-extrabold tabular-nums">
-                    {remainingToday}/{dailyMax}
-                  </strong>{" "}
-                  lượt
-                </span>
-              </span>
+                <div className="flex items-center gap-1 text-[10px] font-semibold leading-none text-slate-500">
+                  <RotateCcw className="h-3 w-3 shrink-0 text-indigo-600" />
+                  <span className="truncate">Còn lượt</span>
+                </div>
+                <div className="mt-1 truncate text-[13px] font-extrabold leading-tight tabular-nums">
+                  {remainingToday}/{dailyMax} lượt
+                </div>
+              </div>
 
-              <span className="fbu-et-stat-chip inline-flex w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 font-semibold sm:w-auto sm:justify-start sm:py-1">
-                <Award className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                <span>
-                  Điểm{" "}
-                  <strong className="font-extrabold tabular-nums">
-                    {exam.bestScore !== null ? `${exam.bestScore}/10` : "--"}
-                  </strong>
-                </span>
-              </span>
+              <div className="fbu-et-stat-chip flex min-w-0 flex-col justify-center rounded-xl px-2.5 py-2">
+                <div className="flex items-center gap-1 text-[10px] font-semibold leading-none text-slate-500">
+                  <Award className="h-3 w-3 shrink-0 text-emerald-600" />
+                  <span className="truncate">Điểm cao</span>
+                </div>
+                <div className="mt-1 truncate text-[13px] font-extrabold leading-tight tabular-nums">
+                  {exam.bestScore !== null ? `${exam.bestScore}/10` : "--"}
+                </div>
+              </div>
             </div>
 
-            {/* Dòng phụ gọn (tên kỹ năng đang có + hạn, không dùng hộp pill) */}
-            {(activeSkillsSummary || deadlineText) && (
-              <div
-                data-testid="ticket-five-skills"
-                className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] font-medium text-slate-600"
-              >
-                {activeSkillsSummary && (
-                  <span className="break-words [overflow-wrap:anywhere]">
-                    {activeSkillsSummary}
-                  </span>
-                )}
-                {deadlineText && (
-                  <span
-                    className={`inline-flex items-center gap-1 ${
-                      isExpiringSoon ? "font-bold text-orange-700" : ""
-                    }`}
-                  >
-                    <CalendarClock className="h-3 w-3 shrink-0" />
-                    <span>Hạn: {deadlineText}</span>
-                  </span>
-                )}
+            {/* Chỉ hiện hạn nộp khi đề có đặt hạn */}
+            {deadlineText && (
+              <div className="flex flex-wrap items-center gap-1 text-[11px] font-medium text-slate-600">
+                <span
+                  className={`inline-flex items-center gap-1 ${
+                    isExpiringSoon ? "font-bold text-orange-700" : ""
+                  }`}
+                >
+                  <CalendarClock className="h-3 w-3 shrink-0" />
+                  <span>Hạn: {deadlineText}</span>
+                </span>
               </div>
             )}
           </div>
@@ -671,10 +684,10 @@ export function StudentExamCard({
         </div>
       </div>
 
-      {/* 3. CUỐNG PHẢI XANH TÍM: VÒNG ĐIỂM CAO NHẤT + LƯỢT + NÚT LÀM LẠI / XEM LỜI GIẢI NỔI */}
+      {/* 3. CUỐNG PHẢI XANH TÍM: VÒNG ĐIỂM CAO NHẤT + LƯỢT HÔM NAY GỌN + NÚT HÀNH ĐỘNG */}
       <div
         data-testid="ticket-right-stub"
-        className="fbu-et-stub fbu-et-tear-seam relative z-20 flex shrink-0 flex-col justify-between gap-3 p-4 md:w-[238px] lg:w-[252px]"
+        className="fbu-et-stub fbu-et-tear-seam relative z-20 flex shrink-0 flex-col justify-between gap-2.5 p-3.5 md:w-[246px] lg:w-[258px]"
       >
         {/* Lỗ khuyết xé vé hai đầu đường seam */}
         <span
@@ -704,15 +717,15 @@ export function StudentExamCard({
           className="fbu-et-serration-strip-h pointer-events-none absolute -top-[5px] right-3 left-3 h-2.5 md:hidden"
         />
 
-        {/* Vòng điểm cao nhất + Lượt hôm nay rõ ràng */}
+        {/* Khối 1: Vòng điểm cao nhất + nhận xét khớp điểm */}
         <div className="flex items-center gap-3">
           <div
             data-testid="ticket-score-ring"
-            className="relative flex h-[60px] w-[60px] shrink-0 items-center justify-center"
+            className="relative flex h-[56px] w-[56px] shrink-0 items-center justify-center"
           >
             <svg
-              width="60"
-              height="60"
+              width="56"
+              height="56"
               viewBox="0 0 64 64"
               className="-rotate-90"
             >
@@ -752,31 +765,67 @@ export function StudentExamCard({
             </div>
           </div>
 
-          <div className="min-w-0 space-y-0.5 text-xs">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-100">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-100/85">
               Điểm cao nhất
             </div>
             <div
-              data-testid="ticket-attempts-today"
-              className="text-sm font-black text-white tabular-nums break-words"
+              className={`truncate text-[13.5px] font-extrabold leading-snug ${scoreSummaryMeta.cls}`}
             >
-              {formatDailyRemainingText(remainingToday, dailyMax)}
+              {scoreSummaryMeta.label}
             </div>
-            <div className="text-[11px] font-medium text-indigo-100">
-              {isLocked
-                ? "Phiếu đang khóa"
-                : remainingToday === 0
-                ? `${resetHintText} · không cộng dồn`
-                : `${resetHintText} · không cộng dồn`}
-              {exam.isPremiumAttemptBoost ? " · ★" : ""}
+            <div className="truncate text-[11px] font-medium text-indigo-100/80">
               {exam.submittedCount > 0
-                ? ` · Lịch sử: ${exam.submittedCount} lượt`
-                : ""}
+                ? `Đã nộp ${exam.submittedCount} lượt`
+                : "Chưa có lượt nộp"}
             </div>
           </div>
         </div>
 
-        {/* Nút Làm bài / Tiếp tục / Làm lại & Xem lời giải nổi bật */}
+        {/* Khối 2: Lượt làm hôm nay gọn gàng, dễ đọc */}
+        <div
+          title={
+            isLocked
+              ? "Phiếu bài hiện đang khóa"
+              : `${formatDailyRemainingText(remainingToday, dailyMax)} · ${resetHintText} · không cộng dồn`
+          }
+          className="flex flex-col gap-0.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5"
+        >
+          <div
+            data-testid="ticket-attempts-today"
+            className="flex items-center justify-between gap-2 text-xs font-extrabold text-white tabular-nums"
+          >
+            <span className="inline-flex min-w-0 items-center gap-1.5">
+              {isLocked ? (
+                <Lock className="h-3.5 w-3.5 shrink-0 text-indigo-100" />
+              ) : (
+                <RotateCcw className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+              )}
+              <span className="truncate">
+                {isLocked
+                  ? "Phiếu đang khóa"
+                  : formatDailyRemainingText(remainingToday, dailyMax)}
+              </span>
+            </span>
+            {exam.isPremiumAttemptBoost && !isLocked && (
+              <span
+                title="Đã cộng lượt Premium"
+                className="shrink-0 text-[11px] text-amber-300"
+              >
+                ★
+              </span>
+            )}
+          </div>
+          {!isLocked && (
+            <div className="truncate pl-5 text-[10.5px] font-medium text-indigo-100/80">
+              {resetShortDate
+                ? `Làm mới 00:00 · ${resetShortDate}`
+                : "Làm mới 00:00 hằng ngày"}
+            </div>
+          )}
+        </div>
+
+        {/* Khối 3: Nút Làm bài / Tiếp tục / Làm lại & Xem lời giải nổi bật */}
         <div
           className={`grid gap-2 ${
             exam.latestSubmittedId
@@ -788,7 +837,7 @@ export function StudentExamCard({
             <Link
               href={`/student/exams/${exam.id}`}
               data-testid={`ticket-primary-btn-${exam.id}`}
-              className="fbu-et-primary-cta inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black transition active:scale-[0.98]"
+              className="fbu-et-primary-cta inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black transition active:scale-[0.98]"
             >
               {exam.activeAttemptId ? (
                 <PlayCircle className="h-4 w-4 shrink-0" />
@@ -806,7 +855,7 @@ export function StudentExamCard({
               aria-disabled="true"
               data-testid={`ticket-primary-btn-${exam.id}`}
               title={`Đã hết lượt làm bài này hôm nay. ${resetHintText}.`}
-              className="inline-flex min-h-[40px] w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-xl border border-white/35 bg-white/15 px-3 py-2 text-xs font-bold text-white/85 opacity-80"
+              className="inline-flex min-h-[38px] w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-xl border border-white/35 bg-white/15 px-3 py-2 text-xs font-bold text-white/85 opacity-80"
             >
               <Lock className="h-3.5 w-3.5 shrink-0" />
               <span>Hết lượt hôm nay</span>
@@ -815,7 +864,7 @@ export function StudentExamCard({
             <Link
               href={`/student/exams/${exam.id}`}
               data-testid={`ticket-primary-btn-${exam.id}`}
-              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/45 bg-white/20 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/30"
+              className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/45 bg-white/20 px-3 py-2 text-xs font-bold text-white transition hover:bg-white/30"
             >
               <Lock className="h-3.5 w-3.5 shrink-0" />
               <span>Xem chi tiết đề</span>
@@ -826,7 +875,7 @@ export function StudentExamCard({
             <Link
               href={`/student/attempts/${exam.latestSubmittedId}/result`}
               data-testid={`ticket-solution-btn-${exam.id}`}
-              className="fbu-et-solution-cta inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-black transition active:scale-[0.98]"
+              className="fbu-et-solution-cta inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-black transition active:scale-[0.98]"
             >
               <Eye className="h-4 w-4 shrink-0" />
               <span>Xem lời giải</span>
