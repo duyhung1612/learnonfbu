@@ -83,7 +83,7 @@ export async function GET(request: Request) {
     { header: "Bài đã làm", key: "done", width: 14 },
     { header: "Lượt làm", key: "attempts", width: 11 },
     { header: "Tỷ lệ đúng (%)", key: "accuracy", width: 15 },
-    { header: "Điểm TB", key: "avg", width: 10 },
+    { header: "TB mọi lượt", key: "avg", width: 14 },
     { header: "Chuỗi (ngày)", key: "streak", width: 14 },
     { header: "Ôn tập", key: "practice", width: 10 },
     { header: "Kiểm tra", key: "exam", width: 10 },

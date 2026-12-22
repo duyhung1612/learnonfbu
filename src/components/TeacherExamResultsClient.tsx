@@ -436,7 +436,7 @@ export function TeacherExamResultsClient(props: {
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="text-xs font-semibold text-slate-500 uppercase">
-            Điểm trung bình
+            TB mọi lượt
           </div>
           <div className="mt-1.5 text-2xl font-bold text-blue-700 tabular-nums">
             {props.summary.averageScore !== null ? (

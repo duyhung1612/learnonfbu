@@ -331,7 +331,7 @@ function ExamAvgScoreTooltip(props: {
       </div>
       <div className="mt-1.5 space-y-0.5">
         <div className="font-bold" style={{ color: item.color }}>
-          Điểm TB: {item.avgScore}/10
+          TB mọi lượt: {item.avgScore}/10
         </div>
         <div className="text-slate-600">
           Đã chấm: <strong className="tabular-nums">{item.gradedCount}</strong>{" "}
@@ -830,7 +830,7 @@ export function TeacherDashboardCharts({
   const scoreDist = scoreRange.data.scoreDistribution;
   const scoreMetricText =
     scoreDist.totalGraded > 0
-      ? `${scoreDist.totalGraded} bài · ĐTB ${scoreDist.averageScore ?? "—"} · Đạt ${scoreDist.passRatePercent ?? 0}%`
+      ? `${scoreDist.totalGraded} bài · TB mọi lượt ${scoreDist.averageScore ?? "—"} · Đạt ${scoreDist.passRatePercent ?? 0}%`
       : "0 bài đã chấm";
 
   // 4. Khung giờ
@@ -1262,7 +1262,7 @@ export function TeacherDashboardCharts({
         </AnalyticsCard>
 
         <AnalyticsCard
-          title="Điểm trung bình theo bài kiểm tra"
+          title="TB mọi lượt theo bài kiểm tra"
           metric={`${examAvg.totalGradedExams} đề đã chấm`}
           range={examAvgRange}
           maxDateKey={effectiveTodayKey}

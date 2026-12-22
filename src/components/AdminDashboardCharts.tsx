@@ -830,7 +830,7 @@ export function AdminDashboardCharts({
   const scoreDist = scoreRange.data.scoreDistribution;
   const scoreMetricText =
     scoreDist.totalGraded > 0
-      ? `${scoreDist.totalGraded} bài · ĐTB ${scoreDist.averageScore ?? "—"} · Đạt ${scoreDist.passRatePercent ?? 0}%`
+      ? `${scoreDist.totalGraded} bài · TB mọi lượt ${scoreDist.averageScore ?? "—"} · Đạt ${scoreDist.passRatePercent ?? 0}%`
       : "0 bài đã chấm";
 
   // 5. Khung giờ làm bài

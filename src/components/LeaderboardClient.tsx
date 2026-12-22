@@ -1556,7 +1556,7 @@ export function LeaderboardClient(props: Props) {
                   </div>
                   <div>
                     <div className="text-[10px] font-semibold uppercase text-slate-500">
-                      Điểm TB
+                      TB tốt nhất
                     </div>
                     <div className="mt-0.5 font-extrabold tabular-nums text-blue-700">
                       {r.completedExamsCount > 0
@@ -1637,7 +1637,7 @@ export function LeaderboardClient(props: Props) {
                   Cao nhất
                 </th>
                 <th className="px-2.5 py-3 text-right whitespace-nowrap">
-                  Điểm TB
+                  TB tốt nhất
                 </th>
                 <th
                   className="px-2.5 py-3 text-right whitespace-nowrap"

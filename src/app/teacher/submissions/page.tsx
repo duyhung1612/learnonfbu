@@ -17,6 +17,7 @@ import {
   TeacherSubmissionsClient,
   type TeacherSubmissionRow,
 } from "@/components/TeacherSubmissionsClient";
+import { summarizeTabSwitchLogs } from "@/lib/tab-switch-log";
 
 export const dynamic = "force-dynamic";
 
@@ -151,6 +152,8 @@ export default async function TeacherSubmissionsPage({
     totalQuestions: true,
     startedAt: true,
     submittedAt: true,
+    tabSwitchCount: true,
+    tabSwitchLogs: true,
     deletedAt: true,
     deletedById: true,
     student: {
@@ -215,23 +218,29 @@ export default async function TeacherSubmissionsPage({
     deletedByUsers.map((u) => [u.id, `${u.fullName} (${u.username})`])
   );
 
-  const mapRow = (a: (typeof attempts)[number]): TeacherSubmissionRow => ({
-    id: a.id,
-    attemptNumber: a.attemptNumber,
-    status: a.status,
-    score: a.score,
-    essayGradingStatus: a.essayGradingStatus,
-    correctCount: a.correctCount,
-    totalQuestions: a.totalQuestions,
-    startedAt: a.startedAt.toISOString(),
-    submittedAt: a.submittedAt ? a.submittedAt.toISOString() : null,
-    durationFormatted: formatDuration(a.startedAt, a.submittedAt, a.status, undefined),
-    deletedAt: a.deletedAt ? a.deletedAt.toISOString() : null,
-    deletedByName: a.deletedById ? deletedByNameMap.get(a.deletedById) ?? null : null,
-    canManage: canEditByExamId.get(a.exam.id) ?? false,
-    student: a.student,
-    exam: a.exam,
-  });
+  const mapRow = (a: (typeof attempts)[number]): TeacherSubmissionRow => {
+    const tabSummary = summarizeTabSwitchLogs(a.tabSwitchLogs, a.tabSwitchCount);
+    return {
+      id: a.id,
+      attemptNumber: a.attemptNumber,
+      status: a.status,
+      score: a.score,
+      essayGradingStatus: a.essayGradingStatus,
+      correctCount: a.correctCount,
+      totalQuestions: a.totalQuestions,
+      startedAt: a.startedAt.toISOString(),
+      submittedAt: a.submittedAt ? a.submittedAt.toISOString() : null,
+      durationFormatted: formatDuration(a.startedAt, a.submittedAt, a.status, undefined),
+      tabSwitchCount: tabSummary.count,
+      tabSwitchTotalSeconds: tabSummary.totalDurationSeconds,
+      tabSwitchLogs: tabSummary.events,
+      deletedAt: a.deletedAt ? a.deletedAt.toISOString() : null,
+      deletedByName: a.deletedById ? deletedByNameMap.get(a.deletedById) ?? null : null,
+      canManage: canEditByExamId.get(a.exam.id) ?? false,
+      student: a.student,
+      exam: a.exam,
+    };
+  };
 
   const activeRows = attempts.map(mapRow);
   const trashedRows = trashedAttemptsRaw.map(mapRow);

@@ -341,11 +341,11 @@ export function TeacherClassSummaryClient(props: Props) {
               }}
               className="w-full xl:min-w-0 xl:flex-[1.05] xl:basis-0"
               options={[
-                { value: "ALL", label: "Tất cả điểm TB" },
+                { value: "ALL", label: "Tất cả TB mọi lượt" },
                 { value: "HIGH", label: "Giỏi / Khá (≥ 8.0)" },
                 { value: "MID", label: "Trung bình (5.0 – <8.0)" },
                 { value: "LOW", label: "Cần cải thiện (< 5.0)" },
-                { value: "NONE", label: "Chưa có điểm TB" },
+                { value: "NONE", label: "Chưa có TB mọi lượt" },
               ]}
             />
 
@@ -674,7 +674,7 @@ export function TeacherClassSummaryClient(props: Props) {
               options={[
                 { value: "DEFAULT", label: "Sắp xếp: Mặc định (Hạng)" },
                 { value: "POINTS_DESC", label: "Tổng Điểm Chăm cao nhất" },
-                { value: "SCORE_DESC", label: "Điểm TB cao nhất" },
+                { value: "SCORE_DESC", label: "TB mọi lượt cao nhất" },
                 { value: "STREAK_DESC", label: "Chuỗi ngày cao nhất" },
                 { value: "COMPLETED_DESC", label: "Số bài đã làm nhiều nhất" },
                 { value: "NAME_ASC", label: "Họ và tên (A → Z)" },
@@ -703,7 +703,7 @@ export function TeacherClassSummaryClient(props: Props) {
                 <th className="py-2 pr-2.5 whitespace-nowrap">Họ và tên</th>
                 <th className="py-2 pr-2 whitespace-nowrap">Lớp</th>
                 <th className="py-2 pr-2 whitespace-nowrap">Bài đã làm</th>
-                <th className="py-2 pr-2 whitespace-nowrap">Điểm TB</th>
+                <th className="py-2 pr-2 whitespace-nowrap">TB mọi lượt</th>
                 <th className="py-2 pr-2 whitespace-nowrap">Chuỗi</th>
                 <th className="py-2 pr-2 whitespace-nowrap">Ôn tập</th>
                 <th className="py-2 pr-2 whitespace-nowrap">Kiểm tra</th>

@@ -360,7 +360,7 @@ export function StudentActivityModal({
 
             <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3">
               <div className="text-[11px] font-bold uppercase text-indigo-700">
-                Điểm TB kiểm tra
+                TB mọi lượt
               </div>
               <div className="mt-1 text-lg font-extrabold text-indigo-800">
                 {(data ? data.stats.avgScore : student.examAvgScore) !== null

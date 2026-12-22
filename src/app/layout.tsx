@@ -258,7 +258,7 @@ export default async function RootLayout({
               hasCookiePreference={hasCookiePreference}
               initialEnabled={colorThemeEnabled}
             >
-              <DevToolsGuard />
+              <DevToolsGuard userRole={user?.role ?? null} />
               <ScrollToTopOnRouteChange />
               <ScrollProgressBar />
               <AnnouncementProvider

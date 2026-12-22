@@ -26,6 +26,14 @@ import {
   AttemptPermanentDeleteModal,
   type AttemptTrashInfo,
 } from "./AttemptTrashModals";
+import {
+  TeacherTabSwitchModal,
+  type TeacherTabSwitchModalTarget,
+} from "./TeacherTabSwitchModal";
+import {
+  formatTabLeaveDuration,
+  type TabSwitchEventEntry,
+} from "@/lib/tab-switch-log";
 
 export interface TeacherSubmissionRow {
   id: string;
@@ -38,6 +46,9 @@ export interface TeacherSubmissionRow {
   startedAt: string;
   submittedAt: string | null;
   durationFormatted: string;
+  tabSwitchCount?: number;
+  tabSwitchTotalSeconds?: number;
+  tabSwitchLogs?: TabSwitchEventEntry[];
   deletedAt: string | null;
   deletedByName: string | null;
   canManage: boolean;
@@ -67,6 +78,8 @@ export function TeacherSubmissionsClient(props: {
   const [trashTarget, setTrashTarget] = useState<AttemptTrashInfo | null>(null);
   const [permanentTarget, setPermanentTarget] =
     useState<AttemptTrashInfo | null>(null);
+  const [tabSwitchModalTarget, setTabSwitchModalTarget] =
+    useState<TeacherTabSwitchModalTarget | null>(null);
   const [busyAttemptId, setBusyAttemptId] = useState<string | null>(null);
 
   function toTrashInfo(row: TeacherSubmissionRow): AttemptTrashInfo {
@@ -283,6 +296,26 @@ export function TeacherSubmissionsClient(props: {
                           ? "Ôn tập"
                           : "Kiểm tra"}
                       </div>
+                      {(a.tabSwitchCount ?? 0) > 0 && (
+                        <button
+                          type="button"
+                          data-testid={`submission-tab-switch-btn-${a.id}`}
+                          onClick={() =>
+                            setTabSwitchModalTarget({
+                              studentName: a.student.fullName,
+                              studentUsername: a.student.username,
+                              subtitle: `${a.exam.title} · Lượt ${a.attemptNumber}`,
+                              count: a.tabSwitchCount ?? 0,
+                              totalDurationSeconds: a.tabSwitchTotalSeconds ?? 0,
+                              events: a.tabSwitchLogs ?? [],
+                            })
+                          }
+                          className="mt-1 inline-flex items-center whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 hover:bg-amber-200"
+                        >
+                          Chuyển tab: {a.tabSwitchCount} lần ·{" "}
+                          {formatTabLeaveDuration(a.tabSwitchTotalSeconds ?? 0)}
+                        </button>
+                      )}
                     </td>
                     <td className="py-2.5 pr-2 font-bold text-blue-700 whitespace-nowrap">
                       {a.essayGradingStatus &&
@@ -507,6 +540,11 @@ export function TeacherSubmissionsClient(props: {
         maskPii={masked}
         onClose={() => setPermanentTarget(null)}
         onConfirm={handleConfirmPermanentDelete}
+      />
+      <TeacherTabSwitchModal
+        target={tabSwitchModalTarget}
+        maskPii={masked}
+        onClose={() => setTabSwitchModalTarget(null)}
       />
     </>
   );

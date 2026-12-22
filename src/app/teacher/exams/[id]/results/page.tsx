@@ -12,7 +12,10 @@ import {
   resolveAttemptQuestionTimings,
 } from "@/lib/grading";
 import { TeacherExamResultsClient } from "@/components/TeacherExamResultsClient";
-import { summarizeTabSwitchLogs } from "@/lib/tab-switch-log";
+import {
+  formatTabLeaveDuration,
+  summarizeTabSwitchLogs,
+} from "@/lib/tab-switch-log";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +45,7 @@ export default async function TeacherExamResultsPage({
 
   await finalizeExpiredAttemptsForExam(id);
 
-  const [exam, testExamAttemptsCount, trashedAttemptsRaw] = await Promise.all([
+  const [exam, testExamAttemptsRaw, trashedAttemptsRaw] = await Promise.all([
     prisma.exam.findUnique({
     where: { id },
     include: {
@@ -135,8 +138,20 @@ export default async function TeacherExamResultsPage({
       },
     },
   }),
-    prisma.attempt.count({
+    prisma.attempt.findMany({
       where: { examId: id, deletedAt: null, student: { isTestAccount: true } },
+      orderBy: { startedAt: "desc" },
+      take: 25,
+      select: {
+        id: true,
+        attemptNumber: true,
+        status: true,
+        startedAt: true,
+        submittedAt: true,
+        tabSwitchCount: true,
+        tabSwitchLogs: true,
+        student: { select: { fullName: true, username: true } },
+      },
     }),
     prisma.attempt.findMany({
       where: {
@@ -441,10 +456,49 @@ export default async function TeacherExamResultsPage({
               phút · Mã bài:{" "}
               <code className="font-mono font-bold">{exam.shareCode}</code>
             </p>
-            {testExamAttemptsCount > 0 && (
-              <p className="mt-2 inline-block rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900">
-                Đề này có thêm {testExamAttemptsCount} lượt làm từ tài khoản Test (đã tách khỏi bảng điểm &amp; sĩ số thật).
-              </p>
+            {testExamAttemptsRaw.length > 0 && (
+              <details className="mt-2 max-w-2xl rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs text-amber-950">
+                <summary className="cursor-pointer font-medium text-amber-900">
+                  Đề này có thêm {testExamAttemptsRaw.length} lượt làm từ tài khoản Test (đã tách khỏi bảng điểm &amp; sĩ số thật — bấm để xem chi tiết / kiểm tra chuyển tab).
+                </summary>
+                <ul className="mt-2 space-y-1.5 border-t border-amber-200/70 pt-2">
+                  {testExamAttemptsRaw.map((ta) => {
+                    const tSum = summarizeTabSwitchLogs(
+                      ta.tabSwitchLogs,
+                      ta.tabSwitchCount
+                    );
+                    return (
+                      <li
+                        key={ta.id}
+                        className="flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-semibold">
+                            {ta.student.fullName}
+                          </span>{" "}
+                          <span className="font-mono text-[11px] text-amber-800">
+                            ({ta.student.username})
+                          </span>{" "}
+                          · Lần {ta.attemptNumber} ·{" "}
+                          {ta.status === "IN_PROGRESS" ? "Đang làm" : "Đã nộp"}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
+                            Chuyển tab: {tSum.count} lần ·{" "}
+                            {formatTabLeaveDuration(tSum.totalDurationSeconds)}
+                          </span>
+                          <Link
+                            href={`/teacher/attempts/${ta.id}`}
+                            className="whitespace-nowrap font-semibold text-blue-700 hover:underline"
+                          >
+                            Mở chi tiết →
+                          </Link>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </details>
             )}
           </div>
           <Link

@@ -533,8 +533,8 @@ export function TeacherStudentsClient(props: {
             }}
             options={[
               { value: "ORDER", label: "Sắp xếp: STT học sinh tự khai" },
-              { value: "AVG_DESC", label: "Sắp xếp: Điểm TB cao → thấp" },
-              { value: "AVG_ASC", label: "Sắp xếp: Điểm TB thấp → cao" },
+              { value: "AVG_DESC", label: "Sắp xếp: TB mọi lượt cao → thấp" },
+              { value: "AVG_ASC", label: "Sắp xếp: TB mọi lượt thấp → cao" },
               {
                 value: "ATTEMPTS_DESC",
                 label: "Sắp xếp: Số bài đã làm nhiều nhất",
@@ -706,7 +706,7 @@ export function TeacherStudentsClient(props: {
                   <th className="py-2 pr-3 whitespace-nowrap">Lớp</th>
                 )}
                 <th className="py-2 pr-3 whitespace-nowrap">Số bài</th>
-                <th className="py-2 pr-3 whitespace-nowrap">Điểm TB</th>
+                <th className="py-2 pr-3 whitespace-nowrap">TB mọi lượt</th>
                 {!isUnenrolledView && (
                   <>
                     <th className="py-2 pr-3 whitespace-nowrap">Cao nhất</th>

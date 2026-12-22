@@ -129,16 +129,65 @@ function silenceProductionDebugConsole(): void {
   }
 }
 
+function isCopyProtectedContentPath(): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return false;
+  }
+  if (
+    document.body.classList.contains("fbu-exam-active") ||
+    document.body.classList.contains("fbu-content-protected")
+  ) {
+    return true;
+  }
+  const path = window.location.pathname || "/";
+  if (path === "/") return true;
+  if (path.startsWith("/teacher") || path.startsWith("/admin")) {
+    return false;
+  }
+  return (
+    path === "/student" ||
+    path.startsWith("/student/") ||
+    path === "/kho-de" ||
+    path.startsWith("/kho-de/") ||
+    path === "/exams" ||
+    path.startsWith("/exams/") ||
+    path === "/exam-bank" ||
+    path.startsWith("/exam-bank/") ||
+    path === "/bank" ||
+    path.startsWith("/bank/") ||
+    path === "/practice" ||
+    path.startsWith("/practice/") ||
+    path === "/mock-exam" ||
+    path.startsWith("/mock-exam/") ||
+    path === "/thi-thu" ||
+    path.startsWith("/thi-thu/") ||
+    path === "/bang-phong-than" ||
+    path.startsWith("/bang-phong-than/") ||
+    path === "/leaderboard" ||
+    path.startsWith("/leaderboard/") ||
+    path === "/results" ||
+    path.startsWith("/results/") ||
+    path === "/ket-qua" ||
+    path.startsWith("/ket-qua/")
+  );
+}
+
 /**
- * Chặn phím tắt kiểm tra mã nguồn (F12 / DevTools / View Source), chuột phải ngoài vùng nhập liệu,
- * khóa kéo ảnh, vô hiệu hóa console debug ở production và thông báo vi phạm khi đang làm bài thi.
+ * Chặn phím tắt kiểm tra mã nguồn (F12 / DevTools / View Source), chặn Ctrl+A/C/X/copy/cut
+ * trên nội dung lớp/đề/câu hỏi/đáp án đối với khách và học sinh (luôn cho phép ô nhập liệu/tìm kiếm/tự luận),
+ * giữ nguyên toàn quyền copy/in PDF/tải file gốc/xuất Excel cho Giáo viên và Admin.
  */
-export function DevToolsGuard() {
+export function DevToolsGuard({
+  userRole = null,
+}: {
+  userRole?: "ADMIN" | "TEACHER" | "STUDENT" | null;
+}) {
   const { showToast } = useToast();
   const lastWarnAtRef = useRef(0);
   const lastDockedWarnAtRef = useRef(0);
   const dockedWasOpenRef = useRef(false);
   const consoleWarnedRef = useRef(false);
+  const isStaff = userRole === "TEACHER" || userRole === "ADMIN";
 
   useEffect(() => {
     if (!consoleWarnedRef.current) {
@@ -161,6 +210,38 @@ export function DevToolsGuard() {
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      // Giáo viên và Admin giữ nguyên toàn quyền copy/chọn/in PDF/chụp/tải tài liệu.
+      if (isStaff) return;
+
+      const path = window.location.pathname || "/";
+      if (path.startsWith("/teacher") || path.startsWith("/admin")) return;
+
+      const contentKind = classifyProtectedContentShortcut(event);
+      if (
+        (contentKind === "COPY" ||
+          contentKind === "CUT" ||
+          contentKind === "SELECT_ALL") &&
+        isCopyProtectedContentPath()
+      ) {
+        if (isEditableContentTarget(event.target)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (isActiveExamPath()) {
+          window.dispatchEvent(
+            new CustomEvent("fbu:content-blocked", {
+              detail: {
+                kind: contentKind,
+                label: PROTECTED_SHORTCUT_LABELS[contentKind],
+              },
+            })
+          );
+        }
+        notifyRestricted(
+          `Nội dung được bảo vệ: không được phép ${PROTECTED_SHORTCUT_LABELS[contentKind]}.`
+        );
+        return;
+      }
+
       const blockedKind = classifyBlockedShortcut(event);
       if (!blockedKind) return;
 
@@ -288,20 +369,40 @@ export function DevToolsGuard() {
     };
 
     const handleContextMenu = (event: MouseEvent) => {
-      if (isEditableContentTarget(event.target)) return;
+      if (isStaff || isEditableContentTarget(event.target)) return;
       event.preventDefault();
       notifyRestricted(
         "Chuột phải đã được khóa trên khu vực này để bảo vệ nội dung hệ thống."
       );
     };
 
+    const handleClipboardGuard = (event: ClipboardEvent) => {
+      if (isStaff) return;
+      if (!isCopyProtectedContentPath()) return;
+      if (isEditableContentTarget(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const label = event.type === "cut" ? "cắt nội dung" : "sao chép";
+      if (isActiveExamPath()) {
+        window.dispatchEvent(
+          new CustomEvent("fbu:content-blocked", {
+            detail: { kind: event.type === "cut" ? "CUT" : "COPY", label },
+          })
+        );
+      }
+      notifyRestricted(`Nội dung được bảo vệ: không được phép ${label}.`);
+    };
+
     const handleDragStart = (event: DragEvent) => {
+      if (isStaff) return;
       if (event.target instanceof HTMLImageElement) {
         event.preventDefault();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown, { capture: true });
+    window.addEventListener("copy", handleClipboardGuard, { capture: true });
+    window.addEventListener("cut", handleClipboardGuard, { capture: true });
     window.addEventListener("contextmenu", handleContextMenu, { capture: true });
     window.addEventListener("dragstart", handleDragStart, { capture: true });
     window.addEventListener("beforeprint", handleBeforePrint);
@@ -314,6 +415,8 @@ export function DevToolsGuard() {
 
     return () => {
       window.removeEventListener("keydown", handleKeyDown, { capture: true });
+      window.removeEventListener("copy", handleClipboardGuard, { capture: true });
+      window.removeEventListener("cut", handleClipboardGuard, { capture: true });
       window.removeEventListener("contextmenu", handleContextMenu, {
         capture: true,
       });
@@ -324,7 +427,7 @@ export function DevToolsGuard() {
       window.removeEventListener("resize", checkDockedDevTools);
       window.clearInterval(dockedTimer);
     };
-  }, [showToast]);
+  }, [isStaff, showToast]);
 
   return null;
 }
