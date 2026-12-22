@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -24,10 +31,12 @@ import {
   BarChart3,
   Clock,
   GraduationCap,
+  MessageSquare,
   PieChart as PieChartIcon,
   ShoppingBag,
   TrendingUp,
   UserPlus,
+  Users,
 } from "lucide-react";
 import { CustomDatePicker } from "./CustomDatePicker";
 import { useColorTheme } from "./ColorThemeProvider";
@@ -37,17 +46,14 @@ import {
 } from "./ChartWrappedYAxisTick";
 import {
   type DailySubmissionPoint,
-  diffInclusiveDays,
-  formatDisplayDateFromKey,
   getTodayVietnamDateKey,
   isValidDateKey,
-  MAX_CUSTOM_RANGE_DAYS,
-  shiftVietnamDateKey,
 } from "@/lib/dashboard-analytics";
 import {
+  type AdminClassEnrollmentItem,
   type AdminDashboardAnalyticsData,
+  type AdminDashboardRangeData,
   type BreakdownSlice,
-  type ClassEnrollmentPoint,
   type DailyCountPoint,
   type DailyOrderPoint,
   formatCompactVnd,
@@ -56,6 +62,7 @@ import {
   type ScoreBandPoint,
   type TopActivityItem,
 } from "@/lib/admin-dashboard-analytics";
+import { validateTeacherAnalyticsRange } from "@/lib/teacher-dashboard-analytics";
 
 const emptySubscribe = () => () => {};
 function useIsMounted() {
@@ -93,6 +100,112 @@ function buildXAxisTicks(points: Array<{ label: string }>): string[] {
   return ticks;
 }
 
+function makeRangeKey(fromKey: string, toKey: string): string {
+  return `${fromKey}:${toKey}`;
+}
+
+interface RangeState {
+  fromInput: string;
+  toInput: string;
+  error: string;
+  loading: boolean;
+  version: number;
+  data: AdminDashboardRangeData;
+  handleChange: (which: "from" | "to", rawValue: string) => void;
+}
+
+function useSectionRange(
+  initialData: AdminDashboardRangeData,
+  todayKey: string,
+  fetchRange: (
+    fromKey: string,
+    toKey: string
+  ) => Promise<AdminDashboardRangeData>,
+  getCachedRange: (
+    fromKey: string,
+    toKey: string
+  ) => AdminDashboardRangeData | undefined
+): RangeState {
+  const [fromInput, setFromInput] = useState(initialData.fromKey);
+  const [toInput, setToInput] = useState(initialData.toKey);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [version, setVersion] = useState(0);
+  const [data, setData] = useState<AdminDashboardRangeData>(initialData);
+  const requestSeqRef = useRef(0);
+
+  const handleChange = useCallback(
+    (which: "from" | "to", rawValue: string) => {
+      let normalized = rawValue;
+      if (normalized && isValidDateKey(normalized) && normalized > todayKey) {
+        normalized = todayKey;
+      }
+
+      const nextFrom = which === "from" ? normalized : fromInput;
+      const nextTo = which === "to" ? normalized : toInput;
+      if (which === "from") setFromInput(normalized);
+      else setToInput(normalized);
+
+      if (!nextFrom || !nextTo) {
+        setError("");
+        return;
+      }
+      if (!isValidDateKey(nextFrom) || !isValidDateKey(nextTo)) {
+        return;
+      }
+
+      const check = validateTeacherAnalyticsRange(nextFrom, nextTo, todayKey);
+      if (!check.ok) {
+        setError(check.error);
+        return;
+      }
+
+      setError("");
+
+      const cached = getCachedRange(check.fromKey, check.toKey);
+      if (cached) {
+        requestSeqRef.current += 1;
+        setLoading(false);
+        setData(cached);
+        setVersion((v) => v + 1);
+        return;
+      }
+
+      const seq = requestSeqRef.current + 1;
+      requestSeqRef.current = seq;
+      setLoading(true);
+
+      fetchRange(check.fromKey, check.toKey)
+        .then((nextData) => {
+          if (requestSeqRef.current !== seq) return;
+          setData(nextData);
+          setVersion((v) => v + 1);
+          setLoading(false);
+        })
+        .catch((err: unknown) => {
+          if (requestSeqRef.current !== seq) return;
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Không thể tải dữ liệu thống kê."
+          );
+          setLoading(false);
+        });
+    },
+    [fromInput, toInput, todayKey, fetchRange, getCachedRange]
+  );
+
+  return {
+    fromInput,
+    toInput,
+    error,
+    loading,
+    version,
+    data,
+    handleChange,
+  };
+}
+
 function SubmissionTooltip(props: {
   active?: boolean;
   payload?: Array<{ payload: DailySubmissionPoint }>;
@@ -104,6 +217,22 @@ function SubmissionTooltip(props: {
       <div className="font-semibold text-slate-900">Ngày {item.fullDate}</div>
       <div className="mt-0.5 font-bold text-blue-700">
         {item.count} lượt nộp bài
+      </div>
+    </div>
+  );
+}
+
+function SignupTooltip(props: {
+  active?: boolean;
+  payload?: Array<{ payload: DailyCountPoint }>;
+}) {
+  if (!props.active || !props.payload?.length) return null;
+  const item = props.payload[0].payload;
+  return (
+    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg">
+      <div className="font-semibold text-slate-900">Ngày {item.fullDate}</div>
+      <div className="mt-0.5 font-bold text-emerald-700">
+        +{item.count} học sinh mới
       </div>
     </div>
   );
@@ -136,11 +265,12 @@ function TopActivityTooltip(props: {
           </span>
           <span className="tabular-nums">{item.submittedCount}</span>
         </div>
-        {typeof item.testAttemptCount === "number" && item.testAttemptCount > 0 && (
-          <div className="pt-0.5 text-[10px] text-amber-700">
-            (Đã tách {item.testAttemptCount} lượt TK test)
-          </div>
-        )}
+        {typeof item.testAttemptCount === "number" &&
+          item.testAttemptCount > 0 && (
+            <div className="pt-0.5 text-[10px] text-amber-700">
+              (Đã tách {item.testAttemptCount} lượt TK test)
+            </div>
+          )}
       </div>
     </div>
   );
@@ -180,25 +310,9 @@ function HourlyTooltip(props: {
   );
 }
 
-function SignupTooltip(props: {
-  active?: boolean;
-  payload?: Array<{ payload: DailyCountPoint }>;
-}) {
-  if (!props.active || !props.payload?.length) return null;
-  const item = props.payload[0].payload;
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg">
-      <div className="font-semibold text-slate-900">Ngày {item.fullDate}</div>
-      <div className="mt-0.5 font-bold text-emerald-700">
-        +{item.count} học sinh mới
-      </div>
-    </div>
-  );
-}
-
 function ClassEnrollmentTooltip(props: {
   active?: boolean;
-  payload?: Array<{ payload: ClassEnrollmentPoint }>;
+  payload?: Array<{ payload: AdminClassEnrollmentItem }>;
 }) {
   if (!props.active || !props.payload?.length) return null;
   const item = props.payload[0].payload;
@@ -208,7 +322,10 @@ function ClassEnrollmentTooltip(props: {
         {item.code} - {item.name}
       </div>
       <div className="mt-1 font-semibold text-amber-700">
-        Sĩ số: {item.studentCount} học sinh hoạt động
+        Vào lớp trong kỳ: {item.studentCount} học sinh
+      </div>
+      <div className="text-slate-600">
+        Sĩ số hiện tại: {item.totalStudentCount} học sinh
       </div>
       <div className="text-slate-600">Số bài kiểm tra: {item.examCount} bài</div>
     </div>
@@ -258,6 +375,261 @@ function BreakdownTooltip(props: {
   );
 }
 
+function EmptyChartState({
+  icon,
+  title,
+  heightClass = "h-[240px]",
+}: {
+  icon: ReactNode;
+  title: string;
+  heightClass?: string;
+}) {
+  return (
+    <div
+      className={`flex ${heightClass} flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center`}
+    >
+      <div className="mb-2 text-slate-300">{icon}</div>
+      <div className="text-sm font-semibold text-slate-600">{title}</div>
+    </div>
+  );
+}
+
+function AnalyticsCard({
+  title,
+  metric,
+  range,
+  maxDateKey,
+  delay = 0,
+  className = "",
+  toolbar,
+  footerHref,
+  footerLabel = "Xem tất cả",
+  children,
+}: {
+  title: string;
+  metric: string;
+  range: RangeState;
+  maxDateKey: string;
+  delay?: number;
+  className?: string;
+  toolbar?: ReactNode;
+  footerHref?: string;
+  footerLabel?: string;
+  children: ReactNode;
+}) {
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, delay, ease: "easeOut" }}
+      className={`flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5 ${className}`}
+    >
+      <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[15px] font-bold leading-snug text-slate-900">
+            {title}
+          </h2>
+          <p className="mt-1 text-xs font-semibold tabular-nums text-slate-500">
+            {metric}
+          </p>
+        </div>
+
+        <div className="shrink-0">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-end sm:gap-1.5">
+            <CustomDatePicker
+              compact
+              align="start-compact"
+              label="Từ ngày"
+              ariaLabel={`${title} - Từ ngày`}
+              value={range.fromInput}
+              maxDateKey={maxDateKey}
+              hasError={Boolean(range.error)}
+              onChange={(val) => range.handleChange("from", val)}
+            />
+            <CustomDatePicker
+              compact
+              align="right"
+              label="Đến ngày"
+              ariaLabel={`${title} - Đến ngày`}
+              value={range.toInput}
+              maxDateKey={maxDateKey}
+              hasError={Boolean(range.error)}
+              onChange={(val) => range.handleChange("to", val)}
+            />
+          </div>
+        </div>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {range.error && (
+          <motion.p
+            role="alert"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: "easeOut" }}
+            className="mb-2.5 text-xs font-medium text-red-600"
+          >
+            {range.error}
+          </motion.p>
+        )}
+      </AnimatePresence>
+
+      {toolbar && <div className="mb-2.5">{toolbar}</div>}
+
+      <div className="min-w-0 flex-1">{children}</div>
+
+      {footerHref && (
+        <div className="mt-3 flex justify-end border-t border-slate-100 pt-2.5">
+          <Link
+            href={footerHref}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 transition-colors hover:underline"
+          >
+            <span>{footerLabel}</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      )}
+    </motion.section>
+  );
+}
+
+function SegmentedPill<T extends string>({
+  layoutId,
+  options,
+  value,
+  onChange,
+}: {
+  layoutId: string;
+  options: ReadonlyArray<{ id: T; label: string }>;
+  value: T;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-[11px] font-semibold">
+      {options.map((opt) => (
+        <button
+          key={opt.id}
+          type="button"
+          onClick={() => onChange(opt.id)}
+          className={`relative whitespace-nowrap rounded-lg px-2.5 py-1 transition-colors duration-150 ${
+            value === opt.id
+              ? "text-blue-700"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          {value === opt.id && (
+            <motion.span
+              layoutId={layoutId}
+              transition={{ type: "spring", stiffness: 450, damping: 32 }}
+              className="absolute inset-0 rounded-lg bg-white shadow-xs"
+            />
+          )}
+          <span className="relative z-10">{opt.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function DonutBreakdownBody({
+  mounted,
+  loading,
+  total,
+  centerValue,
+  centerLabel,
+  slices,
+  pieKey,
+  emptyIcon,
+  emptyTitle,
+}: {
+  mounted: boolean;
+  loading: boolean;
+  total: number;
+  centerValue: string;
+  centerLabel: string;
+  slices: BreakdownSlice[];
+  pieKey: string;
+  emptyIcon: ReactNode;
+  emptyTitle: string;
+}) {
+  const nonZeroSlices = slices.filter((s) => s.count > 0);
+  if (!mounted || loading) {
+    return <div className="h-[220px] w-full rounded-xl fbu-shimmer" />;
+  }
+  if (total === 0 || nonZeroSlices.length === 0) {
+    return (
+      <EmptyChartState
+        icon={emptyIcon}
+        title={emptyTitle}
+        heightClass="h-[220px]"
+      />
+    );
+  }
+  return (
+    <div className="grid h-full min-h-[220px] grid-cols-1 items-center gap-4 sm:grid-cols-[176px_1fr]">
+      <div className="relative mx-auto h-[176px] w-[176px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              key={pieKey}
+              data={nonZeroSlices}
+              dataKey="count"
+              nameKey="label"
+              cx="50%"
+              cy="50%"
+              innerRadius={52}
+              outerRadius={76}
+              paddingAngle={2}
+              strokeWidth={0}
+              isAnimationActive
+              animationDuration={600}
+            >
+              {nonZeroSlices.map((slice) => (
+                <Cell key={slice.key} fill={slice.color} />
+              ))}
+            </Pie>
+            <Tooltip content={<BreakdownTooltip total={total} />} />
+          </PieChart>
+        </ResponsiveContainer>
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+          <span className="text-xl font-extrabold tabular-nums text-slate-900">
+            {centerValue}
+          </span>
+          <span className="text-[11px] font-medium text-slate-500">
+            {centerLabel}
+          </span>
+        </div>
+      </div>
+
+      <div className="min-w-0 space-y-2">
+        {slices.map((slice) => {
+          const pct =
+            total > 0 ? Math.round((slice.count / total) * 1000) / 10 : 0;
+          return (
+            <div
+              key={slice.key}
+              className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs"
+            >
+              <span className="flex min-w-0 items-center gap-2 font-medium text-slate-700">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: slice.color }}
+                />
+                <span className="truncate">{slice.label}</span>
+              </span>
+              <span className="shrink-0 whitespace-nowrap tabular-nums">
+                <strong className="text-slate-900">{slice.count}</strong>{" "}
+                <span className="text-slate-500">({pct}%)</span>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function AdminDashboardCharts({
   data,
 }: {
@@ -299,122 +671,143 @@ export function AdminDashboardCharts({
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  // --- Biểu đồ 1: Lượt làm bài gần đây (mặc định 7 ngày, tùy chọn khoảng ngày) ---
   const effectiveTodayKey =
-    data.todayKey ||
-    data.series30Days[data.series30Days.length - 1]?.dateKey ||
-    getTodayVietnamDateKey();
-  const default7dFrom = shiftVietnamDateKey(effectiveTodayKey, -6);
+    data.todayKey || data.defaultRange.toKey || getTodayVietnamDateKey();
 
-  const [fromInput, setFromInput] = useState(default7dFrom);
-  const [toInput, setToInput] = useState(effectiveTodayKey);
-  const [dateError, setDateError] = useState("");
-  const [loadingRange, setLoadingRange] = useState(false);
-  const [chartVersion, setChartVersion] = useState(0);
-  const [appliedRange, setAppliedRange] = useState({
-    fromKey: default7dFrom,
-    toKey: effectiveTodayKey,
-  });
-  const [fetchedSeries, setFetchedSeries] = useState<
-    DailySubmissionPoint[] | null
-  >(null);
-
-  const abortRef = useRef<AbortController | null>(null);
-  useEffect(() => {
-    return () => {
-      abortRef.current?.abort();
-    };
-  }, []);
-
-  async function fetchSubmissionsRange(fromKey: string, toKey: string) {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setLoadingRange(true);
-
-    try {
-      const params = new URLSearchParams({ from: fromKey, to: toKey });
-      const res = await fetch(
-        `/api/teacher/analytics/submissions?${params.toString()}`,
-        { signal: controller.signal }
-      );
-      const json = await res.json();
-      if (!res.ok) {
-        setDateError(json.error || "Không thể tải dữ liệu biểu đồ.");
-        setLoadingRange(false);
-        return;
-      }
-      setFetchedSeries(json.series as DailySubmissionPoint[]);
-      setAppliedRange({ fromKey, toKey });
-      setChartVersion((v) => v + 1);
-      setLoadingRange(false);
-    } catch (err) {
-      if (err instanceof Error && err.name === "AbortError") return;
-      const earliest = data.series30Days[0]?.dateKey;
-      if (earliest && fromKey >= earliest) {
-        const sliced = data.series30Days.filter(
-          (pt) => pt.dateKey >= fromKey && pt.dateKey <= toKey
-        );
-        setFetchedSeries(sliced);
-        setAppliedRange({ fromKey, toKey });
-        setChartVersion((v) => v + 1);
-      } else {
-        setDateError("Lỗi kết nối máy chủ khi tải dữ liệu biểu đồ.");
-      }
-      setLoadingRange(false);
-    }
+  // Bộ nhớ tạm + gộp yêu cầu trùng khoảng ngày để tránh gọi API thừa
+  const cacheRef = useRef<Map<string, AdminDashboardRangeData> | null>(null);
+  if (cacheRef.current === null) {
+    cacheRef.current = new Map([
+      [
+        makeRangeKey(data.defaultRange.fromKey, data.defaultRange.toKey),
+        data.defaultRange,
+      ],
+    ]);
   }
-
-  function handleDateInputChange(which: "from" | "to", rawValue: string) {
-    let normalized = rawValue;
-    if (
-      normalized &&
-      isValidDateKey(normalized) &&
-      normalized > effectiveTodayKey
-    ) {
-      normalized = effectiveTodayKey;
-    }
-
-    const nextFrom = which === "from" ? normalized : fromInput;
-    const nextTo = which === "to" ? normalized : toInput;
-    if (which === "from") setFromInput(normalized);
-    else setToInput(normalized);
-
-    if (!nextFrom || !nextTo) {
-      setDateError("");
-      return;
-    }
-    if (!isValidDateKey(nextFrom) || !isValidDateKey(nextTo)) return;
-    if (nextFrom > nextTo) {
-      setDateError("Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.");
-      return;
-    }
-    if (diffInclusiveDays(nextFrom, nextTo) > MAX_CUSTOM_RANGE_DAYS) {
-      setDateError("Vui lòng chọn khoảng thời gian tối đa 90 ngày.");
-      return;
-    }
-
-    setDateError("");
-    void fetchSubmissionsRange(nextFrom, nextTo);
-  }
-
-  const visibleSubmissions = fetchedSeries ?? data.series30Days.slice(-7);
-  const hasAnySubmissions = visibleSubmissions.some((pt) => pt.count > 0);
-  const totalSubmissionsInRange = visibleSubmissions.reduce(
-    (sum, pt) => sum + pt.count,
-    0
+  const inFlightRef = useRef<Map<string, Promise<AdminDashboardRangeData>>>(
+    new Map()
   );
 
-  // --- Tabs cho các biểu đồ ---
+  const getCachedRange = useCallback((fromKey: string, toKey: string) => {
+    return cacheRef.current?.get(makeRangeKey(fromKey, toKey));
+  }, []);
+
+  const fetchRange = useCallback(
+    (fromKey: string, toKey: string): Promise<AdminDashboardRangeData> => {
+      const key = makeRangeKey(fromKey, toKey);
+      const cached = cacheRef.current?.get(key);
+      if (cached) return Promise.resolve(cached);
+
+      const existing = inFlightRef.current.get(key);
+      if (existing) return existing;
+
+      const promise = (async () => {
+        const params = new URLSearchParams({ from: fromKey, to: toKey });
+        const res = await fetch(
+          `/api/admin/analytics/range?${params.toString()}`
+        );
+        const json = await res.json();
+        if (!res.ok) {
+          throw new Error(json?.error || "Không thể tải dữ liệu thống kê.");
+        }
+        const payload = json as AdminDashboardRangeData;
+        cacheRef.current?.set(key, payload);
+        return payload;
+      })().finally(() => {
+        inFlightRef.current.delete(key);
+      });
+
+      inFlightRef.current.set(key, promise);
+      return promise;
+    },
+    []
+  );
+
+  // Mỗi khối tự giữ khoảng ngày riêng, mặc định 7 ngày gần nhất từ dữ liệu SSR (0 API khi mới mở trang)
+  const submissionsRange = useSectionRange(
+    data.defaultRange,
+    effectiveTodayKey,
+    fetchRange,
+    getCachedRange
+  );
+  const signupRange = useSectionRange(
+    data.defaultRange,
+    effectiveTodayKey,
+    fetchRange,
+    getCachedRange
+  );
+  const topRange = useSectionRange(
+    data.defaultRange,
+    effectiveTodayKey,
+    fetchRange,
+    getCachedRange
+  );
+  const scoreRange = useSectionRange(
+    data.defaultRange,
+    effectiveTodayKey,
+    fetchRange,
+    getCachedRange
+  );
+  const hourlyRange = useSectionRange(
+    data.defaultRange,
+    effectiveTodayKey,
+    fetchRange,
+    getCachedRange
+  );
+  const enrollmentRange = useSectionRange(
+    data.defaultRange,
+    effectiveTodayKey,
+    fetchRange,
+    getCachedRange
+  );
+  const orderRange = useSectionRange(
+    data.defaultRange,
+    effectiveTodayKey,
+    fetchRange,
+    getCachedRange
+  );
+  const userBreakdownRange = useSectionRange(
+    data.defaultRange,
+    effectiveTodayKey,
+    fetchRange,
+    getCachedRange
+  );
+  const examBreakdownRange = useSectionRange(
+    data.defaultRange,
+    effectiveTodayKey,
+    fetchRange,
+    getCachedRange
+  );
+  const supportBreakdownRange = useSectionRange(
+    data.defaultRange,
+    effectiveTodayKey,
+    fetchRange,
+    getCachedRange
+  );
+
   const [topTab, setTopTab] = useState<"exams" | "classes">("exams");
   const [orderMetric, setOrderMetric] = useState<"revenue" | "count">(
     "revenue"
   );
-  const [breakdownTab, setBreakdownTab] = useState<
-    "users" | "exams" | "support"
-  >("users");
 
-  const activeTopItems = topTab === "exams" ? data.topExams : data.topClasses;
+  const yAxisWidth = isNarrow ? 124 : 196;
+  const labelMaxChars = isNarrow ? 17 : 27;
+
+  // 1. Lượt làm bài gần đây
+  const visibleSubmissions = submissionsRange.data.submissions.series;
+  const hasAnySubmissions = visibleSubmissions.some((pt) => pt.count > 0);
+  const totalSubmissionsInRange = submissionsRange.data.submissions.total;
+
+  // 2. Học sinh đăng ký mới
+  const signupSeries = signupRange.data.studentGrowth.series;
+  const hasAnySignups = signupSeries.some((pt) => pt.count > 0);
+  const totalSignupsInRange = signupRange.data.studentGrowth.total;
+
+  // 3. Top sôi nổi nhất
+  const activeTopItems =
+    topTab === "exams"
+      ? topRange.data.topActivity.exams
+      : topRange.data.topActivity.classes;
   const activeTopChartData = activeTopItems.map((item) => ({
     ...item,
     displayLabel:
@@ -422,1123 +815,768 @@ export function AdminDashboardCharts({
         ? `${item.name} (${item.code})`
         : item.name,
   }));
-  const topLabelChars = isNarrow ? 18 : 28;
   const topChartHeight = computeWrappedBarChartHeight(
     activeTopChartData.map((item) => item.displayLabel),
-    topLabelChars,
-    250,
-    42
-  );
-  const classEnrollmentChartData = data.classEnrollments.map((item) => ({
-    ...item,
-    displayLabel: `${item.code} - ${item.name}`,
-  }));
-  const classLabelChars = isNarrow ? 18 : 28;
-  const classChartHeight = computeWrappedBarChartHeight(
-    classEnrollmentChartData.map((item) => item.displayLabel),
-    classLabelChars,
+    labelMaxChars,
     240,
     40
   );
-  const activeTopViewAllHref =
-    topTab === "exams" ? "/admin/exams" : "/admin/classes";
-  const activeTopViewAllLabel =
-    topTab === "exams" ? "Xem tất cả bài kiểm tra" : "Xem tất cả lớp học";
+  const topMetricText =
+    topTab === "exams"
+      ? `${topRange.data.topActivity.totalExamAttempts} lượt làm · ${topRange.data.topActivity.totalExamSubmitted} lượt nộp`
+      : `${topRange.data.topActivity.totalClassAttempts} lượt làm · ${topRange.data.topActivity.totalClassSubmitted} lượt nộp`;
 
-  const hasAnyOrders30d = data.orders30d.series.some(
+  // 4. Phổ điểm
+  const scoreDist = scoreRange.data.scoreDistribution;
+  const scoreMetricText =
+    scoreDist.totalGraded > 0
+      ? `${scoreDist.totalGraded} bài · ĐTB ${scoreDist.averageScore ?? "—"} · Đạt ${scoreDist.passRatePercent ?? 0}%`
+      : "0 bài đã chấm";
+
+  // 5. Khung giờ làm bài
+  const hourly = hourlyRange.data.hourlyActivity;
+  const hourlyMetricText =
+    hourly.totalAttempts > 0 && hourly.peakSlot
+      ? `${hourly.totalAttempts} lượt · Cao điểm ${hourly.peakSlot}`
+      : "0 lượt bắt đầu";
+
+  // 6. Học sinh mới theo lớp
+  const enrollment = enrollmentRange.data.classEnrollments;
+  const classEnrollmentChartData = enrollment.items.map((item) => ({
+    ...item,
+    displayLabel: `${item.code} - ${item.name}`,
+  }));
+  const classChartHeight = computeWrappedBarChartHeight(
+    classEnrollmentChartData.map((item) => item.displayLabel),
+    labelMaxChars,
+    240,
+    40
+  );
+
+  // 7. Đơn mua học phần
+  const orders = orderRange.data.orders;
+  const hasAnyOrders = orders.series.some(
     (pt) => pt.orderCount > 0 || pt.revenueVnd > 0
   );
-  const hasAnySignups30d = data.studentGrowth30d.series.some(
-    (pt) => pt.count > 0
-  );
-  const hasAnyHourly30d = data.hourlyActivity.totalAttempts30d > 0;
+  const orderBarSize =
+    orders.series.length <= 10 ? 24 : orders.series.length <= 35 ? 10 : 6;
 
-  const activeBreakdown =
-    breakdownTab === "users"
-      ? {
-          total: data.breakdowns.users.total,
-          centerLabel: "tài khoản",
-          slices: data.breakdowns.users.slices,
-          href: "/admin/users",
-          linkLabel: "Quản lý tài khoản",
-          note:
-            data.breakdowns.users.premiumCount > 0
-              ? `Có ${data.breakdowns.users.premiumCount} học sinh Premium`
-              : "Chưa có học sinh Premium",
-        }
-      : breakdownTab === "exams"
-      ? {
-          total: data.breakdowns.exams.total,
-          centerLabel: "bài kiểm tra",
-          slices: data.breakdowns.exams.slices,
-          href: "/admin/exams",
-          linkLabel: "Quản lý bài kiểm tra",
-          note: "Không tính bài đã chuyển vào thùng rác",
-        }
-      : {
-          total: data.breakdowns.support.total,
-          centerLabel: "phiếu",
-          slices: data.breakdowns.support.slices,
-          href: "/admin/feedback",
-          linkLabel: "Xem Góp ý & CSKH",
-          note:
-            data.breakdowns.support.unhandledCount > 0
-              ? `${data.breakdowns.support.unhandledCount} phiếu mới chờ phản hồi`
-              : "Tất cả phiếu mới đã được xử lý",
-        };
+  // 8. Cơ cấu tài khoản
+  const userBreakdown = userBreakdownRange.data.userBreakdown;
+  const userMetricText =
+    userBreakdown.premiumCount > 0
+      ? `${userBreakdown.total} tài khoản mới · ${userBreakdown.premiumCount} Premium`
+      : `${userBreakdown.total} tài khoản mới`;
 
-  const nonZeroBreakdownSlices = activeBreakdown.slices.filter(
-    (s) => s.count > 0
-  );
+  // 9. Cơ cấu bài kiểm tra
+  const examBreakdown = examBreakdownRange.data.examBreakdown;
+
+  // 10. Góp ý & CSKH
+  const supportBreakdown = supportBreakdownRange.data.supportBreakdown;
 
   return (
-    <div className="space-y-6">
-      {/* HÀNG 1: Lượt làm bài gần đây + Top lượt làm & nộp cao nhất */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* 1. Lượt làm bài gần đây (tùy chọn thời gian, mặc định 7 ngày) */}
-        <motion.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: 0.12, ease: "easeOut" }}
-          className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm"
+    <div className="space-y-5 sm:space-y-6">
+      {/* HÀNG 1: Lượt làm bài gần đây + Học sinh đăng ký mới */}
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
+        <AnalyticsCard
+          title="Lượt làm bài gần đây"
+          metric={`${totalSubmissionsInRange} lượt nộp`}
+          range={submissionsRange}
+          maxDateKey={effectiveTodayKey}
+          delay={0.08}
+          footerHref="/admin/results"
+          footerLabel="Xem tất cả"
         >
-          <div className="mb-4 flex flex-col gap-3">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Lượt làm bài gần đây
-              </h2>
-              <p className="text-xs text-slate-500">
-                {totalSubmissionsInRange} lượt nộp từ{" "}
-                {formatDisplayDateFromKey(appliedRange.fromKey)} đến{" "}
-                {formatDisplayDateFromKey(appliedRange.toKey)}
-              </p>
+          {!mounted || submissionsRange.loading ? (
+            <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
+          ) : !hasAnySubmissions ? (
+            <EmptyChartState
+              icon={<TrendingUp className="h-8 w-8" />}
+              title="Chưa có lượt nộp"
+            />
+          ) : (
+            <div className="h-[240px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  key={`admin-sub-chart-${submissionsRange.version}`}
+                  data={visibleSubmissions}
+                  margin={{ top: 10, right: 16, left: 2, bottom: 4 }}
+                >
+                  <defs>
+                    <linearGradient
+                      id="fbuAdminSubGrad"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="5%"
+                        stopColor={chartColors.blue}
+                        stopOpacity={0.28}
+                      />
+                      <stop
+                        offset="95%"
+                        stopColor={chartColors.blue}
+                        stopOpacity={0.02}
+                      />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke={chartColors.grid}
+                  />
+                  <XAxis
+                    dataKey="label"
+                    ticks={buildXAxisTicks(visibleSubmissions)}
+                    interval={0}
+                    padding={{ left: 10, right: 14 }}
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    tickLine={false}
+                    axisLine={{ stroke: chartColors.axis }}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    domain={[
+                      0,
+                      (dataMax: number) =>
+                        Math.max(4, Math.ceil(dataMax * 1.15)),
+                    ]}
+                    width={isNarrow ? 34 : 42}
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <Tooltip content={<SubmissionTooltip />} />
+                  <Area
+                    type="monotone"
+                    baseValue={0}
+                    dataKey="count"
+                    stroke={chartColors.blue}
+                    strokeWidth={2.5}
+                    fill="url(#fbuAdminSubGrad)"
+                    dot={
+                      visibleSubmissions.length <= 10
+                        ? { r: 3.5, strokeWidth: 0, fill: chartColors.blue }
+                        : false
+                    }
+                    activeDot={{
+                      r: 5,
+                      strokeWidth: 0,
+                      fill: chartColors.blueStrong,
+                    }}
+                    isAnimationActive
+                    animationDuration={600}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
             </div>
+          )}
+        </AnalyticsCard>
 
-            <div>
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <CustomDatePicker
-                  label="Từ ngày"
-                  ariaLabel="Từ ngày"
-                  value={fromInput}
-                  maxDateKey={effectiveTodayKey}
-                  hasError={Boolean(dateError)}
-                  onChange={(val) => handleDateInputChange("from", val)}
-                />
-                <CustomDatePicker
-                  label="Đến ngày"
-                  ariaLabel="Đến ngày"
-                  value={toInput}
-                  maxDateKey={effectiveTodayKey}
-                  hasError={Boolean(dateError)}
-                  onChange={(val) => handleDateInputChange("to", val)}
-                />
-              </div>
-
-              <AnimatePresence initial={false}>
-                {dateError && (
-                  <motion.p
-                    role="alert"
-                    initial={{ opacity: 0, y: -4 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.16, ease: "easeOut" }}
-                    className="mt-1.5 text-xs font-medium text-red-600"
-                  >
-                    {dateError}
-                  </motion.p>
-                )}
-              </AnimatePresence>
-            </div>
-          </div>
-
-          <div className="flex-1">
-            {!mounted || loadingRange ? (
-              <div className="h-[250px] w-full rounded-xl fbu-shimmer" />
-            ) : !hasAnySubmissions ? (
-              <div className="flex h-[250px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center">
-                <TrendingUp className="mb-2 h-8 w-8 text-slate-300" />
-                <div className="text-sm font-semibold text-slate-700">
-                  Chưa có lượt nộp bài nào
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Không có lượt nộp nào từ{" "}
-                  {formatDisplayDateFromKey(appliedRange.fromKey)} đến{" "}
-                  {formatDisplayDateFromKey(appliedRange.toKey)}.
-                </p>
-              </div>
-            ) : (
-              <div className="h-[250px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart
-                    key={`admin-sub-chart-${chartVersion}`}
-                    data={visibleSubmissions}
-                    margin={{ top: 10, right: 16, left: 2, bottom: 4 }}
-                  >
-                    <defs>
-                      <linearGradient
-                        id="fbuAdminSubGrad"
-                        x1="0"
-                        y1="0"
-                        x2="0"
-                        y2="1"
-                      >
-                        <stop
-                          offset="5%"
-                          stopColor={chartColors.blue}
-                          stopOpacity={0.28}
-                        />
-                        <stop
-                          offset="95%"
-                          stopColor={chartColors.blue}
-                          stopOpacity={0.02}
-                        />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      vertical={false}
-                      stroke={chartColors.grid}
-                    />
-                    <XAxis
-                      dataKey="label"
-                      ticks={buildXAxisTicks(visibleSubmissions)}
-                      interval={0}
-                      padding={{ left: 10, right: 14 }}
-                      tick={{ fontSize: 11, fill: chartColors.tick }}
-                      tickLine={false}
-                      axisLine={{ stroke: chartColors.axis }}
-                    />
-                    <YAxis
-                      allowDecimals={false}
-                      domain={[
-                        0,
-                        (dataMax: number) =>
-                          Math.max(4, Math.ceil(dataMax * 1.15)),
-                      ]}
-                      width={isNarrow ? 34 : 42}
-                      tick={{ fontSize: 11, fill: chartColors.tick }}
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <Tooltip content={<SubmissionTooltip />} />
-                    <Area
-                      type="monotone"
-                      baseValue={0}
-                      dataKey="count"
-                      stroke={chartColors.blue}
-                      strokeWidth={2.5}
-                      fill="url(#fbuAdminSubGrad)"
-                      dot={
-                        visibleSubmissions.length <= 10
-                          ? { r: 3.5, strokeWidth: 0, fill: chartColors.blue }
-                          : false
-                      }
-                      activeDot={{
-                        r: 5,
-                        strokeWidth: 0,
-                        fill: chartColors.blueStrong,
-                      }}
-                      isAnimationActive
-                      animationDuration={650}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
-            <Link
-              href="/admin/results"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 transition-colors hover:underline"
-            >
-              <span>Xem tất cả</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </motion.section>
-
-        {/* 2. Top lượt làm & nộp bài cao nhất (Bài kiểm tra / Lớp học) */}
-        <motion.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: 0.16, ease: "easeOut" }}
-          className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm"
+        <AnalyticsCard
+          title="Học sinh đăng ký mới"
+          metric={`${totalSignupsInRange} học sinh mới`}
+          range={signupRange}
+          maxDateKey={effectiveTodayKey}
+          delay={0.1}
+          footerHref="/admin/users"
+          footerLabel="Quản lý tài khoản"
         >
-          <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                {topTab === "exams"
-                  ? "Top bài kiểm tra sôi nổi nhất"
-                  : "Top lớp học phần sôi nổi nhất"}
-              </h2>
-              <p className="text-xs text-slate-500">
-                Top 5 có lượt làm &amp; nộp bài cao nhất · Bấm cột để xem chi
-                tiết
-              </p>
+          {!mounted || signupRange.loading ? (
+            <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
+          ) : !hasAnySignups ? (
+            <EmptyChartState
+              icon={<UserPlus className="h-8 w-8" />}
+              title="Chưa có học sinh mới"
+            />
+          ) : (
+            <div className="h-[240px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart
+                  key={`admin-signup-chart-${signupRange.version}`}
+                  data={signupSeries}
+                  margin={{ top: 10, right: 16, left: 2, bottom: 4 }}
+                >
+                  <defs>
+                    <linearGradient
+                      id="fbuAdminSignupGrad"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="5%"
+                        stopColor={chartColors.emerald}
+                        stopOpacity={0.28}
+                      />
+                      <stop
+                        offset="95%"
+                        stopColor={chartColors.emerald}
+                        stopOpacity={0.02}
+                      />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke={chartColors.grid}
+                  />
+                  <XAxis
+                    dataKey="label"
+                    ticks={buildXAxisTicks(signupSeries)}
+                    interval={0}
+                    padding={{ left: 10, right: 14 }}
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    tickLine={false}
+                    axisLine={{ stroke: chartColors.axis }}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    domain={[
+                      0,
+                      (dataMax: number) =>
+                        Math.max(4, Math.ceil(dataMax * 1.15)),
+                    ]}
+                    width={isNarrow ? 34 : 42}
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <Tooltip content={<SignupTooltip />} />
+                  <Area
+                    type="monotone"
+                    baseValue={0}
+                    dataKey="count"
+                    stroke={chartColors.emerald}
+                    strokeWidth={2.5}
+                    fill="url(#fbuAdminSignupGrad)"
+                    dot={
+                      signupSeries.length <= 10
+                        ? { r: 3.5, strokeWidth: 0, fill: chartColors.emerald }
+                        : false
+                    }
+                    activeDot={{
+                      r: 5,
+                      strokeWidth: 0,
+                      fill: chartColors.emerald,
+                    }}
+                    isAnimationActive
+                    animationDuration={600}
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
             </div>
+          )}
+        </AnalyticsCard>
+      </div>
 
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
-              {(
-                [
+      {/* HÀNG 2: Top sôi nổi nhất + Phổ điểm bài kiểm tra */}
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
+        <AnalyticsCard
+          title={
+            topTab === "exams"
+              ? "Top bài kiểm tra sôi nổi nhất"
+              : "Top lớp học phần sôi nổi nhất"
+          }
+          metric={topMetricText}
+          range={topRange}
+          maxDateKey={effectiveTodayKey}
+          delay={0.12}
+          toolbar={
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-3 text-[11px] font-medium text-slate-600">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-2.5 w-2.5 rounded-xs"
+                    style={{ backgroundColor: chartColors.blue }}
+                  />
+                  Lượt làm bài
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-2.5 w-2.5 rounded-xs"
+                    style={{ backgroundColor: chartColors.emerald }}
+                  />
+                  Lượt đã nộp
+                </span>
+              </div>
+              <SegmentedPill
+                layoutId="admin-top-activity-pill"
+                value={topTab}
+                onChange={setTopTab}
+                options={[
                   { id: "exams", label: "Bài kiểm tra" },
                   { id: "classes", label: "Lớp học" },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setTopTab(tab.id)}
-                  className={`relative rounded-lg px-2.5 py-1 transition-colors duration-150 ${
-                    topTab === tab.id
-                      ? "text-blue-700"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  {topTab === tab.id && (
-                    <motion.span
-                      layoutId="admin-top-activity-pill"
-                      transition={{
-                        type: "spring",
-                        stiffness: 450,
-                        damping: 32,
-                      }}
-                      className="absolute inset-0 rounded-lg bg-white shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10">{tab.label}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="mb-2 flex flex-wrap items-center gap-4 text-[11px] font-medium text-slate-600">
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-2.5 w-2.5 rounded-xs"
-                style={{ backgroundColor: chartColors.blue }}
+                ]}
               />
-              Lượt làm bài
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                className="h-2.5 w-2.5 rounded-xs"
-                style={{ backgroundColor: chartColors.emerald }}
-              />
-              Lượt đã nộp
-            </span>
-          </div>
-
-          <div className="flex-1">
-            {!mounted ? (
-              <div className="h-[250px] w-full rounded-xl fbu-shimmer" />
-            ) : activeTopItems.length === 0 ? (
-              <div className="flex h-[250px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center">
-                <BarChart3 className="mb-2 h-8 w-8 text-slate-300" />
-                <div className="text-sm font-semibold text-slate-700">
-                  Chưa có dữ liệu
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Khi học sinh bắt đầu làm và nộp bài, bảng xếp hạng sẽ hiển thị
-                  tại đây.
-                </p>
-              </div>
-            ) : (
-              <div className="w-full" style={{ height: `${topChartHeight}px` }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    key={`admin-top-${topTab}`}
-                    layout="vertical"
-                    data={activeTopChartData}
-                    margin={{ top: 6, right: 16, left: 4, bottom: 4 }}
-                    barGap={3}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      horizontal={false}
-                      stroke={chartColors.grid}
-                    />
-                    <XAxis
-                      type="number"
-                      allowDecimals={false}
-                      domain={[0, "auto"]}
-                      tick={{ fontSize: 11, fill: chartColors.tick }}
-                      tickLine={false}
-                      axisLine={{ stroke: chartColors.axis }}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="displayLabel"
-                      width={isNarrow ? 132 : 202}
-                      interval={0}
-                      tick={
-                        <WrappedYAxisTick
-                          fill={chartColors.categoryTick}
-                          fontSize={10.5}
-                          maxCharsPerLine={topLabelChars}
-                          lineHeight={12.5}
-                        />
-                      }
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <Tooltip
-                      cursor={{ fill: chartColors.cursorFill }}
-                      content={<TopActivityTooltip />}
-                    />
-                    <Bar
-                      dataKey="attemptCount"
-                      name="Lượt làm bài"
-                      barSize={12}
-                      minPointSize={4}
-                      radius={[0, 6, 6, 0]}
-                      fill={chartColors.blue}
-                      cursor="pointer"
-                      isAnimationActive
-                      animationDuration={650}
-                      onClick={(entry) => {
-                        const target = entry?.payload as
-                          | TopActivityItem
-                          | undefined;
-                        if (target?.href) router.push(target.href);
-                      }}
-                    />
-                    <Bar
-                      dataKey="submittedCount"
-                      name="Lượt đã nộp"
-                      barSize={12}
-                      minPointSize={4}
-                      radius={[0, 6, 6, 0]}
-                      fill={chartColors.emerald}
-                      cursor="pointer"
-                      isAnimationActive
-                      animationDuration={650}
-                      onClick={(entry) => {
-                        const target = entry?.payload as
-                          | TopActivityItem
-                          | undefined;
-                        if (target?.href) router.push(target.href);
-                      }}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
-            <Link
-              href={activeTopViewAllHref}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 transition-colors hover:underline"
-            >
-              <span>{activeTopViewAllLabel}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </motion.section>
-      </div>
-
-      {/* HÀNG 2: Phổ điểm + Khung giờ làm bài */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* 3. Phổ điểm bài kiểm tra */}
-        <motion.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: 0.2, ease: "easeOut" }}
-          className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm"
-        >
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Phổ điểm bài kiểm tra
-              </h2>
-              <p className="text-xs text-slate-500">
-                {data.scoreDistribution.totalGraded > 0
-                  ? `${data.scoreDistribution.totalGraded} bài đã chấm · ĐTB ${data.scoreDistribution.averageScore ?? "—"} · Đạt (≥5): ${data.scoreDistribution.passRatePercent ?? 0}%`
-                  : "Chưa có bài kiểm tra đã chấm điểm"}
-              </p>
             </div>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-              <Award className="h-4 w-4" />
-            </span>
-          </div>
-
-          <div className="flex-1">
-            {!mounted ? (
-              <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
-            ) : data.scoreDistribution.totalGraded === 0 ? (
-              <div className="flex h-[240px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center">
-                <Award className="mb-2 h-8 w-8 text-slate-300" />
-                <div className="text-sm font-semibold text-slate-700">
-                  Chưa có dữ liệu điểm
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Phổ điểm sẽ tự động tổng hợp khi có học sinh nộp bài.
-                </p>
-              </div>
-            ) : (
-              <div className="h-[240px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={data.scoreDistribution.bands}
-                    margin={{ top: 10, right: 12, left: 0, bottom: 4 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      vertical={false}
-                      stroke={chartColors.grid}
-                    />
-                    <XAxis
-                      dataKey="label"
-                      tick={{ fontSize: 11, fill: chartColors.categoryTick }}
-                      tickLine={false}
-                      axisLine={{ stroke: chartColors.axis }}
-                    />
-                    <YAxis
-                      allowDecimals={false}
-                      width={isNarrow ? 32 : 40}
-                      tick={{ fontSize: 11, fill: chartColors.tick }}
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <Tooltip
-                      cursor={{ fill: chartColors.cursorFill }}
-                      content={<ScoreBandTooltip />}
-                    />
-                    <Bar
-                      dataKey="count"
-                      barSize={isNarrow ? 28 : 40}
-                      radius={[8, 8, 0, 0]}
-                      isAnimationActive
-                      animationDuration={650}
-                    >
-                      {data.scoreDistribution.bands.map((band) => (
-                        <Cell key={band.band} fill={band.color} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-        </motion.section>
-
-        {/* 4. Khung giờ làm bài 30 ngày qua */}
-        <motion.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: 0.22, ease: "easeOut" }}
-          className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm"
+          }
+          footerHref={topTab === "exams" ? "/admin/exams" : "/admin/classes"}
+          footerLabel={topTab === "exams" ? "Xem tất cả" : "Xem tất cả lớp"}
         >
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Khung giờ làm bài (30 ngày qua)
-              </h2>
-              <p className="text-xs text-slate-500">
-                {data.hourlyActivity.peakSlot
-                  ? `Cao điểm: ${data.hourlyActivity.peakSlot} (${data.hourlyActivity.peakCount} lượt) · Giờ Việt Nam`
-                  : "Theo dõi giờ học sinh làm bài nhiều nhất (giờ VN)"}
-              </p>
-            </div>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
-              <Clock className="h-4 w-4" />
-            </span>
-          </div>
-
-          <div className="flex-1">
-            {!mounted ? (
-              <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
-            ) : !hasAnyHourly30d ? (
-              <div className="flex h-[240px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center">
-                <Clock className="mb-2 h-8 w-8 text-slate-300" />
-                <div className="text-sm font-semibold text-slate-700">
-                  Chưa có lượt làm bài trong 30 ngày qua
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Biểu đồ khung giờ sẽ cập nhật khi có học sinh làm bài.
-                </p>
-              </div>
-            ) : (
-              <div className="h-[240px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={data.hourlyActivity.slots}
-                    margin={{ top: 10, right: 8, left: 0, bottom: 4 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      vertical={false}
-                      stroke={chartColors.grid}
-                    />
-                    <XAxis
-                      dataKey="slot"
-                      interval={isNarrow ? 1 : 0}
-                      tick={{ fontSize: 10, fill: chartColors.tick }}
-                      tickLine={false}
-                      axisLine={{ stroke: chartColors.axis }}
-                    />
-                    <YAxis
-                      allowDecimals={false}
-                      width={isNarrow ? 32 : 40}
-                      tick={{ fontSize: 11, fill: chartColors.tick }}
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <Tooltip
-                      cursor={{ fill: chartColors.cursorFill }}
-                      content={<HourlyTooltip />}
-                    />
-                    <Bar
-                      dataKey="count"
-                      barSize={isNarrow ? 14 : 22}
-                      radius={[6, 6, 0, 0]}
-                      isAnimationActive
-                      animationDuration={650}
-                    >
-                      {data.hourlyActivity.slots.map((slot) => (
-                        <Cell
-                          key={slot.slot}
-                          fill={
-                            slot.fullSlot === data.hourlyActivity.peakSlot
-                              ? chartColors.indigo
-                              : chartColors.indigoSoft
-                          }
-                        />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-        </motion.section>
-      </div>
-
-      {/* HÀNG 3: Học sinh đăng ký mới + Sĩ số theo lớp học phần */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* 5. Học sinh đăng ký mới 30 ngày qua */}
-        <motion.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: 0.24, ease: "easeOut" }}
-          className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm"
-        >
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Học sinh đăng ký mới (30 ngày qua)
-              </h2>
-              <p className="text-xs text-slate-500">
-                {data.studentGrowth30d.totalNew30d} học sinh mới trong 30 ngày ·
-                Hôm nay: +{data.studentGrowth30d.newToday}
-              </p>
-            </div>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-              <UserPlus className="h-4 w-4" />
-            </span>
-          </div>
-
-          <div className="flex-1">
-            {!mounted ? (
-              <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
-            ) : !hasAnySignups30d ? (
-              <div className="flex h-[240px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center">
-                <UserPlus className="mb-2 h-8 w-8 text-slate-300" />
-                <div className="text-sm font-semibold text-slate-700">
-                  Chưa có học sinh mới trong 30 ngày qua
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Dữ liệu không tính tài khoản Test.
-                </p>
-              </div>
-            ) : (
-              <div className="h-[240px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart
-                    data={data.studentGrowth30d.series}
-                    margin={{ top: 10, right: 16, left: 2, bottom: 4 }}
-                  >
-                    <defs>
-                      <linearGradient
-                        id="fbuAdminSignupGrad"
-                        x1="0"
-                        y1="0"
-                        x2="0"
-                        y2="1"
-                      >
-                        <stop
-                          offset="5%"
-                          stopColor={chartColors.emerald}
-                          stopOpacity={0.28}
-                        />
-                        <stop
-                          offset="95%"
-                          stopColor={chartColors.emerald}
-                          stopOpacity={0.02}
-                        />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      vertical={false}
-                      stroke={chartColors.grid}
-                    />
-                    <XAxis
-                      dataKey="label"
-                      ticks={buildXAxisTicks(data.studentGrowth30d.series)}
-                      interval={0}
-                      padding={{ left: 10, right: 14 }}
-                      tick={{ fontSize: 11, fill: chartColors.tick }}
-                      tickLine={false}
-                      axisLine={{ stroke: chartColors.axis }}
-                    />
-                    <YAxis
-                      allowDecimals={false}
-                      domain={[
-                        0,
-                        (dataMax: number) =>
-                          Math.max(4, Math.ceil(dataMax * 1.15)),
-                      ]}
-                      width={isNarrow ? 32 : 40}
-                      tick={{ fontSize: 11, fill: chartColors.tick }}
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <Tooltip content={<SignupTooltip />} />
-                    <Area
-                      type="monotone"
-                      baseValue={0}
-                      dataKey="count"
-                      stroke={chartColors.emerald}
-                      strokeWidth={2.5}
-                      fill="url(#fbuAdminSignupGrad)"
-                      dot={false}
-                      activeDot={{
-                        r: 5,
-                        strokeWidth: 0,
-                        fill: chartColors.emerald,
-                      }}
-                      isAnimationActive
-                      animationDuration={650}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
-            <Link
-              href="/admin/users"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 transition-colors hover:underline"
-            >
-              <span>Quản lý tài khoản</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </motion.section>
-
-        {/* 6. Sĩ số học sinh theo lớp học phần */}
-        <motion.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: 0.26, ease: "easeOut" }}
-          className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm"
-        >
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Sĩ số học sinh theo lớp học phần
-              </h2>
-              <p className="text-xs text-slate-500">
-                Top 8 lớp có nhiều học sinh đang hoạt động nhất · Bấm cột để mở
-                quản lý lớp
-              </p>
-            </div>
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
-              <GraduationCap className="h-4 w-4" />
-            </span>
-          </div>
-
-          <div className="flex-1">
-            {!mounted ? (
-              <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
-            ) : data.classEnrollments.length === 0 ? (
-              <div className="flex h-[240px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center">
-                <GraduationCap className="mb-2 h-8 w-8 text-slate-300" />
-                <div className="text-sm font-semibold text-slate-700">
-                  Chưa có lớp học phần nào
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Tạo lớp và thêm học sinh để theo dõi sĩ số tại đây.
-                </p>
-              </div>
-            ) : (
-              <div className="w-full" style={{ height: `${classChartHeight}px` }}>
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    layout="vertical"
-                    data={classEnrollmentChartData}
-                    margin={{ top: 6, right: 16, left: 4, bottom: 4 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      horizontal={false}
-                      stroke={chartColors.grid}
-                    />
-                    <XAxis
-                      type="number"
-                      allowDecimals={false}
-                      tick={{ fontSize: 11, fill: chartColors.tick }}
-                      tickLine={false}
-                      axisLine={{ stroke: chartColors.axis }}
-                    />
-                    <YAxis
-                      type="category"
-                      dataKey="displayLabel"
-                      width={isNarrow ? 132 : 202}
-                      interval={0}
-                      tick={
-                        <WrappedYAxisTick
-                          fill={chartColors.categoryTick}
-                          fontSize={10.5}
-                          maxCharsPerLine={classLabelChars}
-                          lineHeight={12.5}
-                        />
-                      }
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <Tooltip
-                      cursor={{ fill: chartColors.cursorFill }}
-                      content={<ClassEnrollmentTooltip />}
-                    />
-                    <Bar
-                      dataKey="studentCount"
-                      barSize={18}
-                      minPointSize={4}
-                      radius={[0, 6, 6, 0]}
-                      fill={chartColors.amber}
-                      cursor="pointer"
-                      isAnimationActive
-                      animationDuration={650}
-                      onClick={(entry) => {
-                        const target = entry?.payload as
-                          | ClassEnrollmentPoint
-                          | undefined;
-                        if (target?.href) router.push(target.href);
-                      }}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
-            <Link
-              href="/admin/classes"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 transition-colors hover:underline"
-            >
-              <span>Quản lý lớp học</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </motion.section>
-      </div>
-
-      {/* HÀNG 4: Đơn mua lớp & Doanh thu + Cơ cấu hệ thống (Donut) */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* 7. Đơn mua lớp & Doanh thu 30 ngày qua */}
-        <motion.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: 0.28, ease: "easeOut" }}
-          className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm"
-        >
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-bold text-slate-900">
-                  Đơn mua lớp (30 ngày qua)
-                </h2>
-                {data.orders30d.pendingOrdersCount > 0 && (
-                  <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                    {data.orders30d.pendingOrdersCount} chờ duyệt
-                  </span>
-                )}
-              </div>
-              <p className="mt-0.5 text-xs text-slate-500">
-                {data.orders30d.totalConfirmedOrders30d} đơn đã duyệt ·{" "}
-                {formatFullVnd(data.orders30d.totalRevenue30d)}
-              </p>
-            </div>
-
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
-              {(
-                [
-                  { id: "revenue", label: "Doanh thu" },
-                  { id: "count", label: "Số đơn" },
-                ] as const
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setOrderMetric(m.id)}
-                  className={`relative rounded-lg px-2.5 py-1 transition-colors duration-150 ${
-                    orderMetric === m.id
-                      ? "text-blue-700"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
+          {!mounted || topRange.loading ? (
+            <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
+          ) : activeTopItems.length === 0 ? (
+            <EmptyChartState
+              icon={<BarChart3 className="h-8 w-8" />}
+              title="Chưa có dữ liệu"
+            />
+          ) : (
+            <div className="w-full" style={{ height: `${topChartHeight}px` }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  key={`admin-top-${topTab}-${topRange.version}`}
+                  layout="vertical"
+                  data={activeTopChartData}
+                  margin={{ top: 6, right: 14, left: 2, bottom: 4 }}
+                  barGap={3}
                 >
-                  {orderMetric === m.id && (
-                    <motion.span
-                      layoutId="admin-order-metric-pill"
-                      transition={{
-                        type: "spring",
-                        stiffness: 450,
-                        damping: 32,
-                      }}
-                      className="absolute inset-0 rounded-lg bg-white shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10">{m.label}</span>
-                </button>
-              ))}
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    horizontal={false}
+                    stroke={chartColors.grid}
+                  />
+                  <XAxis
+                    type="number"
+                    allowDecimals={false}
+                    domain={[0, "auto"]}
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    tickLine={false}
+                    axisLine={{ stroke: chartColors.axis }}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="displayLabel"
+                    width={yAxisWidth}
+                    interval={0}
+                    tick={
+                      <WrappedYAxisTick
+                        fill={chartColors.categoryTick}
+                        fontSize={10.5}
+                        maxCharsPerLine={labelMaxChars}
+                        lineHeight={12.5}
+                      />
+                    }
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <Tooltip
+                    cursor={{ fill: chartColors.cursorFill }}
+                    content={<TopActivityTooltip />}
+                  />
+                  <Bar
+                    dataKey="attemptCount"
+                    name="Lượt làm bài"
+                    barSize={12}
+                    minPointSize={4}
+                    radius={[0, 6, 6, 0]}
+                    fill={chartColors.blue}
+                    cursor="pointer"
+                    isAnimationActive
+                    animationDuration={600}
+                    onClick={(entry) => {
+                      const target = entry?.payload as
+                        | TopActivityItem
+                        | undefined;
+                      if (target?.href) router.push(target.href);
+                    }}
+                  />
+                  <Bar
+                    dataKey="submittedCount"
+                    name="Lượt đã nộp"
+                    barSize={12}
+                    minPointSize={4}
+                    radius={[0, 6, 6, 0]}
+                    fill={chartColors.emerald}
+                    cursor="pointer"
+                    isAnimationActive
+                    animationDuration={600}
+                    onClick={(entry) => {
+                      const target = entry?.payload as
+                        | TopActivityItem
+                        | undefined;
+                      if (target?.href) router.push(target.href);
+                    }}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
             </div>
-          </div>
+          )}
+        </AnalyticsCard>
 
-          <div className="flex-1">
-            {!mounted ? (
-              <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
-            ) : !hasAnyOrders30d ? (
-              <div className="flex h-[240px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center">
-                <ShoppingBag className="mb-2 h-8 w-8 text-slate-300" />
-                <div className="text-sm font-semibold text-slate-700">
-                  Chưa có đơn mua đã duyệt trong 30 ngày qua
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Khi duyệt đơn mua lớp hoặc thêm lượt, biểu đồ sẽ tự cập nhật.
-                </p>
-              </div>
-            ) : (
-              <div className="h-[240px] w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    key={`admin-orders-${orderMetric}`}
-                    data={data.orders30d.series}
-                    margin={{ top: 10, right: 12, left: 2, bottom: 4 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      vertical={false}
-                      stroke={chartColors.grid}
-                    />
-                    <XAxis
-                      dataKey="label"
-                      ticks={buildXAxisTicks(data.orders30d.series)}
-                      interval={0}
-                      tick={{ fontSize: 11, fill: chartColors.tick }}
-                      tickLine={false}
-                      axisLine={{ stroke: chartColors.axis }}
-                    />
-                    <YAxis
-                      allowDecimals={false}
-                      width={orderMetric === "revenue" ? 52 : 36}
-                      domain={[
-                        0,
-                        (dataMax: number) =>
-                          dataMax > 0 ? Math.ceil(dataMax * 1.15) : 1,
-                      ]}
-                      tick={{ fontSize: 11, fill: chartColors.tick }}
-                      tickLine={false}
-                      axisLine={false}
-                      tickFormatter={(val) =>
-                        orderMetric === "revenue"
-                          ? formatCompactVnd(Number(val))
-                          : String(val)
-                      }
-                    />
-                    <Tooltip
-                      cursor={{ fill: chartColors.cursorFill }}
-                      content={<OrderTooltip />}
-                    />
-                    <Bar
-                      dataKey={
-                        orderMetric === "revenue" ? "revenueVnd" : "orderCount"
-                      }
-                      barSize={10}
-                      radius={[4, 4, 0, 0]}
-                      fill={chartColors.violet}
-                      isAnimationActive
-                      animationDuration={650}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
-
-          <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
-            <Link
-              href="/admin/feedback"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 transition-colors hover:underline"
-            >
-              <span>Xem đơn &amp; CSKH</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </motion.section>
-
-        {/* 8. Cơ cấu hệ thống (Donut PieChart) */}
-        <motion.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25, delay: 0.3, ease: "easeOut" }}
-          className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm"
+        <AnalyticsCard
+          title="Phổ điểm bài kiểm tra"
+          metric={scoreMetricText}
+          range={scoreRange}
+          maxDateKey={effectiveTodayKey}
+          delay={0.14}
         >
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Cơ cấu hệ thống
-              </h2>
-              <p className="text-xs text-slate-500">{activeBreakdown.note}</p>
-            </div>
-
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold">
-              {(
-                [
-                  { id: "users", label: "Tài khoản" },
-                  { id: "exams", label: "Bài KT" },
-                  { id: "support", label: "Góp ý & CSKH" },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setBreakdownTab(tab.id)}
-                  className={`relative whitespace-nowrap rounded-lg px-2 py-1 transition-colors duration-150 ${
-                    breakdownTab === tab.id
-                      ? "text-blue-700"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
+          {!mounted || scoreRange.loading ? (
+            <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
+          ) : scoreDist.totalGraded === 0 ? (
+            <EmptyChartState
+              icon={<Award className="h-8 w-8" />}
+              title="Chưa có dữ liệu điểm"
+            />
+          ) : (
+            <div className="h-[240px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  key={`admin-score-${scoreRange.version}`}
+                  data={scoreDist.bands}
+                  margin={{ top: 10, right: 12, left: 0, bottom: 4 }}
                 >
-                  {breakdownTab === tab.id && (
-                    <motion.span
-                      layoutId="admin-breakdown-pill"
-                      transition={{
-                        type: "spring",
-                        stiffness: 450,
-                        damping: 32,
-                      }}
-                      className="absolute inset-0 rounded-lg bg-white shadow-xs"
-                    />
-                  )}
-                  <span className="relative z-10">{tab.label}</span>
-                </button>
-              ))}
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke={chartColors.grid}
+                  />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 11, fill: chartColors.categoryTick }}
+                    tickLine={false}
+                    axisLine={{ stroke: chartColors.axis }}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    width={isNarrow ? 32 : 40}
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <Tooltip
+                    cursor={{ fill: chartColors.cursorFill }}
+                    content={<ScoreBandTooltip />}
+                  />
+                  <Bar
+                    dataKey="count"
+                    barSize={isNarrow ? 28 : 40}
+                    radius={[8, 8, 0, 0]}
+                    isAnimationActive
+                    animationDuration={600}
+                  >
+                    {scoreDist.bands.map((band) => (
+                      <Cell key={band.band} fill={band.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
             </div>
-          </div>
+          )}
+        </AnalyticsCard>
+      </div>
 
-          <div className="flex-1">
-            {!mounted ? (
-              <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
-            ) : activeBreakdown.total === 0 ||
-              nonZeroBreakdownSlices.length === 0 ? (
-              <div className="flex h-[240px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center">
-                <PieChartIcon className="mb-2 h-8 w-8 text-slate-300" />
-                <div className="text-sm font-semibold text-slate-700">
-                  Chưa có dữ liệu
-                </div>
-                <p className="mt-1 text-xs text-slate-500">
-                  Biểu đồ cơ cấu sẽ hiển thị khi có bản ghi.
-                </p>
-              </div>
-            ) : (
-              <div className="grid h-full min-h-[240px] grid-cols-1 items-center gap-4 sm:grid-cols-[200px_1fr]">
-                <div className="relative mx-auto h-[200px] w-[200px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        key={`admin-pie-${breakdownTab}`}
-                        data={nonZeroBreakdownSlices}
-                        dataKey="count"
-                        nameKey="label"
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={58}
-                        outerRadius={84}
-                        paddingAngle={2}
-                        strokeWidth={0}
-                        isAnimationActive
-                        animationDuration={650}
-                      >
-                        {nonZeroBreakdownSlices.map((slice) => (
-                          <Cell key={slice.key} fill={slice.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        content={
-                          <BreakdownTooltip total={activeBreakdown.total} />
+      {/* HÀNG 3: Khung giờ làm bài + Học sinh mới theo lớp */}
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
+        <AnalyticsCard
+          title="Khung giờ làm bài"
+          metric={hourlyMetricText}
+          range={hourlyRange}
+          maxDateKey={effectiveTodayKey}
+          delay={0.16}
+        >
+          {!mounted || hourlyRange.loading ? (
+            <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
+          ) : hourly.totalAttempts === 0 ? (
+            <EmptyChartState
+              icon={<Clock className="h-8 w-8" />}
+              title="Chưa có lượt làm bài"
+            />
+          ) : (
+            <div className="h-[240px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  key={`admin-hourly-${hourlyRange.version}`}
+                  data={hourly.slots}
+                  margin={{ top: 10, right: 8, left: 0, bottom: 4 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke={chartColors.grid}
+                  />
+                  <XAxis
+                    dataKey="slot"
+                    interval={isNarrow ? 1 : 0}
+                    tick={{ fontSize: 10, fill: chartColors.tick }}
+                    tickLine={false}
+                    axisLine={{ stroke: chartColors.axis }}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    width={isNarrow ? 32 : 40}
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <Tooltip
+                    cursor={{ fill: chartColors.cursorFill }}
+                    content={<HourlyTooltip />}
+                  />
+                  <Bar
+                    dataKey="count"
+                    barSize={isNarrow ? 14 : 22}
+                    radius={[6, 6, 0, 0]}
+                    isAnimationActive
+                    animationDuration={600}
+                  >
+                    {hourly.slots.map((slot) => (
+                      <Cell
+                        key={slot.slot}
+                        fill={
+                          slot.fullSlot === hourly.peakSlot
+                            ? chartColors.indigo
+                            : chartColors.indigoSoft
                         }
                       />
-                    </PieChart>
-                  </ResponsiveContainer>
-                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <span className="text-2xl font-extrabold tabular-nums text-slate-900">
-                      {activeBreakdown.total}
-                    </span>
-                    <span className="text-[11px] font-medium text-slate-500">
-                      {activeBreakdown.centerLabel}
-                    </span>
-                  </div>
-                </div>
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </AnalyticsCard>
 
-                <div className="space-y-2.5">
-                  {activeBreakdown.slices.map((slice) => {
-                    const pct =
-                      activeBreakdown.total > 0
-                        ? Math.round(
-                            (slice.count / activeBreakdown.total) * 1000
-                          ) / 10
-                        : 0;
-                    return (
-                      <div
-                        key={slice.key}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2 text-xs"
-                      >
-                        <span className="flex min-w-0 items-center gap-2 font-medium text-slate-700">
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: slice.color }}
-                          />
-                          <span className="break-words leading-snug">{slice.label}</span>
-                        </span>
-                        <span className="shrink-0 whitespace-nowrap tabular-nums">
-                          <strong className="text-slate-900">
-                            {slice.count}
-                          </strong>{" "}
-                          <span className="text-slate-500">({pct}%)</span>
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
+        <AnalyticsCard
+          title="Học sinh mới theo lớp"
+          metric={`${enrollment.totalNewStudents} học sinh mới`}
+          range={enrollmentRange}
+          maxDateKey={effectiveTodayKey}
+          delay={0.18}
+          footerHref="/admin/classes"
+          footerLabel="Quản lý lớp học"
+        >
+          {!mounted || enrollmentRange.loading ? (
+            <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
+          ) : enrollment.items.length === 0 ? (
+            <EmptyChartState
+              icon={<GraduationCap className="h-8 w-8" />}
+              title="Chưa có học sinh mới"
+            />
+          ) : (
+            <div className="w-full" style={{ height: `${classChartHeight}px` }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  key={`admin-enroll-${enrollmentRange.version}`}
+                  layout="vertical"
+                  data={classEnrollmentChartData}
+                  margin={{ top: 6, right: 14, left: 2, bottom: 4 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    horizontal={false}
+                    stroke={chartColors.grid}
+                  />
+                  <XAxis
+                    type="number"
+                    allowDecimals={false}
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    tickLine={false}
+                    axisLine={{ stroke: chartColors.axis }}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="displayLabel"
+                    width={yAxisWidth}
+                    interval={0}
+                    tick={
+                      <WrappedYAxisTick
+                        fill={chartColors.categoryTick}
+                        fontSize={10.5}
+                        maxCharsPerLine={labelMaxChars}
+                        lineHeight={12.5}
+                      />
+                    }
+                    tickLine={false}
+                    axisLine={false}
+                  />
+                  <Tooltip
+                    cursor={{ fill: chartColors.cursorFill }}
+                    content={<ClassEnrollmentTooltip />}
+                  />
+                  <Bar
+                    dataKey="studentCount"
+                    barSize={18}
+                    minPointSize={4}
+                    radius={[0, 6, 6, 0]}
+                    fill={chartColors.amber}
+                    cursor="pointer"
+                    isAnimationActive
+                    animationDuration={600}
+                    onClick={(entry) => {
+                      const target = entry?.payload as
+                        | AdminClassEnrollmentItem
+                        | undefined;
+                      if (target?.href) router.push(target.href);
+                    }}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </AnalyticsCard>
+      </div>
 
-          <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
-            <Link
-              href={activeBreakdown.href}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 transition-colors hover:underline"
-            >
-              <span>{activeBreakdown.linkLabel}</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </motion.section>
+      {/* HÀNG 4: Đơn mua học phần + Cơ cấu tài khoản */}
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
+        <AnalyticsCard
+          title="Đơn mua học phần"
+          metric={`${orders.totalConfirmedOrders} đơn · ${formatFullVnd(orders.totalRevenue)}`}
+          range={orderRange}
+          maxDateKey={effectiveTodayKey}
+          delay={0.2}
+          toolbar={
+            <div className="flex justify-end">
+              <SegmentedPill
+                layoutId="admin-order-metric-pill"
+                value={orderMetric}
+                onChange={setOrderMetric}
+                options={[
+                  { id: "revenue", label: "Doanh thu" },
+                  { id: "count", label: "Số đơn" },
+                ]}
+              />
+            </div>
+          }
+          footerHref="/admin/feedback"
+          footerLabel="Xem đơn & CSKH"
+        >
+          {!mounted || orderRange.loading ? (
+            <div className="h-[240px] w-full rounded-xl fbu-shimmer" />
+          ) : !hasAnyOrders ? (
+            <EmptyChartState
+              icon={<ShoppingBag className="h-8 w-8" />}
+              title="Chưa có đơn đã duyệt"
+            />
+          ) : (
+            <div className="h-[240px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  key={`admin-orders-${orderMetric}-${orderRange.version}`}
+                  data={orders.series}
+                  margin={{ top: 10, right: 12, left: 2, bottom: 4 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke={chartColors.grid}
+                  />
+                  <XAxis
+                    dataKey="label"
+                    ticks={buildXAxisTicks(orders.series)}
+                    interval={0}
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    tickLine={false}
+                    axisLine={{ stroke: chartColors.axis }}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    width={orderMetric === "revenue" ? 52 : 36}
+                    domain={[
+                      0,
+                      (dataMax: number) =>
+                        dataMax > 0 ? Math.ceil(dataMax * 1.15) : 1,
+                    ]}
+                    tick={{ fontSize: 11, fill: chartColors.tick }}
+                    tickLine={false}
+                    axisLine={false}
+                    tickFormatter={(val) =>
+                      orderMetric === "revenue"
+                        ? formatCompactVnd(Number(val))
+                        : String(val)
+                    }
+                  />
+                  <Tooltip
+                    cursor={{ fill: chartColors.cursorFill }}
+                    content={<OrderTooltip />}
+                  />
+                  <Bar
+                    dataKey={
+                      orderMetric === "revenue" ? "revenueVnd" : "orderCount"
+                    }
+                    barSize={orderBarSize}
+                    radius={[6, 6, 0, 0]}
+                    fill={chartColors.violet}
+                    isAnimationActive
+                    animationDuration={600}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </AnalyticsCard>
+
+        <AnalyticsCard
+          title="Cơ cấu tài khoản"
+          metric={userMetricText}
+          range={userBreakdownRange}
+          maxDateKey={effectiveTodayKey}
+          delay={0.22}
+          footerHref="/admin/users"
+          footerLabel="Quản lý tài khoản"
+        >
+          <DonutBreakdownBody
+            mounted={mounted}
+            loading={userBreakdownRange.loading}
+            total={userBreakdown.total}
+            centerValue={`${userBreakdown.activePercent}%`}
+            centerLabel="hoạt động"
+            slices={userBreakdown.slices}
+            pieKey={`admin-user-pie-${userBreakdownRange.version}`}
+            emptyIcon={<Users className="h-8 w-8" />}
+            emptyTitle="Chưa có tài khoản mới"
+          />
+        </AnalyticsCard>
+      </div>
+
+      {/* HÀNG 5: Cơ cấu bài kiểm tra + Góp ý & CSKH */}
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
+        <AnalyticsCard
+          title="Cơ cấu bài kiểm tra"
+          metric={`${examBreakdown.total} bài tạo mới`}
+          range={examBreakdownRange}
+          maxDateKey={effectiveTodayKey}
+          delay={0.24}
+          footerHref="/admin/exams"
+          footerLabel="Quản lý bài kiểm tra"
+        >
+          <DonutBreakdownBody
+            mounted={mounted}
+            loading={examBreakdownRange.loading}
+            total={examBreakdown.total}
+            centerValue={`${examBreakdown.publishedPercent}%`}
+            centerLabel="đang mở"
+            slices={examBreakdown.slices}
+            pieKey={`admin-exam-pie-${examBreakdownRange.version}`}
+            emptyIcon={<PieChartIcon className="h-8 w-8" />}
+            emptyTitle="Chưa có bài kiểm tra"
+          />
+        </AnalyticsCard>
+
+        <AnalyticsCard
+          title="Góp ý & CSKH"
+          metric={`${supportBreakdown.total} phiếu`}
+          range={supportBreakdownRange}
+          maxDateKey={effectiveTodayKey}
+          delay={0.26}
+          footerHref="/admin/feedback"
+          footerLabel="Xem Góp ý & CSKH"
+        >
+          <DonutBreakdownBody
+            mounted={mounted}
+            loading={supportBreakdownRange.loading}
+            total={supportBreakdown.total}
+            centerValue={`${supportBreakdown.resolvedPercent}%`}
+            centerLabel="đã xử lý"
+            slices={supportBreakdown.slices}
+            pieKey={`admin-support-pie-${supportBreakdownRange.version}`}
+            emptyIcon={<MessageSquare className="h-8 w-8" />}
+            emptyTitle="Chưa có phiếu hỗ trợ"
+          />
+        </AnalyticsCard>
       </div>
     </div>
   );

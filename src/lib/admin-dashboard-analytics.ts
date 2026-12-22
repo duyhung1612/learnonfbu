@@ -1,5 +1,7 @@
 import {
   type DailySubmissionPoint,
+  diffInclusiveDays,
+  MAX_CUSTOM_RANGE_DAYS,
   shiftVietnamDateKey,
 } from "@/lib/dashboard-analytics";
 
@@ -63,51 +65,81 @@ export interface BreakdownSlice {
   color: string;
 }
 
-export interface AdminDashboardAnalyticsData {
-  todayKey: string;
-  series30Days: DailySubmissionPoint[];
-  topExams: TopActivityItem[];
-  topClasses: TopActivityItem[];
-  scoreDistribution: {
-    bands: ScoreBandPoint[];
-    totalGraded: number;
-    averageScore: number | null;
-    passRatePercent: number | null;
+export interface ScoreDistributionSummary {
+  bands: ScoreBandPoint[];
+  totalGraded: number;
+  averageScore: number | null;
+  passRatePercent: number | null;
+}
+
+export interface HourlyActivitySummary {
+  slots: HourlyActivityPoint[];
+  totalAttempts30d: number;
+  peakSlot: string | null;
+  peakCount: number;
+}
+
+export interface AdminClassEnrollmentItem extends ClassEnrollmentPoint {
+  totalStudentCount: number;
+}
+
+export interface AdminDashboardRangeData {
+  fromKey: string;
+  toKey: string;
+  submissions: {
+    series: DailySubmissionPoint[];
+    total: number;
   };
+  studentGrowth: {
+    series: DailyCountPoint[];
+    total: number;
+  };
+  topActivity: {
+    exams: TopActivityItem[];
+    classes: TopActivityItem[];
+    totalExamAttempts: number;
+    totalExamSubmitted: number;
+    totalClassAttempts: number;
+    totalClassSubmitted: number;
+  };
+  scoreDistribution: ScoreDistributionSummary;
   hourlyActivity: {
     slots: HourlyActivityPoint[];
-    totalAttempts30d: number;
+    totalAttempts: number;
     peakSlot: string | null;
     peakCount: number;
   };
-  studentGrowth30d: {
-    series: DailyCountPoint[];
-    totalNew30d: number;
-    newToday: number;
+  classEnrollments: {
+    items: AdminClassEnrollmentItem[];
+    totalNewStudents: number;
   };
-  classEnrollments: ClassEnrollmentPoint[];
-  orders30d: {
+  orders: {
     series: DailyOrderPoint[];
-    totalConfirmedOrders30d: number;
-    totalRevenue30d: number;
-    pendingOrdersCount: number;
+    totalConfirmedOrders: number;
+    totalRevenue: number;
   };
-  breakdowns: {
-    users: {
-      total: number;
-      slices: BreakdownSlice[];
-      premiumCount: number;
-    };
-    exams: {
-      total: number;
-      slices: BreakdownSlice[];
-    };
-    support: {
-      total: number;
-      slices: BreakdownSlice[];
-      unhandledCount: number;
-    };
+  userBreakdown: {
+    total: number;
+    activePercent: number;
+    premiumCount: number;
+    slices: BreakdownSlice[];
   };
+  examBreakdown: {
+    total: number;
+    publishedPercent: number;
+    slices: BreakdownSlice[];
+  };
+  supportBreakdown: {
+    total: number;
+    resolvedPercent: number;
+    unhandledCount: number;
+    slices: BreakdownSlice[];
+  };
+}
+
+export interface AdminDashboardAnalyticsData {
+  todayKey: string;
+  defaultRange: AdminDashboardRangeData;
 }
 
 export function truncateChartLabel(text: string, maxLen = 30): string {
@@ -218,7 +250,7 @@ const SCORE_BAND_DEFS: Array<{
 export function buildScoreDistribution(
   bandRows: Array<{ band: string; cnt: number }>,
   avgScoreRaw: number | null
-): AdminDashboardAnalyticsData["scoreDistribution"] {
+): ScoreDistributionSummary {
   const countMap = new Map<string, number>();
   for (const r of bandRows) {
     countMap.set(r.band, (countMap.get(r.band) || 0) + (Number(r.cnt) || 0));
@@ -259,7 +291,7 @@ export function buildScoreDistribution(
 
 export function buildHourlyActivity(
   hourRows: Array<{ hourVn: number; cnt: number }>
-): AdminDashboardAnalyticsData["hourlyActivity"] {
+): HourlyActivitySummary {
   const bucketCounts = new Array<number>(12).fill(0);
   for (const r of hourRows) {
     const h = Math.floor(Number(r.hourVn));
@@ -291,6 +323,31 @@ export function buildHourlyActivity(
     peakSlot,
     peakCount,
   };
+}
+
+export function buildDailyCountSeriesForRange(
+  countMap: Map<string, number>,
+  fromKey: string,
+  toKey: string
+): DailyCountPoint[] {
+  const totalDays = Math.min(
+    Math.max(diffInclusiveDays(fromKey, toKey), 1),
+    MAX_CUSTOM_RANGE_DAYS
+  );
+  const series: DailyCountPoint[] = [];
+
+  for (let i = 0; i < totalDays; i++) {
+    const key = shiftVietnamDateKey(fromKey, i);
+    const [yyyy, mm, dd] = key.split("-");
+    series.push({
+      dateKey: key,
+      label: `${dd}/${mm}`,
+      fullDate: `${dd}/${mm}/${yyyy}`,
+      count: Number(countMap.get(key)) || 0,
+    });
+  }
+
+  return series;
 }
 
 export function buildDailyCountSeries(
