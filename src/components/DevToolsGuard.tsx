@@ -191,12 +191,18 @@ export function DevToolsGuard() {
         if (!activeExam && !isProtectedPrintPath()) return;
         event.preventDefault();
         event.stopPropagation();
+        if (document.querySelector('[data-screen-shield-overlay="true"]')) {
+          document.body.classList.add("fbu-screen-shield-active");
+        }
+        window.dispatchEvent(
+          new CustomEvent("fbu:content-blocked", {
+            detail: {
+              kind: "SCREENSHOT_SAVE",
+              label: PROTECTED_SHORTCUT_LABELS.SCREENSHOT_SAVE,
+            },
+          })
+        );
         if (activeExam) {
-          window.dispatchEvent(
-            new CustomEvent("fbu:content-blocked", {
-              detail: { label: PROTECTED_SHORTCUT_LABELS.SCREENSHOT_SAVE },
-            })
-          );
           notifyRestricted(
             "Tính năng chụp hoặc lưu trang đề thi (Ctrl+Shift+S) đã bị khóa để bảo vệ nội dung bài thi."
           );
