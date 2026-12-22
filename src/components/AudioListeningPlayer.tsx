@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Headphones, Loader2, Lock, Pause, Play, Volume2 } from "lucide-react";
 
@@ -30,6 +30,15 @@ export function AudioListeningPlayer(props: {
   const [error, setError] = useState("");
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+
+  useEffect(() => {
+    const el = audioRef.current as
+      | (HTMLAudioElement & { disableRemotePlayback?: boolean })
+      | null;
+    if (el && "disableRemotePlayback" in el) {
+      el.disableRemotePlayback = true;
+    }
+  }, []);
 
   const remaining = Math.max(0, MAX_LISTENS - props.playCount);
   const exhausted = remaining <= 0 && !inActiveListen;
@@ -105,7 +114,7 @@ export function AudioListeningPlayer(props: {
         ref={audioRef}
         src={streamReady ? props.audioUrl : undefined}
         preload="none"
-        controlsList="nodownload"
+        controlsList="nodownload noplaybackrate"
         onContextMenu={(e) => e.preventDefault()}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
         onTimeUpdate={(e) => {

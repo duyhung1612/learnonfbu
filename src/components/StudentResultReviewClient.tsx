@@ -693,15 +693,21 @@ export function StudentResultReviewClient({
                 <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
                   {showImage ? (
                     <div className="space-y-2">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={q.imageUrl}
-                        alt={`Ảnh minh họa Câu ${q.questionNumber}`}
-                        loading="lazy"
-                        decoding="async"
-                        draggable={false}
-                        className="mx-auto max-h-60 w-auto rounded-lg object-contain"
-                      />
+                      <div
+                        onContextMenu={(e) => e.preventDefault()}
+                        className="relative flex justify-center select-none"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={q.imageUrl}
+                          alt={`Ảnh minh họa Câu ${q.questionNumber}`}
+                          loading="lazy"
+                          decoding="async"
+                          draggable={false}
+                          className="pointer-events-none mx-auto max-h-60 w-auto rounded-lg object-contain select-none"
+                        />
+                        <span aria-hidden="true" className="absolute inset-0" />
+                      </div>
                       {isMobileLite && (
                         <div className="flex justify-center">
                           <button

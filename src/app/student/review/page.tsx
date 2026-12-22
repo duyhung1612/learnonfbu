@@ -10,6 +10,7 @@ import {
   ReviewCardItem,
   StudentReviewClient,
 } from "@/components/StudentReviewClient";
+import { MobileScreenPrivacyGuard } from "@/components/MobileScreenPrivacyGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -124,29 +125,35 @@ export default async function StudentReviewPage({
   }));
 
   return (
-    <div data-protected-print="true" className="flex-1 flex flex-col bg-slate-50">
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Ôn tập hôm nay (Hàng đợi chống quên)
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Ôn lại những câu hỏi và thẻ kiến thức đến hạn theo chu kỳ lặp lại ngắt quãng để nhớ lâu trước mỗi kỳ kiểm tra.
-          </p>
-        </div>
+    <>
+      <div data-protected-print="true" className="flex-1 flex flex-col bg-slate-50">
+        <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 space-y-6">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">
+              Ôn tập hôm nay (Hàng đợi chống quên)
+            </h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Ôn lại những câu hỏi và thẻ kiến thức đến hạn theo chu kỳ lặp lại ngắt quãng để nhớ lâu trước mỗi kỳ kiểm tra.
+            </p>
+          </div>
 
-        <StudentReviewClient
-          initialCards={initialCards}
-          initialDueCount={dueCount}
-          totalCardsCount={totalCount}
-          isPremium={isPremium}
-          initialMode={initialMode}
-          initialQuickRound={isQuickRound ? (rawQuickRound as 10 | 20 | 30) : null}
-          initialExamId={examId}
-          initialWrongCount={wrongCount}
-          initialUnsureCount={unsureCount}
-        />
-      </main>
-    </div>
+          <StudentReviewClient
+            initialCards={initialCards}
+            initialDueCount={dueCount}
+            totalCardsCount={totalCount}
+            isPremium={isPremium}
+            initialMode={initialMode}
+            initialQuickRound={isQuickRound ? (rawQuickRound as 10 | 20 | 30) : null}
+            initialExamId={examId}
+            initialWrongCount={wrongCount}
+            initialUnsureCount={unsureCount}
+          />
+        </main>
+      </div>
+      <MobileScreenPrivacyGuard
+        watermarkText={`${user.username} · Learn on FBU`}
+        mode="review"
+      />
+    </>
   );
 }

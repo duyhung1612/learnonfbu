@@ -13,6 +13,7 @@ import {
   parseUnitKeyParam,
 } from "@/lib/student-skill-nav";
 import { StudentExamRunner } from "@/components/StudentExamRunner";
+import { MobileScreenPrivacyGuard } from "@/components/MobileScreenPrivacyGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -92,13 +93,19 @@ export default async function StudentAttemptPage({
       : null;
 
   return (
-    <div data-protected-print="true">
-      <StudentExamRunner
-        initialAttempt={initialAttempt}
-        courseExams={courseNavExams}
-        initialSection={initialSection}
-        initialUnit={initialUnit}
+    <>
+      <div data-protected-print="true">
+        <StudentExamRunner
+          initialAttempt={initialAttempt}
+          courseExams={courseNavExams}
+          initialSection={initialSection}
+          initialUnit={initialUnit}
+        />
+      </div>
+      <MobileScreenPrivacyGuard
+        watermarkText={`${user.username} · Learn on FBU`}
+        mode="exam"
       />
-    </div>
+    </>
   );
 }

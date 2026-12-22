@@ -507,14 +507,18 @@ export function StudentReviewClient(props: {
             </div>
 
             {current.question.imageUrl && (
-              <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+              <div
+                onContextMenu={(e) => e.preventDefault()}
+                className="relative rounded-xl border border-slate-200 bg-white p-2.5 select-none"
+              >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={current.question.imageUrl}
                   alt="Ảnh câu hỏi ôn tập"
                   draggable={false}
-                  className="mx-auto max-h-56 w-auto rounded-lg object-contain"
+                  className="pointer-events-none mx-auto max-h-56 w-auto rounded-lg object-contain select-none"
                 />
+                <span aria-hidden="true" className="absolute inset-0" />
               </div>
             )}
 

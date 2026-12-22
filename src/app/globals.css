@@ -1739,6 +1739,41 @@ body {
   }
 }
 
+/* Chống nhấn giữ chọn/copy/lưu ảnh trên điện thoại (iOS Safari, Android Chrome, Zalo WebView)
+   nhưng luôn cho phép gõ và chọn chữ trong ô nhập liệu / tự luận. */
+[data-protected-print="true"],
+[data-protected-print="true"] *:not(input):not(textarea):not(select):not([contenteditable="true"]):not([contenteditable="true"] *) {
+  -webkit-touch-callout: none !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-user-drag: none !important;
+}
+
+[data-protected-print="true"] img {
+  -webkit-touch-callout: none !important;
+  -webkit-user-drag: none !important;
+  user-select: none !important;
+  pointer-events: none !important;
+}
+
+[data-protected-print="true"] input,
+[data-protected-print="true"] textarea,
+[data-protected-print="true"] select,
+[data-protected-print="true"] [contenteditable="true"],
+[data-protected-print="true"] [contenteditable="true"] * {
+  -webkit-touch-callout: default !important;
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+
+body.fbu-screen-shield-active [data-protected-print="true"] {
+  visibility: hidden !important;
+  filter: blur(28px) !important;
+  opacity: 0.04 !important;
+  pointer-events: none !important;
+  user-select: none !important;
+}
+
 @keyframes fbuSnowFall {
   0% {
     transform: translate3d(0, -12vh, 0) rotate(0deg);

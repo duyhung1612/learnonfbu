@@ -31,6 +31,7 @@ import {
   StudentResultReviewClient,
   type ResultReviewItem,
 } from "@/components/StudentResultReviewClient";
+import { MobileScreenPrivacyGuard } from "@/components/MobileScreenPrivacyGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -329,11 +330,12 @@ export default async function StudentResultPage({
       : [];
 
   return (
-    <div
-      data-protected-print="true"
-      data-result-lite={initialIsMobile ? "true" : undefined}
-      className="flex-1 flex flex-col bg-slate-50"
-    >
+    <>
+      <div
+        data-protected-print="true"
+        data-result-lite={initialIsMobile ? "true" : undefined}
+        className="flex-1 flex flex-col bg-slate-50"
+      >
       <MobileResultDocumentFlag initialIsMobile={initialIsMobile} />
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-5 sm:px-6 sm:py-6">
@@ -508,6 +510,11 @@ export default async function StudentResultPage({
           ) : null}
         </div>
       </main>
-    </div>
+      </div>
+      <MobileScreenPrivacyGuard
+        watermarkText={`${user.username} · Learn on FBU`}
+        mode="result"
+      />
+    </>
   );
 }

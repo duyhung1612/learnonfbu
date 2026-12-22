@@ -3618,19 +3618,27 @@ export function StudentExamRunner({
           ) && (
             <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
               <div className="relative flex justify-center">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={q.imageUrl}
-                  alt={`Hình minh họa Câu ${q.displayNumber}`}
-                  draggable={false}
+                <button
+                  type="button"
+                  aria-label={`Phóng to hình minh họa Câu ${q.displayNumber}`}
+                  onContextMenu={(e) => e.preventDefault()}
                   onClick={() =>
                     setZoomedImage({
                       url: q.imageUrl!,
                       title: `Câu ${q.displayNumber}`,
                     })
                   }
-                  className="max-h-72 w-auto cursor-zoom-in rounded-lg border border-slate-200 bg-white object-contain"
-                />
+                  className="relative inline-flex cursor-zoom-in overflow-hidden rounded-lg border border-slate-200 bg-white select-none"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={q.imageUrl}
+                    alt={`Hình minh họa Câu ${q.displayNumber}`}
+                    draggable={false}
+                    className="pointer-events-none max-h-72 w-auto object-contain select-none"
+                  />
+                  <span aria-hidden="true" className="absolute inset-0" />
+                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -3738,19 +3746,27 @@ export function StudentExamRunner({
                   q.displayNumber % 2 === 1 ? "md:order-1" : "md:order-2"
                 }`}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={q.imageUrl}
-                  alt={`Hình minh họa Câu ${q.displayNumber}`}
-                  draggable={false}
+                <button
+                  type="button"
+                  aria-label={`Phóng to hình minh họa Câu ${q.displayNumber}`}
+                  onContextMenu={(e) => e.preventDefault()}
                   onClick={() =>
                     setZoomedImage({
                       url: q.imageUrl!,
                       title: `Câu ${q.displayNumber}`,
                     })
                   }
-                  className="max-h-64 w-full cursor-zoom-in rounded-lg border border-slate-200 bg-white object-contain"
-                />
+                  className="relative block w-full cursor-zoom-in overflow-hidden rounded-lg border border-slate-200 bg-white select-none"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={q.imageUrl}
+                    alt={`Hình minh họa Câu ${q.displayNumber}`}
+                    draggable={false}
+                    className="pointer-events-none max-h-64 w-full object-contain select-none"
+                  />
+                  <span aria-hidden="true" className="absolute inset-0" />
+                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -4819,13 +4835,19 @@ export function StudentExamRunner({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={zoomedImage.url}
-              alt={zoomedImage.title}
-              draggable={false}
-              className="max-h-[78vh] w-auto rounded-lg object-contain"
-            />
+            <div
+              onContextMenu={(e) => e.preventDefault()}
+              className="relative flex justify-center select-none"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={zoomedImage.url}
+                alt={zoomedImage.title}
+                draggable={false}
+                className="pointer-events-none max-h-[78vh] w-auto rounded-lg object-contain select-none"
+              />
+              <span aria-hidden="true" className="absolute inset-0" />
+            </div>
           </div>
         </div>
       )}
