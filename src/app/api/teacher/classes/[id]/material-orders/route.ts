@@ -24,6 +24,7 @@ import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
   formatBuyerContact,
   parseBuyerContact,
+  resolveOrderSourceMeta,
   validateBuyerEmailField,
   validateBuyerPhoneField,
 } from "@/lib/class-materials";
@@ -246,6 +247,7 @@ export async function PATCH(
           orderType: true,
           paymentProvider: true,
           classId: true,
+          userId: true,
           buyerName: true,
           buyerContact: true,
           studentCode: true,
@@ -256,9 +258,18 @@ export async function PATCH(
           enrolledAt: true,
           reviewedAt: true,
           status: true,
+          approvalStatus: true,
+          rejectionReason: true,
           createdAt: true,
           class: { select: { code: true } },
           extraClass: { select: { code: true } },
+          user: {
+            select: {
+              role: true,
+              status: true,
+              registrationSource: true,
+            },
+          },
         },
       });
 
@@ -278,6 +289,12 @@ export async function PATCH(
         buyerName: refreshed.buyerName,
         buyerContact: refreshed.buyerContact,
       });
+      const sourceMeta = resolveOrderSourceMeta(refreshed);
+      const isStudentEnrolled =
+        refreshed.approvalStatus === "APPROVED" &&
+        Boolean(refreshed.userId || fulfillRes.studentId) &&
+        refreshed.user?.role !== "TEACHER" &&
+        refreshed.user?.role !== "ADMIN";
 
       return NextResponse.json({
         order: {
@@ -303,6 +320,11 @@ export async function PATCH(
           enrolledAt: refreshed.enrolledAt?.toISOString() ?? null,
           reviewedAt: refreshed.reviewedAt?.toISOString() ?? null,
           status: refreshed.status,
+          approvalStatus: refreshed.approvalStatus,
+          rejectionReason: refreshed.rejectionReason ?? null,
+          userRole: refreshed.user?.role ?? null,
+          isStudentEnrolled,
+          ...sourceMeta,
           createdAt: refreshed.createdAt.toISOString(),
         },
         accountActivated: fulfillRes.accountActivated,
@@ -457,7 +479,16 @@ export async function PATCH(
             approvalStatus: true,
             rejectionReason: true,
             createdAt: true,
-            user: { select: { username: true, fullName: true, email: true } },
+            user: {
+              select: {
+                username: true,
+                fullName: true,
+                email: true,
+                role: true,
+                status: true,
+                registrationSource: true,
+              },
+            },
             class: { select: { code: true } },
             extraClass: { select: { code: true } },
             batch: { select: { endsAt: true } },
@@ -580,7 +611,16 @@ export async function PATCH(
           approvalStatus: true,
           rejectionReason: true,
           createdAt: true,
-          user: { select: { username: true, fullName: true, email: true } },
+          user: {
+            select: {
+              username: true,
+              fullName: true,
+              email: true,
+              role: true,
+              status: true,
+              registrationSource: true,
+            },
+          },
           class: { select: { code: true } },
           extraClass: { select: { code: true } },
           batch: { select: { endsAt: true } },
@@ -648,6 +688,8 @@ export async function PATCH(
       ...extractClientIpInfo(request),
     });
 
+    const updatedSourceMeta = resolveOrderSourceMeta(result.updated);
+
     return NextResponse.json({
       order: {
         id: result.updated.id,
@@ -673,6 +715,10 @@ export async function PATCH(
         enrolledAt: result.updated.enrolledAt?.toISOString() ?? null,
         reviewedAt: result.updated.reviewedAt?.toISOString() ?? null,
         status: result.updated.status,
+        approvalStatus: result.updated.approvalStatus,
+        rejectionReason: result.updated.rejectionReason ?? null,
+        userRole: result.updated.user?.role ?? null,
+        ...updatedSourceMeta,
       },
       message: result.keptPaidOrder
         ? `Đã từ chối mở lớp cho đơn ${result.updated.orderCode}. Đơn ĐÃ thanh toán vẫn được giữ nguyên lịch sử để Admin xử lý hoàn/đổi.`

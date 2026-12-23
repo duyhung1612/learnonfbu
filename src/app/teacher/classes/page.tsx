@@ -9,6 +9,7 @@ import {
   PLACEHOLDER_BUYER_NAME,
 } from "@/lib/batch-queries";
 import { extractEmailFromContact } from "@/lib/email-utils";
+import { resolveOrderSourceMeta } from "@/lib/class-materials";
 import { TeacherClassesClient } from "@/components/TeacherClassesClient";
 import { TeacherClassesHeader } from "@/components/TeacherClassesHeader";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
@@ -290,47 +291,6 @@ export default async function TeacherClassesPage({
     return (email ? buyerNameLookup.get(email) : null) || ord.buyerName;
   };
 
-  const resolveOrderSourceMeta = (o: {
-    amountVnd: number | null;
-    paymentConfirmed: boolean;
-    gatewayTxId: string | null;
-    status: string;
-    approvalStatus: string;
-    user: {
-      role: string;
-      status: string;
-      registrationSource: string | null;
-    } | null;
-  }): {
-    sourceKind: "PAYMENT" | "GOOGLE_FORM" | "ADMIN" | "WEB_PENDING" | "WEB_LEGACY";
-    sourceLabel: string;
-  } => {
-    if ((o.amountVnd ?? 0) > 0) {
-      return { sourceKind: "PAYMENT", sourceLabel: "Thanh toán" };
-    }
-    if (o.user?.registrationSource === "GOOGLE_FORM") {
-      return { sourceKind: "GOOGLE_FORM", sourceLabel: "Google Form" };
-    }
-    if (
-      o.user?.registrationSource === "ADMIN_CREATED" ||
-      o.user?.role === "TEACHER" ||
-      o.user?.role === "ADMIN"
-    ) {
-      return { sourceKind: "ADMIN", sourceLabel: "Admin/giáo viên cấp" };
-    }
-    if (
-      o.status === "PENDING" ||
-      o.approvalStatus === "PENDING" ||
-      o.user?.status === "PENDING"
-    ) {
-      return { sourceKind: "WEB_PENDING", sourceLabel: "Web chờ duyệt" };
-    }
-    return {
-      sourceKind: "WEB_LEGACY",
-      sourceLabel: "Web (trước mốc rà soát)",
-    };
-  };
-
   // Bản đồ các đơn đã xác nhận theo (lớp + người mua) để phân biệt rõ khi cùng 1 sinh viên có đơn hủy và đơn đã xác nhận
   const confirmedSiblingMap = new Map<string, Array<{ id: string; orderCode: string }>>();
   for (const cls of managedClasses) {
@@ -372,6 +332,20 @@ export default async function TeacherClassesPage({
   const formattedClasses = classes.map((cls) => {
     const canManageCls = canUserManageClass(user, cls);
     const students = canManageCls ? mapAndSortClassStudents(cls.enrollments) : [];
+    const enrolledUsernames = new Set(
+      cls.enrollments.map((e) => e.student.username.trim().toUpperCase())
+    );
+    const isOrderStudentEnrolled = (o: {
+      studentCode: string | null;
+      user: { username: string; role: string } | null;
+    }) => {
+      if (o.user && o.user.role !== "STUDENT") return false;
+      const uName = o.user?.username?.trim().toUpperCase();
+      if (uName && enrolledUsernames.has(uName)) return true;
+      const sCode = o.studentCode?.trim().toUpperCase();
+      if (sCode && enrolledUsernames.has(sCode)) return true;
+      return false;
+    };
     const exams = canManageCls
       ? cls.examAssignments.map(({ exam }) => {
       const canEdit =
@@ -461,6 +435,7 @@ export default async function TeacherClassesPage({
               approvalStatus: o.approvalStatus,
               rejectionReason: o.rejectionReason ?? null,
               userRole: o.user?.role ?? null,
+              isStudentEnrolled: isOrderStudentEnrolled(o),
               siblingConfirmedOrderCodes:
                 o.status === "CANCELLED" || o.approvalStatus === "REJECTED"
                   ? findSiblingConfirmedCodes(cls.id, o)
@@ -498,6 +473,7 @@ export default async function TeacherClassesPage({
                 approvalStatus: o.approvalStatus,
                 rejectionReason: o.rejectionReason ?? null,
                 userRole: o.user?.role ?? null,
+                isStudentEnrolled: isOrderStudentEnrolled(o),
                 siblingConfirmedOrderCodes:
                   o.status === "CANCELLED" || o.approvalStatus === "REJECTED"
                     ? findSiblingConfirmedCodes(cls.id, o)

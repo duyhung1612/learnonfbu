@@ -105,7 +105,7 @@ export async function POST(request: Request) {
       gatewayTxId,
       gatewayPayload: payload as unknown as Prisma.InputJsonValue,
       expectAmountVnd: amount,
-      approvalGranted: false,
+      approvalGranted: true,
     });
 
     recordAccessLogAsync({

@@ -223,6 +223,8 @@ export default async function AdminFeedbackManagePage({
         : null,
       enrolledAt: o.enrolledAt?.toISOString() ?? null,
       status: o.status,
+      approvalStatus: o.approvalStatus,
+      rejectionReason: o.rejectionReason ?? null,
       createdAt: o.createdAt.toISOString(),
       matchedStudent: student,
       attachedStaffAccount,

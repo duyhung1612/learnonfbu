@@ -432,7 +432,7 @@ export async function POST(request: Request) {
       bankReferenceCode,
       gatewayPayload: payload as unknown as Prisma.InputJsonValue,
       expectAmountVnd: transferAmount,
-      approvalGranted: false,
+      approvalGranted: true,
     });
 
     await recordAccessLog({

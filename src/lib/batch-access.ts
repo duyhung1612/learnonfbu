@@ -572,10 +572,12 @@ export async function findDuplicateOrderOrEnrollmentTx(
 
 /**
  * Hàm xác nhận thanh toán / mở quyền (idempotent & atomic).
- * LUẬT MỚI:
- * - Webhook thanh toán (SePay/MoMo) truyền approvalGranted: false -> CHỈ ghi nhận đã thanh toán,
- *   đặt approvalStatus = PENDING, KHÔNG tự mở lớp / KHÔNG kích hoạt tài khoản.
- * - Admin/Giáo viên duyệt truyền approvalGranted: true -> mới mở lớp, kích hoạt/cấp tài khoản và gửi Gmail xác nhận.
+ * LUẬT HIỆN HÀNH:
+ * - Webhook thanh toán (SePay/MoMo) chỉ gọi approvalGranted: true khi ĐÃ xác thực chữ ký,
+ *   số tài khoản/partner và khớp chính xác số tiền > 0 -> tự động duyệt mở lớp ngay.
+ * - Đơn lớp miễn phí (amountVnd = 0) KHÔNG đi qua webhook thanh toán và bắt buộc approvalGranted
+ *   từ Admin/Giáo viên (MANUAL).
+ * - Admin/Giáo viên duyệt tay truyền approvalGranted: true (provider: MANUAL).
  */
 export async function fulfillOrderTransaction(params: {
   orderId?: string;
@@ -773,6 +775,26 @@ export async function fulfillOrderTransaction(params: {
             409,
             `Đơn ${order.orderCode} đã bị hủy trước đó.`
           );
+        }
+
+        if (
+          approvalGranted &&
+          params.provider !== PaymentProvider.MANUAL &&
+          !isIssuanceRetry
+        ) {
+          if (
+            order.amountVnd === null ||
+            order.amountVnd <= 0 ||
+            params.expectAmountVnd === undefined ||
+            params.expectAmountVnd === null ||
+            !Number.isFinite(params.expectAmountVnd) ||
+            Math.round(params.expectAmountVnd) !== order.amountVnd
+          ) {
+            throw new OrderFulfillmentError(
+              400,
+              "Không thể tự duyệt đơn hàng khi chưa xác nhận đúng số tiền thanh toán hợp lệ (> 0đ)."
+            );
+          }
         }
 
         if (

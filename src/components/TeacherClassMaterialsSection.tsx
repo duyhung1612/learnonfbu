@@ -68,9 +68,10 @@ export interface TeacherClassMaterialOrderItem {
   approvalStatus?: "PENDING" | "APPROVED" | "REJECTED";
   rejectionReason?: string | null;
   userRole?: string | null;
+  isStudentEnrolled?: boolean;
   siblingConfirmedOrderCodes?: string[];
-  sourceKind?: "PAYMENT" | "GOOGLE_FORM" | "ADMIN" | "WEB_PENDING" | "WEB_LEGACY";
-  sourceLabel?: string;
+  sourceKind?: "PAYMENT" | "GOOGLE_FORM" | "ADMIN" | "WEB_PENDING" | "WEB_LEGACY" | null;
+  sourceLabel?: string | null;
   attachedStaffAccount?: {
     username: string;
     fullName: string;
@@ -105,7 +106,7 @@ export function TeacherClassMaterialsSection({
 }) {
   const router = useRouter();
   const { showToast } = useToast();
-  const { masked } = useAdminPiiMask({ defaultMasked: true });
+  const { masked } = useAdminPiiMask({ defaultMasked: false });
   const [previewBill, setPreviewBill] = useState<BillPreviewTarget | null>(null);
 
   useEffect(() => {
@@ -326,6 +327,7 @@ export function TeacherClassMaterialsSection({
         materialOrders: cls.materialOrders.map((o) =>
           o.id === order.id
             ? {
+                ...o,
                 ...data.order,
                 isExtraClassCopy: o.isExtraClassCopy,
               }
@@ -605,7 +607,7 @@ export function TeacherClassMaterialsSection({
               Yêu cầu mua tài liệu lớp {cls.code} ({cls.materialOrders.length})
             </span>
           </h4>
-          <AdminPiiMaskToggle defaultMasked />
+          <AdminPiiMaskToggle />
         </div>
 
         {cls.materialOrders.length === 0 ? (
@@ -618,6 +620,24 @@ export function TeacherClassMaterialsSection({
               const stMeta = MATERIAL_ORDER_STATUS_META[order.status];
               const busy = busyOrderId === order.id;
               const hasStaffAttachment = Boolean(order.attachedStaffAccount);
+              const isApprovedOrEnrolled =
+                order.status === "CONFIRMED" &&
+                order.approvalStatus !== "PENDING" &&
+                order.approvalStatus !== "REJECTED" &&
+                (order.approvalStatus === "APPROVED" ||
+                  Boolean(order.enrolledAt) ||
+                  Boolean(order.isStudentEnrolled));
+              const isEnrolledNonExtra =
+                order.orderType !== "EXTRA_ATTEMPTS" &&
+                Boolean(order.isStudentEnrolled);
+              const canApproveOrder =
+                !isApprovedOrEnrolled &&
+                !isEnrolledNonExtra &&
+                order.status !== "CANCELLED" &&
+                order.approvalStatus !== "REJECTED" &&
+                (order.status === "PENDING" ||
+                  (order.status === "CONFIRMED" &&
+                    order.approvalStatus === "PENDING"));
               const isHighlighted =
                 Boolean(highlightOrderCode) &&
                 order.orderCode.toUpperCase() === highlightOrderCode?.toUpperCase();
@@ -673,7 +693,9 @@ export function TeacherClassMaterialsSection({
                         </span>
                       )}
                       {order.paymentConfirmed &&
-                        (order.amountVnd ?? 0) > 0 && (
+                        (order.amountVnd ?? 0) > 0 &&
+                        order.status !== "CANCELLED" &&
+                        order.approvalStatus !== "REJECTED" && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                           <CheckCircle2 className="h-3 w-3" />
                           Đã báo CK
@@ -697,7 +719,9 @@ export function TeacherClassMaterialsSection({
                           <span>Xem ảnh bill</span>
                         </button>
                       )}
-                      {order.sourceLabel && (
+                      {order.sourceLabel &&
+                        order.status !== "CANCELLED" &&
+                        order.approvalStatus !== "REJECTED" && (
                         <span
                           className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
                             order.sourceKind === "PAYMENT"
@@ -712,11 +736,7 @@ export function TeacherClassMaterialsSection({
                           {order.sourceLabel}
                         </span>
                       )}
-                      {order.enrolledAt &&
-                        !hasStaffAttachment &&
-                        order.status === "CONFIRMED" &&
-                        order.approvalStatus !== "PENDING" &&
-                        order.approvalStatus !== "REJECTED" && (
+                      {isApprovedOrEnrolled && !hasStaffAttachment && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
                             <UserCheck className="h-3 w-3" />
                             Đã vào lớp
@@ -742,7 +762,10 @@ export function TeacherClassMaterialsSection({
                     )}
                     {order.rejectionReason && (
                       <div className="text-[11px] font-medium text-rose-700">
-                        Lý do từ chối: {order.rejectionReason}
+                        Lý do từ chối:{" "}
+                        {masked
+                          ? maskPiiInText(order.rejectionReason)
+                          : order.rejectionReason}
                       </div>
                     )}
                     <div className="text-[11px] text-slate-400">
@@ -754,9 +777,7 @@ export function TeacherClassMaterialsSection({
 
                   {canEdit && (
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {(order.status === "PENDING" ||
-                        (order.status === "CONFIRMED" &&
-                          (order.approvalStatus !== "APPROVED" || !order.enrolledAt))) && (
+                      {canApproveOrder && (
                         <button
                           type="button"
                           disabled={busy}
@@ -786,6 +807,8 @@ export function TeacherClassMaterialsSection({
                           </button>
                         )}
                       {order.status === "CONFIRMED" &&
+                        order.approvalStatus !== "PENDING" &&
+                        order.approvalStatus !== "REJECTED" &&
                         order.enrolledAt &&
                         !order.studentCode &&
                         !order.attachedStaffAccount && (
@@ -802,7 +825,7 @@ export function TeacherClassMaterialsSection({
                             <span>Cấp tài khoản cho khách</span>
                           </button>
                         )}
-                      {order.status === "PENDING" && (
+                      {order.status === "PENDING" && canApproveOrder && (
                         <button
                           type="button"
                           disabled={busy}

@@ -118,7 +118,8 @@ export default async function TeacherDashboardPage() {
     prisma.classMaterialOrder
       .count({
         where: {
-          status: "PENDING",
+          approvalStatus: "PENDING",
+          status: { in: ["PENDING", "CONFIRMED"] },
           ...teacherOrderScope,
         },
       })
@@ -126,7 +127,8 @@ export default async function TeacherDashboardPage() {
     prisma.classMaterialOrder
       .findMany({
         where: {
-          status: "PENDING",
+          approvalStatus: "PENDING",
+          status: { in: ["PENDING", "CONFIRMED"] },
           ...teacherOrderScope,
         },
         orderBy: [{ paymentConfirmed: "desc" }, { createdAt: "desc" }],
@@ -152,6 +154,7 @@ export default async function TeacherDashboardPage() {
       .findMany({
         where: {
           status: "CONFIRMED",
+          approvalStatus: "APPROVED",
           createdAt: { gte: default7dStartUtc },
           ...teacherOrderScope,
         },

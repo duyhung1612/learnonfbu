@@ -600,6 +600,7 @@ export function TeacherClassesClient(props: {
           materialOrders: (item.materialOrders ?? []).map((o) =>
             o.id === order.id
               ? {
+                  ...o,
                   ...data.order,
                   isExtraClassCopy: o.isExtraClassCopy,
                 }
@@ -1366,9 +1367,29 @@ export function TeacherClassesClient(props: {
     }
   }
 
-  const isOrderPendingApproval = (order: TeacherClassMaterialOrderItem) =>
-    order.status === "PENDING" ||
-    (order.status === "CONFIRMED" && order.approvalStatus === "PENDING");
+  const isOrderApprovedOrEnrolled = (order: TeacherClassMaterialOrderItem) =>
+    order.status === "CONFIRMED" &&
+    order.approvalStatus !== "PENDING" &&
+    order.approvalStatus !== "REJECTED" &&
+    (order.approvalStatus === "APPROVED" ||
+      Boolean(order.enrolledAt) ||
+      Boolean(order.isStudentEnrolled));
+
+  const isOrderPendingApproval = (order: TeacherClassMaterialOrderItem) => {
+    if (order.status === "CANCELLED" || order.approvalStatus === "REJECTED") {
+      return false;
+    }
+    if (isOrderApprovedOrEnrolled(order)) {
+      return false;
+    }
+    if (order.orderType !== "EXTRA_ATTEMPTS" && order.isStudentEnrolled) {
+      return false;
+    }
+    return (
+      order.status === "PENDING" ||
+      (order.status === "CONFIRMED" && order.approvalStatus === "PENDING")
+    );
+  };
 
   const allManageableOrders = Array.from(manageableOrderMap.values()).sort(
     (a, b) => {
@@ -1544,6 +1565,7 @@ export function TeacherClassesClient(props: {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
+              <AdminPiiMaskToggle />
               <button
                 type="button"
                 onClick={() => setOrderFeedFilter("all")}
@@ -1680,7 +1702,9 @@ export function TeacherClassesClient(props: {
                             <span className="text-slate-400">—</span>
                           )}
                         </div>
-                        {order.sourceLabel && (
+                        {order.sourceLabel &&
+                          order.status !== "CANCELLED" &&
+                          order.approvalStatus !== "REJECTED" && (
                           <span
                             className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
                               order.sourceKind === "PAYMENT"
@@ -1793,10 +1817,7 @@ export function TeacherClassesClient(props: {
                             {formatMaterialPriceVnd(order.amountVnd)}
                           </span>
                         </div>
-                        {((order.enrolledAt &&
-                          order.status === "CONFIRMED" &&
-                          order.approvalStatus !== "PENDING" &&
-                          order.approvalStatus !== "REJECTED") ||
+                        {(isOrderApprovedOrEnrolled(order) ||
                           order.status === "CANCELLED" ||
                           order.approvalStatus === "REJECTED" ||
                           (order.siblingConfirmedOrderCodes?.length ?? 0) > 0 ||
@@ -1806,10 +1827,7 @@ export function TeacherClassesClient(props: {
                           (order.paymentConfirmed &&
                             (order.amountVnd ?? 0) > 0)) && (
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {order.enrolledAt &&
-                              order.status === "CONFIRMED" &&
-                              order.approvalStatus !== "PENDING" &&
-                              order.approvalStatus !== "REJECTED" &&
+                            {isOrderApprovedOrEnrolled(order) &&
                               order.userRole !== "TEACHER" &&
                               order.userRole !== "ADMIN" && (
                                 <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 whitespace-nowrap">
@@ -1841,7 +1859,9 @@ export function TeacherClassesClient(props: {
                                 </span>
                               )}
                             {order.paymentConfirmed &&
-                              (order.amountVnd ?? 0) > 0 && (
+                              (order.amountVnd ?? 0) > 0 &&
+                              order.status !== "CANCELLED" &&
+                              order.approvalStatus !== "REJECTED" && (
                                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 whitespace-nowrap">
                                   <CheckCircle2 className="h-3 w-3" />
                                   Đã báo CK

@@ -93,18 +93,30 @@ export function sanitizeGuestDisplayName(raw: string | null | undefined): string
 }
 
 /**
- * Che bớt thông tin cá nhân nếu tên hiển thị bị nhập bằng Gmail, SĐT hoặc MSSV.
+ * Che thật họ tên hiển thị khi bật chế độ che thông tin cá nhân:
+ * - Giữ nguyên nhãn hệ thống ("Khách chờ thanh toán")
+ * - Email / SĐT đơn lẻ được che theo đúng định dạng riêng
+ * - Họ tên thật chỉ giữ tối đa ký tự đầu (VD: "Nguyễn Văn Hùng" -> "N*** ***", "Hùng" -> "H***")
  */
 export function maskDisplayName(raw: string | null | undefined): string {
   const val = (raw || "").trim();
   if (!val) return "";
+  if (val === "Khách chờ thanh toán") {
+    return val;
+  }
   if (STANDALONE_EMAIL_RE.test(val)) {
     return maskEmail(val);
   }
   if (STANDALONE_PHONE_RE.test(val)) {
     return maskPhone(val);
   }
-  return maskPiiInText(val);
+  const words = val.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "";
+  const firstChar = Array.from(words[0])[0] || "*";
+  if (words.length === 1) {
+    return `${firstChar}***`;
+  }
+  return `${firstChar}*** ***`;
 }
 
 /**
@@ -151,6 +163,9 @@ export function maskUsername(raw: string | null | undefined): string {
   if (!val) return "";
   if (val.length <= 4) {
     return `${val.slice(0, 1)}***`;
+  }
+  if (val.length <= 7) {
+    return `${val.slice(0, 1)}***${val.slice(-1)}`;
   }
   return `${val.slice(0, 2)}***${val.slice(-2)}`;
 }

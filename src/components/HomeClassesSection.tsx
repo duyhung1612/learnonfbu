@@ -1819,7 +1819,7 @@ export function HomeClassesSection({
                   <span className="text-[11px] text-slate-500">
                     {isSelectedClassFree
                       ? "Bấm Gửi yêu cầu vào lớp để đăng ký. Admin hoặc giáo viên duyệt xong bạn mới vào học được."
-                      : "Bấm Tiếp tục để lưu thông tin đơn và hiện mã QR VietQR thanh toán (duyệt xong mới mở lớp)."}
+                      : "Bấm Tiếp tục để lưu thông tin đơn và hiện mã QR VietQR thanh toán (chuyển khoản đúng hệ thống tự duyệt và mở lớp)."}
                   </span>
                   <div className="flex items-center gap-2">
                     <button

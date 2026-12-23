@@ -59,6 +59,8 @@ export interface AdminMaterialOrderRow {
   billUrl?: string | null;
   enrolledAt: string | null;
   status: MaterialOrderStatus;
+  approvalStatus?: "PENDING" | "APPROVED" | "REJECTED";
+  rejectionReason?: string | null;
   createdAt: string;
   matchedStudent: {
     id: string;
@@ -137,7 +139,9 @@ export function AdminSupportHubClient({
   const { masked } = useAdminPiiMask();
 
   const initialPendingOrdersCount = initialOrders.filter(
-    (o) => o.status === "PENDING"
+    (o) =>
+      o.status === "PENDING" ||
+      (o.status === "CONFIRMED" && o.approvalStatus === "PENDING")
   ).length;
   const initialNewTicketsCount = initialTickets.filter(
     (t) => t.status === "NEW"
@@ -179,7 +183,9 @@ export function AdminSupportHubClient({
   const HUB_PAGE_SIZE = 20;
 
   const pendingOrdersCount = orders.filter(
-    (o) => o.status === "PENDING"
+    (o) =>
+      o.status === "PENDING" ||
+      (o.status === "CONFIRMED" && o.approvalStatus === "PENDING")
   ).length;
   const newTicketsCount = tickets.filter(
     (t) => t.status === "NEW"
@@ -259,6 +265,11 @@ export function AdminSupportHubClient({
             ? {
                 ...row,
                 status: data.order.status,
+                approvalStatus: data.order.approvalStatus ?? row.approvalStatus,
+                rejectionReason:
+                  data.order.rejectionReason !== undefined
+                    ? data.order.rejectionReason
+                    : row.rejectionReason,
                 paymentConfirmed: Boolean(data.order.paymentConfirmed),
                 enrolledAt: data.order.enrolledAt ?? row.enrolledAt,
                 matchedStudent: data.enrolledStudent
@@ -517,6 +528,25 @@ export function AdminSupportHubClient({
                 const stMeta = MATERIAL_ORDER_STATUS_META[order.status];
                 const busy = busyOrderId === order.id;
                 const hasStaffAttachment = Boolean(order.attachedStaffAccount);
+                const isApprovedOrEnrolled =
+                  order.status === "CONFIRMED" &&
+                  order.approvalStatus !== "PENDING" &&
+                  order.approvalStatus !== "REJECTED" &&
+                  (order.approvalStatus === "APPROVED" ||
+                    Boolean(order.enrolledAt) ||
+                    (order.orderType !== "EXTRA_ATTEMPTS" &&
+                      Boolean(order.matchedStudent?.alreadyInClass)));
+                const isEnrolledNonExtra =
+                  order.orderType !== "EXTRA_ATTEMPTS" &&
+                  Boolean(order.matchedStudent?.alreadyInClass);
+                const canApproveOrder =
+                  !isApprovedOrEnrolled &&
+                  !isEnrolledNonExtra &&
+                  order.status !== "CANCELLED" &&
+                  order.approvalStatus !== "REJECTED" &&
+                  (order.status === "PENDING" ||
+                    (order.status === "CONFIRMED" &&
+                      order.approvalStatus === "PENDING"));
 
                 return (
                   <div
@@ -548,8 +578,17 @@ export function AdminSupportHubClient({
                         <span className="font-bold text-amber-700">
                           {formatMaterialPriceVnd(order.amountVnd)}
                         </span>
+                        {order.approvalStatus === "REJECTED" && (
+                          <span className="rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800">
+                            {order.paymentConfirmed && (order.amountVnd ?? 0) > 0
+                              ? "Từ chối mở lớp — Giữ đơn hoàn/đổi"
+                              : "Đã từ chối"}
+                          </span>
+                        )}
                         {order.paymentConfirmed &&
-                          (order.amountVnd ?? 0) > 0 && (
+                          (order.amountVnd ?? 0) > 0 &&
+                          order.status !== "CANCELLED" &&
+                          order.approvalStatus !== "REJECTED" && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
                             <CheckCircle2 className="h-3 w-3" />
                             Đã báo chuyển khoản
@@ -573,7 +612,7 @@ export function AdminSupportHubClient({
                             <span>Xem ảnh bill</span>
                           </button>
                         )}
-                        {order.enrolledAt && !hasStaffAttachment && (
+                        {isApprovedOrEnrolled && !hasStaffAttachment && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
                             <UserCheck className="h-3 w-3" />
                             Đã duyệt vào lớp
@@ -695,6 +734,15 @@ export function AdminSupportHubClient({
                         </div>
                       )}
 
+                      {order.rejectionReason && (
+                        <div className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] font-medium text-rose-800 border border-rose-200">
+                          Lý do từ chối:{" "}
+                          {masked
+                            ? maskPiiInText(order.rejectionReason)
+                            : order.rejectionReason}
+                        </div>
+                      )}
+
                       {order.note && (
                         <div className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700 border border-slate-100">
                           Ghi chú: {masked ? maskPiiInText(order.note) : order.note}
@@ -714,8 +762,7 @@ export function AdminSupportHubClient({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {(order.status === "PENDING" ||
-                        (order.status === "CONFIRMED" && !order.enrolledAt)) && (
+                      {canApproveOrder && (
                         <button
                           type="button"
                           disabled={busy}
@@ -733,6 +780,8 @@ export function AdminSupportHubClient({
                         </button>
                       )}
                       {order.status === "CONFIRMED" &&
+                        order.approvalStatus !== "PENDING" &&
+                        order.approvalStatus !== "REJECTED" &&
                         order.enrolledAt &&
                         !order.studentCode &&
                         !order.attachedStaffAccount && (
@@ -753,7 +802,7 @@ export function AdminSupportHubClient({
                             <span>Cấp tài khoản cho khách</span>
                           </button>
                         )}
-                      {order.status === "PENDING" && (
+                      {order.status === "PENDING" && canApproveOrder && (
                         <button
                           type="button"
                           disabled={busy}

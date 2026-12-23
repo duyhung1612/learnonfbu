@@ -329,6 +329,56 @@ export function formatClassDisplayName(
   return raw;
 }
 
+export type OrderSourceKind =
+  | "PAYMENT"
+  | "GOOGLE_FORM"
+  | "ADMIN"
+  | "WEB_PENDING"
+  | "WEB_LEGACY";
+
+export function resolveOrderSourceMeta(o: {
+  amountVnd: number | null;
+  status: string;
+  approvalStatus?: string | null;
+  user?: {
+    role: string;
+    status: string;
+    registrationSource: string | null;
+  } | null;
+}): {
+  sourceKind: OrderSourceKind | null;
+  sourceLabel: string | null;
+} {
+  // Đơn đã hủy hoặc đã từ chối không gắn nhãn "Thanh toán" gây hiểu nhầm
+  if (o.status === "CANCELLED" || o.approvalStatus === "REJECTED") {
+    return { sourceKind: null, sourceLabel: null };
+  }
+  if ((o.amountVnd ?? 0) > 0) {
+    return { sourceKind: "PAYMENT", sourceLabel: "Thanh toán" };
+  }
+  if (o.user?.registrationSource === "GOOGLE_FORM") {
+    return { sourceKind: "GOOGLE_FORM", sourceLabel: "Google Form" };
+  }
+  if (
+    o.user?.registrationSource === "ADMIN_CREATED" ||
+    o.user?.role === "TEACHER" ||
+    o.user?.role === "ADMIN"
+  ) {
+    return { sourceKind: "ADMIN", sourceLabel: "Admin/giáo viên cấp" };
+  }
+  if (
+    o.status === "PENDING" ||
+    o.approvalStatus === "PENDING" ||
+    o.user?.status === "PENDING"
+  ) {
+    return { sourceKind: "WEB_PENDING", sourceLabel: "Web chờ duyệt" };
+  }
+  return {
+    sourceKind: "WEB_LEGACY",
+    sourceLabel: "Web (trước mốc rà soát)",
+  };
+}
+
 export function getSourceFormatLabel(
   sourceFileType: string | null | undefined
 ): string | null {
