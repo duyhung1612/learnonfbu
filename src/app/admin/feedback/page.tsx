@@ -275,9 +275,6 @@ export default async function AdminFeedbackManagePage({
           <h1 className="text-2xl font-bold text-slate-900">
             Trung tâm Góp ý, CSKH &amp; Đơn mua lớp
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Tiếp nhận đơn mua gói tài liệu/vào lớp (1 chạm xác nhận chuyển khoản &amp; duyệt vào lớp), tin nhắn CSKH từ Messenger/Zalo/Web và góp ý báo lỗi câu hỏi.
-          </p>
         </div>
 
         <AdminSupportHubClient

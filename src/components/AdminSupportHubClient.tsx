@@ -4,14 +4,18 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MaterialOrderStatus, SupportMessageStatus, SupportTopic } from "@prisma/client";
 import {
+  AlertCircle,
   Check,
   CheckCircle2,
+  Clock,
+  GraduationCap,
   Headset,
   Loader2,
   MessageSquare,
   Receipt,
   Send,
   ShoppingBag,
+  StickyNote,
   UserCheck,
   XCircle,
 } from "lucide-react";
@@ -547,23 +551,84 @@ export function AdminSupportHubClient({
                   (order.status === "PENDING" ||
                     (order.status === "CONFIRMED" &&
                       order.approvalStatus === "PENDING"));
+                const showGrantAccountBtn =
+                  order.status === "CONFIRMED" &&
+                  order.approvalStatus !== "PENDING" &&
+                  order.approvalStatus !== "REJECTED" &&
+                  Boolean(order.enrolledAt) &&
+                  !order.studentCode &&
+                  !order.attachedStaffAccount;
+                const showConfirmOnlyBtn =
+                  order.status === "PENDING" && canApproveOrder;
+                const showCancelBtn = order.status === "PENDING";
+                const hasActions =
+                  canApproveOrder ||
+                  showGrantAccountBtn ||
+                  showConfirmOnlyBtn ||
+                  showCancelBtn;
+                const showContactForm =
+                  !order.matchedStudent && order.status !== "CANCELLED";
+                const hasFooterDetails =
+                  Boolean(order.rejectionReason) ||
+                  Boolean(order.note) ||
+                  showContactForm;
+                const fullClassName = `${formatClassDisplayName(
+                  order.className,
+                  order.classCode
+                )}${
+                  order.extraClassName
+                    ? ` + ${formatClassDisplayName(
+                        order.extraClassName,
+                        order.extraClassCode
+                      )}`
+                    : ""
+                }`;
+                const createdAtLabel = new Date(
+                  order.createdAt
+                ).toLocaleString("vi-VN", {
+                  timeZone: "Asia/Ho_Chi_Minh",
+                });
+                const isFreePrice = order.amountVnd === 0;
+                const isPaidPrice =
+                  typeof order.amountVnd === "number" && order.amountVnd > 0;
 
                 return (
                   <div
                     key={order.id}
-                    className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs"
+                    className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
                   >
-                    <div className="min-w-0 flex-1 space-y-1.5 text-xs">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono font-extrabold text-blue-700">
+                    {/* Dải tiêu đề: mã đơn & lớp bên trái · học phí, trạng thái & thời gian bên phải */}
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-100 bg-slate-50/70 px-4 py-2.5">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="whitespace-nowrap font-mono text-[13px] font-extrabold tracking-wide text-blue-700">
                           {order.orderCode}
                         </span>
-                        <span className="rounded-md bg-blue-50 px-2 py-0.5 font-mono font-bold text-blue-800 border border-blue-200">
+                        <span className="whitespace-nowrap rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-[11px] font-bold text-blue-800">
                           {order.classCode}
                           {order.extraClassCode ? ` + ${order.extraClassCode}` : ""}
                         </span>
                         <span
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+                          title={fullClassName}
+                          className="max-w-[260px] truncate text-xs font-medium text-slate-600"
+                        >
+                          {fullClassName}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                        <span
+                          className={`whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                            isPaidPrice
+                              ? "border-amber-200 bg-amber-50 text-amber-800"
+                              : isFreePrice
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : "border-slate-200 bg-white text-slate-700"
+                          }`}
+                        >
+                          {formatMaterialPriceVnd(order.amountVnd)}
+                        </span>
+                        <span
+                          className={`whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
                             hasStaffAttachment
                               ? "border-rose-300 bg-rose-50 text-rose-800"
                               : stMeta.badgeCls
@@ -575,11 +640,8 @@ export function AdminSupportHubClient({
                               : "Cần chủ web xử lý thủ công"
                             : stMeta.label}
                         </span>
-                        <span className="font-bold text-amber-700">
-                          {formatMaterialPriceVnd(order.amountVnd)}
-                        </span>
                         {order.approvalStatus === "REJECTED" && (
-                          <span className="rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800">
+                          <span className="whitespace-nowrap rounded-full border border-rose-300 bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-800">
                             {order.paymentConfirmed && (order.amountVnd ?? 0) > 0
                               ? "Từ chối mở lớp — Giữ đơn hoàn/đổi"
                               : "Đã từ chối"}
@@ -589,11 +651,11 @@ export function AdminSupportHubClient({
                           (order.amountVnd ?? 0) > 0 &&
                           order.status !== "CANCELLED" &&
                           order.approvalStatus !== "REJECTED" && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Đã báo chuyển khoản
-                          </span>
-                        )}
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                              <CheckCircle2 className="h-3 w-3 shrink-0" />
+                              Đã báo chuyển khoản
+                            </span>
+                          )}
                         {order.hasBill && order.billUrl && (
                           <button
                             type="button"
@@ -606,185 +668,245 @@ export function AdminSupportHubClient({
                                 billUrl: order.billUrl!,
                               })
                             }
-                            className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100"
+                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
                           >
-                            <Receipt className="h-3 w-3" />
+                            <Receipt className="h-3 w-3 shrink-0" />
                             <span>Xem ảnh bill</span>
                           </button>
                         )}
                         {isApprovedOrEnrolled && !hasStaffAttachment && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 border border-indigo-200 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
-                            <UserCheck className="h-3 w-3" />
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
+                            <UserCheck className="h-3 w-3 shrink-0" />
                             Đã duyệt vào lớp
                           </span>
                         )}
                         {hasStaffAttachment && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 border border-violet-200 px-2 py-0.5 text-[10px] font-bold text-violet-800">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-[11px] font-bold text-violet-800">
                             Chưa tạo ghi danh SV
                           </span>
                         )}
-                      </div>
-
-                      <BuyerContactBadges
-                        buyerName={order.buyerName}
-                        buyerContact={order.buyerContact}
-                        studentCode={order.studentCode}
-                        maskPii={masked}
-                      />
-
-                      {order.matchedStudent ? (
-                        <div className="text-[11px] text-slate-600">
-                          Tài khoản khớp MSV:{" "}
-                          <strong className="text-slate-900">
-                            {masked
-                              ? maskDisplayName(order.matchedStudent.fullName)
-                              : order.matchedStudent.fullName}{" "}
-                            (
-                            {masked
-                              ? maskStudentCode(order.matchedStudent.username)
-                              : order.matchedStudent.username}
-                            )
-                          </strong>{" "}
-                          · Trạng thái TK:{" "}
-                          <strong>
-                            {order.matchedStudent.status === "ACTIVE"
-                              ? "Hoạt động"
-                              : order.matchedStudent.status === "PENDING"
-                              ? "Chờ duyệt"
-                              : "Đã khóa"}
-                          </strong>{" "}
-                          {order.matchedStudent.alreadyInClass
-                            ? "· Đã ở trong lớp"
-                            : "· Chưa vào lớp này"}
-                        </div>
-                      ) : !hasStaffAttachment ? (
-                        <div className="text-[11px] text-amber-700">
-                          {order.studentCode
-                            ? `Chưa tìm thấy tài khoản sinh viên có MSV ${
-                                masked
-                                  ? maskStudentCode(order.studentCode)
-                                  : order.studentCode
-                              } trên web.`
-                            : order.status === "CONFIRMED"
-                            ? "Đơn đã xác nhận thanh toán nhưng khách chưa có tài khoản. Bấm “Cấp tài khoản cho khách” để hệ thống tự tạo tài khoản từ SĐT/Gmail và gửi mật khẩu tạm."
-                            : "Khách chưa có tài khoản (khi bấm duyệt, hệ thống tự tạo tài khoản từ SĐT/Gmail của khách và gửi mật khẩu tạm)."}
-                        </div>
-                      ) : null}
-
-                      {order.attachedStaffAccount && (
-                        <div className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-800">
-                          Cần chủ web xử lý thủ công: đơn đang gắn nhầm tài khoản{" "}
-                          {order.attachedStaffAccount.role === "TEACHER"
-                            ? "giảng viên"
-                            : "quản trị"}{" "}
-                          {masked
-                            ? maskDisplayName(order.attachedStaffAccount.fullName)
-                            : order.attachedStaffAccount.fullName}{" "}
-                          (
-                          {masked
-                            ? maskStudentCode(order.attachedStaffAccount.username)
-                            : order.attachedStaffAccount.username}
-                          ), chưa tạo ghi danh sinh viên. Không tự sửa/hủy đơn; vui lòng đối chiếu SĐT/Gmail thật của khách để xử lý thủ công.
-                        </div>
-                      )}
-
-                      {!order.matchedStudent && order.status !== "CANCELLED" && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                          <input
-                            value={contactDrafts[order.id]?.phone ?? ""}
-                            onChange={(e) =>
-                              setContactDrafts((prev) => ({
-                                ...prev,
-                                [order.id]: {
-                                  phone: e.target.value,
-                                  email: prev[order.id]?.email ?? "",
-                                },
-                              }))
-                            }
-                            placeholder="SĐT khách (10 số)"
-                            inputMode="tel"
-                            className="w-44 rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] outline-none focus:border-amber-500"
-                          />
-                          <input
-                            value={contactDrafts[order.id]?.email ?? ""}
-                            onChange={(e) =>
-                              setContactDrafts((prev) => ({
-                                ...prev,
-                                [order.id]: {
-                                  phone: prev[order.id]?.phone ?? "",
-                                  email: e.target.value,
-                                },
-                              }))
-                            }
-                            placeholder="Gmail khách"
-                            inputMode="email"
-                            className="w-52 rounded-lg border border-slate-300 px-2.5 py-1.5 text-[11px] outline-none focus:border-amber-500"
-                          />
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleUpdateBuyerContact(order)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
-                          >
-                            {busy ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : null}
-                            <span>Bổ sung liên hệ khách</span>
-                          </button>
-                        </div>
-                      )}
-
-                      {order.rejectionReason && (
-                        <div className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-[11px] font-medium text-rose-800 border border-rose-200">
-                          Lý do từ chối:{" "}
-                          {masked
-                            ? maskPiiInText(order.rejectionReason)
-                            : order.rejectionReason}
-                        </div>
-                      )}
-
-                      {order.note && (
-                        <div className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-[11px] text-slate-700 border border-slate-100">
-                          Ghi chú: {masked ? maskPiiInText(order.note) : order.note}
-                        </div>
-                      )}
-
-                      <div className="text-[11px] text-slate-400">
-                        Lớp: {formatClassDisplayName(order.className, order.classCode)}
-                        {order.extraClassName
-                          ? ` + ${formatClassDisplayName(order.extraClassName, order.extraClassCode)}`
-                          : ""}{" "}
-                        ·{" "}
-                        {new Date(order.createdAt).toLocaleString("vi-VN", {
-                          timeZone: "Asia/Ho_Chi_Minh",
-                        })}
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-medium tabular-nums text-slate-500 lg:ml-1 lg:border-l lg:border-slate-200 lg:pl-2.5">
+                          <Clock className="h-3 w-3 shrink-0 text-slate-400" />
+                          {createdAtLabel}
+                        </span>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                      {canApproveOrder && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            void handleOrderAction(order, "approve_and_enroll")
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
-                        >
-                          {busy ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <UserCheck className="h-3.5 w-3.5" />
-                          )}
-                          <span>Xác nhận CK &amp; Duyệt vào lớp</span>
-                        </button>
-                      )}
-                      {order.status === "CONFIRMED" &&
-                        order.approvalStatus !== "PENDING" &&
-                        order.approvalStatus !== "REJECTED" &&
-                        order.enrolledAt &&
-                        !order.studentCode &&
-                        !order.attachedStaffAccount && (
+                    {/* Nội dung chia 2 cột cân đối: Người đặt & liên hệ | Tài khoản hệ thống */}
+                    <div className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 md:gap-0 md:divide-x md:divide-slate-100">
+                      <div className="min-w-0 space-y-2 md:pr-5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Thông tin người đặt
+                        </div>
+                        <BuyerContactBadges
+                          buyerName={order.buyerName}
+                          buyerContact={order.buyerContact}
+                          studentCode={order.studentCode}
+                          maskPii={masked}
+                          layout="stacked"
+                        />
+                      </div>
+
+                      <div className="min-w-0 space-y-2 border-t border-slate-100 pt-3 md:border-t-0 md:pt-0 md:pl-5">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Tài khoản đối chiếu
+                        </div>
+
+                        {order.matchedStudent ? (
+                          <div className="space-y-2 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] font-bold text-slate-900">
+                                <GraduationCap className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                                <span className="truncate">
+                                  {masked
+                                    ? maskDisplayName(order.matchedStudent.fullName)
+                                    : order.matchedStudent.fullName}
+                                </span>
+                              </span>
+                              <span className="shrink-0 whitespace-nowrap rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                                {masked
+                                  ? maskStudentCode(order.matchedStudent.username)
+                                  : order.matchedStudent.username}
+                              </span>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span
+                                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                                  order.matchedStudent.status === "ACTIVE"
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                    : order.matchedStudent.status === "PENDING"
+                                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                                    : "border-rose-200 bg-rose-50 text-rose-800"
+                                }`}
+                              >
+                                <span
+                                  className={`h-1.5 w-1.5 rounded-full ${
+                                    order.matchedStudent.status === "ACTIVE"
+                                      ? "bg-emerald-500"
+                                      : order.matchedStudent.status === "PENDING"
+                                      ? "bg-amber-500"
+                                      : "bg-rose-500"
+                                  }`}
+                                />
+                                Trạng thái TK:{" "}
+                                {order.matchedStudent.status === "ACTIVE"
+                                  ? "Hoạt động"
+                                  : order.matchedStudent.status === "PENDING"
+                                  ? "Chờ duyệt"
+                                  : "Đã khóa"}
+                              </span>
+
+                              <span
+                                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                                  order.matchedStudent.alreadyInClass
+                                    ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                                    : "border-slate-200 bg-slate-50 text-slate-600"
+                                }`}
+                              >
+                                {order.matchedStudent.alreadyInClass ? (
+                                  <CheckCircle2 className="h-3 w-3 shrink-0 text-indigo-600" />
+                                ) : null}
+                                {order.matchedStudent.alreadyInClass
+                                  ? "Đã ở trong lớp"
+                                  : "Chưa vào lớp này"}
+                              </span>
+                            </div>
+                          </div>
+                        ) : order.attachedStaffAccount ? (
+                          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] font-semibold leading-relaxed text-rose-800">
+                            Cần chủ web xử lý thủ công: đơn đang gắn nhầm tài khoản{" "}
+                            {order.attachedStaffAccount.role === "TEACHER"
+                              ? "giảng viên"
+                              : "quản trị"}{" "}
+                            {masked
+                              ? maskDisplayName(order.attachedStaffAccount.fullName)
+                              : order.attachedStaffAccount.fullName}{" "}
+                            (
+                            {masked
+                              ? maskStudentCode(order.attachedStaffAccount.username)
+                              : order.attachedStaffAccount.username}
+                            ), chưa tạo ghi danh sinh viên. Không tự sửa/hủy đơn; vui lòng đối chiếu SĐT/Gmail thật của khách để xử lý thủ công.
+                          </div>
+                        ) : (
+                          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+                            {order.studentCode
+                              ? `Chưa tìm thấy tài khoản sinh viên có MSV ${
+                                  masked
+                                    ? maskStudentCode(order.studentCode)
+                                    : order.studentCode
+                                } trên web.`
+                              : order.status === "CONFIRMED"
+                              ? "Đơn đã xác nhận thanh toán nhưng khách chưa có tài khoản. Bấm “Cấp tài khoản cho khách” để hệ thống tự tạo tài khoản từ SĐT/Gmail và gửi mật khẩu tạm."
+                              : "Khách chưa có tài khoản (khi bấm duyệt, hệ thống tự tạo tài khoản từ SĐT/Gmail của khách và gửi mật khẩu tạm)."}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Lý do từ chối / Ghi chú / Bổ sung liên hệ khách */}
+                    {hasFooterDetails && (
+                      <div className="space-y-2 border-t border-slate-100 bg-slate-50/40 px-4 py-2.5">
+                        {order.rejectionReason && (
+                          <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+                            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
+                            <span>
+                              Lý do từ chối:{" "}
+                              {masked
+                                ? maskPiiInText(order.rejectionReason)
+                                : order.rejectionReason}
+                            </span>
+                          </div>
+                        )}
+
+                        {order.note && (
+                          <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700">
+                            <StickyNote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <span>
+                              Ghi chú:{" "}
+                              {masked ? maskPiiInText(order.note) : order.note}
+                            </span>
+                          </div>
+                        )}
+
+                        {showContactForm && (
+                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                            <input
+                              value={contactDrafts[order.id]?.phone ?? ""}
+                              onChange={(e) =>
+                                setContactDrafts((prev) => ({
+                                  ...prev,
+                                  [order.id]: {
+                                    phone: e.target.value,
+                                    email: prev[order.id]?.email ?? "",
+                                  },
+                                }))
+                              }
+                              placeholder="SĐT khách (10 số)"
+                              inputMode="tel"
+                              className="min-w-[150px] flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-amber-500"
+                            />
+                            <input
+                              value={contactDrafts[order.id]?.email ?? ""}
+                              onChange={(e) =>
+                                setContactDrafts((prev) => ({
+                                  ...prev,
+                                  [order.id]: {
+                                    phone: prev[order.id]?.phone ?? "",
+                                    email: e.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder="Gmail khách"
+                              inputMode="email"
+                              className="min-w-[180px] flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-amber-500"
+                            />
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleUpdateBuyerContact(order)}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                            >
+                              {busy ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : null}
+                              <span>Bổ sung liên hệ khách</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Thanh nút xử lý — chỉ hiện khi đơn còn thao tác */}
+                    {hasActions && (
+                      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-white px-4 py-3">
+                        {showCancelBtn && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleOrderAction(order, "cancel")
+                            }
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            <span>Hủy</span>
+                          </button>
+                        )}
+                        {showConfirmOnlyBtn && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleOrderAction(order, "confirm")
+                            }
+                            className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            <span>Chỉ xác nhận</span>
+                          </button>
+                        )}
+                        {showGrantAccountBtn && (
                           <button
                             type="button"
                             disabled={busy}
@@ -792,7 +914,7 @@ export function AdminSupportHubClient({
                               void handleOrderAction(order, "approve_and_enroll")
                             }
                             title="Đơn đã xác nhận thanh toán nhưng chưa có tài khoản: hệ thống tự tạo tài khoản từ SĐT/Gmail của khách, mở lớp và gửi mật khẩu tạm qua Gmail"
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-amber-700 disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-amber-700 disabled:opacity-50"
                           >
                             {busy ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -802,33 +924,25 @@ export function AdminSupportHubClient({
                             <span>Cấp tài khoản cho khách</span>
                           </button>
                         )}
-                      {order.status === "PENDING" && canApproveOrder && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            void handleOrderAction(order, "confirm")
-                          }
-                          className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          <span>Chỉ xác nhận</span>
-                        </button>
-                      )}
-                      {order.status === "PENDING" && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            void handleOrderAction(order, "cancel")
-                          }
-                          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50"
-                        >
-                          <XCircle className="h-3.5 w-3.5" />
-                          <span>Hủy</span>
-                        </button>
-                      )}
-                    </div>
+                        {canApproveOrder && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              void handleOrderAction(order, "approve_and_enroll")
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            {busy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <UserCheck className="h-3.5 w-3.5" />
+                            )}
+                            <span>Xác nhận CK &amp; Duyệt vào lớp</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
