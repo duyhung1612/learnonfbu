@@ -1464,7 +1464,7 @@ export function TeacherClassesClient(props: {
           (s) => s.status === "PENDING"
         ).length;
         const pendingOrdersCount = (cls.materialOrders ?? []).filter(
-          (o) => o.status === "PENDING"
+          isOrderPendingApproval
         ).length;
         if (
           classFocusFilter === "NEEDS_ATTENTION" &&
@@ -1503,10 +1503,10 @@ export function TeacherClassesClient(props: {
       if (classSortBy === "PENDING_DESC") {
         const aPending =
           a.students.filter((s) => s.status === "PENDING").length +
-          (a.materialOrders ?? []).filter((o) => o.status === "PENDING").length;
+          (a.materialOrders ?? []).filter(isOrderPendingApproval).length;
         const bPending =
           b.students.filter((s) => s.status === "PENDING").length +
-          (b.materialOrders ?? []).filter((o) => o.status === "PENDING").length;
+          (b.materialOrders ?? []).filter(isOrderPendingApproval).length;
         const diff = bPending - aPending;
         return diff !== 0 ? diff : a.code.localeCompare(b.code);
       }
@@ -2231,7 +2231,148 @@ export function TeacherClassesClient(props: {
             </button>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+          <>
+          {/* Thẻ lớp gọn trên điện thoại (< md), tránh phải kéo ngang 7 cột */}
+          <div className="space-y-3 md:hidden">
+            {filteredClasses.map((cls, idx) => {
+              const editable = canManage(cls);
+              const activeCount = getClassActiveCount(cls);
+              const isFull = activeCount >= cls.maxCapacity;
+              const pendingCount = cls.students.filter(
+                (s) => s.status === "PENDING"
+              ).length;
+              const pendingOrdersCount = (cls.materialOrders ?? []).filter(
+                isOrderPendingApproval
+              ).length;
+              const isJustCreated = cls.id === recentlyCreatedId;
+
+              return (
+                <article
+                  key={`mobile-${cls.id}`}
+                  data-testid={`class-card-mobile-${cls.code}`}
+                  className={`rounded-2xl border p-3.5 space-y-2.5 text-xs ${
+                    isJustCreated
+                      ? "border-blue-300 bg-blue-50/70"
+                      : "border-slate-200 bg-slate-50/60"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[11px] font-semibold text-slate-400">
+                          #{idx + 1}
+                        </span>
+                        <span className="rounded-md bg-blue-100 px-2 py-0.5 font-mono text-[11px] font-bold text-blue-800">
+                          {cls.code}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            cls.isOpen
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-slate-200 text-slate-700"
+                          }`}
+                        >
+                          {cls.isOpen ? "Đang mở" : "Đã đóng"}
+                        </span>
+                      </div>
+                      <div className="break-words text-sm font-bold leading-snug text-slate-900">
+                        {editable ? (
+                          <button
+                            type="button"
+                            onClick={() => openClassWorkspace(cls, "all")}
+                            className="text-left hover:text-blue-700"
+                          >
+                            {formatClassDisplayName(cls.name, cls.code)}
+                          </button>
+                        ) : (
+                          formatClassDisplayName(cls.name, cls.code)
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 break-words">
+                        Phụ trách:{" "}
+                        {cls.teacher
+                          ? `${masked ? maskDisplayName(cls.teacher.fullName) : cls.teacher.fullName} (${masked ? maskStudentCode(cls.teacher.username) : cls.teacher.username})`
+                          : "Chưa gán"}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span
+                      className={`rounded-full border px-2 py-0.5 font-semibold tabular-nums ${
+                        isFull
+                          ? "border-red-200 bg-red-50 text-red-700"
+                          : "border-slate-200 bg-white text-slate-800"
+                      }`}
+                    >
+                      Sĩ số: {activeCount}/{cls.maxCapacity}
+                    </span>
+                    <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700">
+                      {cls.examCount} bài giao
+                    </span>
+                    {isFull && (
+                      <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700">
+                        Đủ sĩ số
+                      </span>
+                    )}
+                    {pendingCount > 0 && (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-800">
+                        {pendingCount} chờ duyệt
+                      </span>
+                    )}
+                    {pendingOrdersCount > 0 && (
+                      <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
+                        {pendingOrdersCount} đơn mua
+                      </span>
+                    )}
+                  </div>
+
+                  {editable ? (
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200/80 pt-2.5">
+                      <button
+                        type="button"
+                        onClick={() => openStudentManager(cls)}
+                        className="inline-flex flex-1 min-w-[96px] items-center justify-center gap-1 rounded-lg bg-blue-50 px-2.5 py-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
+                      >
+                        <Users className="h-3.5 w-3.5 shrink-0" />
+                        <span>Học sinh</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openExamManager(cls)}
+                        className="inline-flex flex-1 min-w-[116px] items-center justify-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-2 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100"
+                      >
+                        <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                        <span>Bài giao</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(cls)}
+                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        <Pencil className="h-3.5 w-3.5 shrink-0" />
+                        <span>Sửa</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRequestDelete(cls)}
+                        className="inline-flex items-center justify-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-2 text-[11px] font-medium text-red-700 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                        <span>Xóa</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="border-t border-slate-200/80 pt-2 text-[11px] font-medium text-slate-500">
+                      Chỉ GV phụ trách
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200/80">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wide text-slate-600">
                 <tr>
@@ -2254,7 +2395,7 @@ export function TeacherClassesClient(props: {
                       (s) => s.status === "PENDING"
                     ).length;
                     const pendingOrdersCount = (cls.materialOrders ?? []).filter(
-                      (o) => o.status === "PENDING"
+                      isOrderPendingApproval
                     ).length;
                     const isJustCreated = cls.id === recentlyCreatedId;
                     const rowDelay = hasMountedRows
@@ -2478,6 +2619,7 @@ export function TeacherClassesClient(props: {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </motion.section>
 
@@ -2877,12 +3019,12 @@ export function TeacherClassesClient(props: {
                       {(managingClass.materials ?? []).length})
                     </span>
                     {(managingClass.materialOrders ?? []).filter(
-                      (o) => o.status === "PENDING"
+                      isOrderPendingApproval
                     ).length > 0 && (
                       <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
                         {
                           (managingClass.materialOrders ?? []).filter(
-                            (o) => o.status === "PENDING"
+                            isOrderPendingApproval
                           ).length
                         }{" "}
                         đơn

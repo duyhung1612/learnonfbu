@@ -6,8 +6,10 @@ import { finalizeExpiredAttemptsForExam } from "@/lib/attempt-service";
 import {
   getCachedClassesLite,
   getCachedStudentStatusCounts,
+  type CachedClassLite,
 } from "@/lib/shared-cached-queries";
-import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import { VISIBLE_STUDENT_WHERE } from "@/lib/class-service";
+import { getTestAccountStatsSummary, getTestAccountStatsSummaryRealtime } from "@/lib/test-account-stats";
 import {
   parseTeacherStudentsParams,
   queryTeacherStudentsPage,
@@ -60,9 +62,63 @@ export default async function TeacherStudentsPage({
     unenrolledCount,
     prefetchedAllPage,
   ] = await Promise.all([
-    getCachedClassesLite(),
-    getCachedStudentStatusCounts(),
-    getTestAccountStatsSummary(),
+    isAdmin
+      ? prisma.class
+          .findMany({
+            orderBy: { code: "asc" },
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              teacherId: true,
+              maxCapacity: true,
+              isOpen: true,
+              teacher: { select: { fullName: true, username: true } },
+              _count: {
+                select: {
+                  enrollments: {
+                    where: {
+                      approvalStatus: "APPROVED",
+                      student: VISIBLE_STUDENT_WHERE,
+                    },
+                  },
+                },
+              },
+            },
+          })
+          .then((rows): CachedClassLite[] =>
+            rows.map((cls) => ({
+              id: cls.id,
+              code: cls.code,
+              name: cls.name,
+              teacherId: cls.teacherId,
+              maxCapacity: cls.maxCapacity,
+              isOpen: cls.isOpen,
+              teacher: cls.teacher,
+              studentCount: cls._count.enrollments,
+            }))
+          )
+      : getCachedClassesLite(),
+    isAdmin
+      ? prisma.user
+          .groupBy({
+            by: ["status"],
+            where: { role: "STUDENT", isTestAccount: false },
+            _count: { _all: true },
+          })
+          .then((rows) => {
+            let activeCount = 0;
+            let pendingCount = 0;
+            let lockedCount = 0;
+            for (const row of rows) {
+              if (row.status === "ACTIVE") activeCount = row._count._all;
+              else if (row.status === "PENDING") pendingCount = row._count._all;
+              else if (row.status === "LOCKED") lockedCount = row._count._all;
+            }
+            return { activeCount, pendingCount, lockedCount };
+          })
+      : getCachedStudentStatusCounts(),
+    isAdmin ? getTestAccountStatsSummaryRealtime() : getTestAccountStatsSummary(),
     isAdmin
       ? prisma.user.count({
           where: {

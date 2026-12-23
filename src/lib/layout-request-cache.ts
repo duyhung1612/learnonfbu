@@ -245,7 +245,7 @@ export const getReqLayoutUserSummary = cache(
               0
             ) AS "diligenceSum",
             (
-              (SELECT COUNT(*)::int FROM "ClassMaterialOrder" WHERE "status" = 'PENDING') +
+              (SELECT COUNT(*)::int FROM "ClassMaterialOrder" WHERE "approvalStatus" = 'PENDING' AND "status" <> 'CANCELLED') +
               (SELECT COUNT(*)::int FROM "SupportMessage" WHERE "status" = 'NEW') +
               (SELECT COUNT(*)::int FROM "FeedbackReport" WHERE "status" = 'NEW')
             )::int AS "adminInboxCount"

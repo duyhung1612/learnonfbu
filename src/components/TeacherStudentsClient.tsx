@@ -671,8 +671,270 @@ export function TeacherStudentsClient(props: {
           </div>
         </div>
 
+        {/* Giao diện thẻ gọn cho điện thoại (< md), tránh phải kéo ngang 10 cột */}
         <div
-          className={`overflow-x-auto transition-opacity duration-150 ${
+          className={`space-y-2.5 md:hidden transition-opacity duration-150 ${
+            loading ? "opacity-65" : "opacity-100"
+          }`}
+        >
+          {pendingIdsOnPage.length > 0 && (
+            <label className="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                aria-label="Chọn tất cả chờ duyệt trên trang"
+                checked={allPendingSelected}
+                onChange={(e) =>
+                  setSelectedPendingIds(
+                    e.target.checked ? pendingIdsOnPage : []
+                  )
+                }
+                className="h-4 w-4 accent-amber-600"
+              />
+              <span>Chọn tất cả chờ duyệt ({pendingIdsOnPage.length})</span>
+            </label>
+          )}
+          {pageData.rows.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 py-8 text-center text-xs text-slate-500">
+              Không có sinh viên nào khớp bộ lọc hiện tại.
+            </div>
+          ) : (
+            pageData.rows.map((st) => {
+              const statusInfo = STATUS_META[st.status];
+              const isBusy = busyAction?.studentId === st.id;
+              const checked = selectedPendingIds.includes(st.id);
+              const displayName = masked
+                ? maskDisplayName(st.fullName)
+                : st.fullName;
+              const displayCode = masked
+                ? maskStudentCode(st.username)
+                : st.username;
+
+              return (
+                <article
+                  key={`mobile-${st.rowKey}`}
+                  className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 space-y-2.5 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-start gap-2">
+                      {st.canManage && st.status === "PENDING" && (
+                        <input
+                          type="checkbox"
+                          aria-label={`Chọn ${st.username}`}
+                          checked={checked}
+                          onChange={(e) => {
+                            setSelectedPendingIds((prev) =>
+                              e.target.checked
+                                ? Array.from(new Set([...prev, st.id]))
+                                : prev.filter((id) => id !== st.id)
+                            );
+                          }}
+                          className="mt-0.5 h-4 w-4 shrink-0 accent-amber-600"
+                        />
+                      )}
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="break-words text-sm font-bold text-slate-900">
+                          {displayName}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="font-mono font-semibold text-slate-700">
+                            {displayCode}
+                          </span>
+                          {!isUnenrolledView && st.classCode && (
+                            <span className="rounded bg-blue-50 px-1.5 py-0.5 font-mono font-bold text-blue-800">
+                              {st.classCode}
+                            </span>
+                          )}
+                          <span className="text-slate-500">
+                            STT: {st.displayOrder}
+                          </span>
+                          {st.nickname && (
+                            <StudentNickname nickname={st.nickname} staffMode compact />
+                          )}
+                          {st.showOnLeaderboard === false && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700">
+                              <EyeOff className="h-2.5 w-2.5" />
+                              Ẩn BPT
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold ${statusInfo.badgeClass}`}
+                    >
+                      {statusInfo.label}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-white p-2.5 text-[11px] border border-slate-200/70">
+                    <div>
+                      <span className="text-slate-500">Số bài:</span>{" "}
+                      <strong className="text-slate-900 tabular-nums">
+                        {st.stats.attemptCount}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500">TB:</span>{" "}
+                      <strong
+                        className={`tabular-nums ${
+                          st.stats.avgScore !== null
+                            ? st.stats.avgScore >= 7
+                              ? "text-emerald-700"
+                              : st.stats.avgScore >= 5
+                              ? "text-blue-700"
+                              : "text-red-700"
+                            : "text-slate-500"
+                        }`}
+                      >
+                        {st.stats.avgScore !== null
+                          ? st.stats.avgScore.toFixed(2)
+                          : (st.stats.pendingEssayCount ?? 0) > 0
+                          ? "Chưa chốt TL"
+                          : "—"}
+                      </strong>
+                    </div>
+                    {!isUnenrolledView && (
+                      <>
+                        <div>
+                          <span className="text-slate-500">Cao nhất:</span>{" "}
+                          <strong className="text-slate-800 tabular-nums">
+                            {st.stats.bestScore !== null
+                              ? st.stats.bestScore.toFixed(2)
+                              : (st.stats.pendingEssayCount ?? 0) > 0
+                              ? "Chưa chốt TL"
+                              : "—"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-500">Gần nhất:</span>{" "}
+                          <strong className="text-slate-800 tabular-nums">
+                            {st.stats.lastSubmittedAt
+                              ? new Date(
+                                  st.stats.lastSubmittedAt
+                                ).toLocaleDateString("vi-VN", {
+                                  timeZone: "Asia/Ho_Chi_Minh",
+                                })
+                              : "—"}
+                          </strong>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200/80 pt-2">
+                    {isUnenrolledView ? (
+                      manageableTargetClasses.length > 0 ? (
+                        <button
+                          type="button"
+                          disabled={batchBusy}
+                          onClick={() =>
+                            setTransferModal({
+                              fromClassId: "__UNENROLLED__",
+                              fromClassCode: "Chưa xếp lớp",
+                              student: st,
+                              targetClassId: "",
+                            })
+                          }
+                          className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-semibold text-blue-700 disabled:opacity-50"
+                        >
+                          <ArrowRightLeft className="h-3 w-3 shrink-0" />
+                          <span>Xếp vào lớp</span>
+                        </button>
+                      ) : (
+                        <span className="text-[11px] text-slate-400">—</span>
+                      )
+                    ) : !st.canManage ? (
+                      <span className="text-[11px] text-slate-400">
+                        Chỉ GV phụ trách
+                      </span>
+                    ) : (
+                      <>
+                        {st.status === "PENDING" ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusy || batchBusy}
+                              onClick={() =>
+                                void handleStatusChange(st, "ACTIVE")
+                              }
+                              className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-semibold text-white disabled:opacity-50"
+                            >
+                              <Check className="h-3 w-3 shrink-0" />
+                              <span>Duyệt</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy || batchBusy}
+                              onClick={() =>
+                                setRejectModal({
+                                  studentIds: [st.id],
+                                  title: `Từ chối đăng ký của ${displayName} (${displayCode})`,
+                                  reason: "",
+                                })
+                              }
+                              className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 text-[11px] font-medium text-red-700 disabled:opacity-50"
+                            >
+                              <XCircle className="h-3 w-3 shrink-0" />
+                              <span>Từ chối</span>
+                            </button>
+                          </>
+                        ) : st.status === "LOCKED" ? (
+                          <button
+                            type="button"
+                            disabled={isBusy || batchBusy}
+                            onClick={() =>
+                              void handleStatusChange(st, "ACTIVE")
+                            }
+                            className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-emerald-200 bg-white px-2.5 text-[11px] font-medium text-emerald-700 disabled:opacity-50"
+                          >
+                            <Unlock className="h-3 w-3 shrink-0" />
+                            <span>Mở khóa</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusy || batchBusy}
+                            onClick={() =>
+                              void handleStatusChange(st, "LOCKED")
+                            }
+                            className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 text-[11px] font-medium text-red-700 disabled:opacity-50"
+                          >
+                            <Lock className="h-3 w-3 shrink-0" />
+                            <span>Khóa</span>
+                          </button>
+                        )}
+                        {st.classId &&
+                          manageableTargetClasses.some(
+                            (target) => target.id !== st.classId
+                          ) && (
+                            <button
+                              type="button"
+                              disabled={isBusy || batchBusy}
+                              onClick={() =>
+                                setTransferModal({
+                                  fromClassId: st.classId!,
+                                  fromClassCode: st.classCode || "",
+                                  student: st,
+                                  targetClassId: "",
+                                })
+                              }
+                              className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-medium text-blue-700 disabled:opacity-50"
+                            >
+                              <ArrowRightLeft className="h-3 w-3 shrink-0" />
+                              <span>Chuyển lớp</span>
+                            </button>
+                          )}
+                      </>
+                    )}
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+
+        <div
+          className={`hidden md:block overflow-x-auto transition-opacity duration-150 ${
             loading ? "opacity-65" : "opacity-100"
           }`}
         >

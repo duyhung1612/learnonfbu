@@ -613,7 +613,206 @@ export function TeacherExamsClient(props: {
       )}
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="overflow-x-auto">
+        {/* Giao diện thẻ gọn cho điện thoại (< md), tránh phải kéo ngang 8 cột */}
+        <div className="space-y-2.5 p-3 md:hidden">
+          {displayedExams.length === 0 ? (
+            <div className="py-10 text-center space-y-3 text-slate-500">
+              <p className="text-sm">
+                {isTrashTab
+                  ? hasActiveFilter
+                    ? "Không tìm thấy bài nào trong thùng rác khớp từ khóa."
+                    : "Thùng rác trống. Không có bài kiểm tra nào đang chờ xóa."
+                  : props.closing72hFilter
+                  ? "Không có bài kiểm tra nào sắp đóng trong 72 giờ tới."
+                  : hasActiveFilter
+                  ? "Không tìm thấy bài kiểm tra nào khớp với bộ lọc hiện tại."
+                  : "Chưa có bài kiểm tra nào."}
+              </p>
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  <span>Đặt lại bộ lọc</span>
+                </button>
+              )}
+            </div>
+          ) : !isTrashTab ? (
+            displayedExams.map((e) => (
+              <article
+                key={`mobile-exam-${e.id}`}
+                className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 space-y-2.5 text-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <RouteActionLink
+                      href={`/teacher/exams/${e.id}/edit`}
+                      label={e.title}
+                      pendingLabel="Đang mở..."
+                      className="block break-words text-sm font-bold leading-snug text-slate-900 hover:text-blue-700"
+                    />
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                      <span>{e.subject}</span>
+                      <span>·</span>
+                      <code className="font-mono text-slate-700">{e.shareCode}</code>
+                    </div>
+                  </div>
+                  <div className="shrink-0">{renderStatusBadge(e.status)}</div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  {renderModeBadge(e.revealMode)}
+                  <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 tabular-nums text-slate-700">
+                    {e.questionCount} câu / {e.durationMinutes}p
+                  </span>
+                  <span className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 font-bold tabular-nums text-blue-700">
+                    {e.totalPoints ?? 10}đ
+                  </span>
+                  <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-semibold tabular-nums text-slate-800">
+                    {e.attemptCount} lượt
+                  </span>
+                  {(e.testAttemptCount ?? 0) > 0 && (
+                    <span className="rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                      +{e.testAttemptCount} test
+                    </span>
+                  )}
+                </div>
+
+                <div className="text-[11px] text-slate-600 break-words">
+                  <span>
+                    Lớp:{" "}
+                    <strong className="text-slate-800">
+                      {e.allowedClassCodes.length > 0
+                        ? e.allowedClassCodes.join(", ")
+                        : "Chưa chọn"}
+                    </strong>
+                  </span>
+                  {e.closeAt && (
+                    <span className="block mt-0.5 text-amber-700 font-medium">
+                      Đóng:{" "}
+                      {new Date(e.closeAt).toLocaleString("vi-VN", {
+                        timeZone: "Asia/Ho_Chi_Minh",
+                      })}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200/80 pt-2">
+                  {e.status === "DRAFT" && e.canEdit !== false && (
+                    <button
+                      type="button"
+                      onClick={() => setPublishTarget(e)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                    >
+                      <Send className="h-3 w-3 shrink-0" />
+                      <span>Xuất bản</span>
+                    </button>
+                  )}
+                  {e.sourceFileKey && (
+                    <a
+                      href={`/api/files/${e.id}`}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-700"
+                    >
+                      <Download className="h-3 w-3 shrink-0" />
+                      <span>File gốc</span>
+                    </a>
+                  )}
+                  <RouteActionLink
+                    href={`/teacher/exams/${e.id}/edit`}
+                    icon={<Edit className="h-3 w-3 shrink-0" />}
+                    label="Sửa"
+                    pendingLabel="Đang mở..."
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-700"
+                  />
+                  <RouteActionLink
+                    href={`/teacher/exams/${e.id}/results`}
+                    icon={<BarChart3 className="h-3 w-3 shrink-0" />}
+                    label="Kết quả"
+                    pendingLabel="Đang mở..."
+                    className="inline-flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-semibold text-blue-700"
+                  />
+                  {e.canDelete && (
+                    <button
+                      type="button"
+                      onClick={() => setTrashTarget(e)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 text-[11px] font-medium text-red-600"
+                    >
+                      <Trash2 className="h-3 w-3 shrink-0" />
+                      <span>Xóa</span>
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))
+          ) : (
+            displayedExams.map((e) => {
+              const isBusy = busyExamId === e.id;
+              return (
+                <article
+                  key={`mobile-trash-${e.id}`}
+                  className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 space-y-2 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="break-words text-sm font-bold text-slate-900">
+                        {e.title}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {e.subject} · <code className="font-mono">{e.shareCode}</code>
+                      </div>
+                    </div>
+                    <div className="shrink-0">{renderStatusBadge(e.status)}</div>
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                    <span>
+                      Lượt giữ lại: <strong>{e.attemptCount}</strong>
+                    </span>
+                    <span>
+                      Xóa:{" "}
+                      {e.deletedAt
+                        ? new Date(e.deletedAt).toLocaleString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                          })
+                        : "—"}
+                    </span>
+                    <span className="text-red-700 font-medium">
+                      Xóa vĩnh viễn:{" "}
+                      {e.scheduledPurgeAt
+                        ? new Date(e.scheduledPurgeAt).toLocaleDateString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                          })
+                        : "—"}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-200/80 pt-2">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => handleRestoreFromTrash(e)}
+                      className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-700 disabled:opacity-50"
+                    >
+                      <RotateCcw className="h-3 w-3 shrink-0" />
+                      <span>Khôi phục</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => setPurgeTarget(e)}
+                      className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 text-[11px] font-semibold text-red-700 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3 w-3 shrink-0" />
+                      <span>Xóa vĩnh viễn</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           {!isTrashTab ? (
             <table className="w-full min-w-[780px] lg:min-w-0 lg:table-fixed text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">

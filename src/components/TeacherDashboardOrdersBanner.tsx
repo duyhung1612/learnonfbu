@@ -131,9 +131,17 @@ export function TeacherDashboardOrdersBanner({
                       {ord.classCode}
                       {ord.extraClassCode ? `+${ord.extraClassCode}` : ""}
                     </span>
-                    {ord.amountVnd && (
-                      <span className="font-bold text-amber-700">
-                        {ord.amountVnd.toLocaleString("vi-VN")}đ
+                    {ord.amountVnd !== null && ord.amountVnd !== undefined && (
+                      <span
+                        className={`font-bold ${
+                          ord.amountVnd === 0
+                            ? "text-emerald-700"
+                            : "text-amber-700"
+                        }`}
+                      >
+                        {ord.amountVnd === 0
+                          ? "Miễn phí"
+                          : `${ord.amountVnd.toLocaleString("vi-VN")}đ`}
                       </span>
                     )}
                     {ord.hasBill && (

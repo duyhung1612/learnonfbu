@@ -23,7 +23,7 @@ import { loadTeacherDashboardRangeData } from "@/lib/teacher-dashboard-server";
 import { getCachedStudentStatusCounts } from "@/lib/shared-cached-queries";
 import { buildBuyerNameEmailLookup } from "@/lib/batch-queries";
 import { extractEmailFromContact } from "@/lib/email-utils";
-import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import { getTestAccountStatsSummary, getTestAccountStatsSummaryRealtime } from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import {
   TeacherDashboardOrdersBanner,
@@ -114,7 +114,25 @@ export default async function TeacherDashboardPage() {
       fromKey: default7dFrom,
       toKey: todayKey,
     }),
-    getCachedStudentStatusCounts(),
+    isAdmin
+      ? prisma.user
+          .groupBy({
+            by: ["status"],
+            where: { role: "STUDENT", isTestAccount: false },
+            _count: { _all: true },
+          })
+          .then((rows) => {
+            let activeCount = 0;
+            let pendingCount = 0;
+            let lockedCount = 0;
+            for (const row of rows) {
+              if (row.status === "ACTIVE") activeCount = row._count._all;
+              else if (row.status === "PENDING") pendingCount = row._count._all;
+              else if (row.status === "LOCKED") lockedCount = row._count._all;
+            }
+            return { activeCount, pendingCount, lockedCount };
+          })
+      : getCachedStudentStatusCounts(),
     prisma.classMaterialOrder
       .count({
         where: {
@@ -206,7 +224,7 @@ export default async function TeacherDashboardPage() {
         })
         .catch(() => 0),
     ]),
-    getTestAccountStatsSummary(),
+    isAdmin ? getTestAccountStatsSummaryRealtime() : getTestAccountStatsSummary(),
   ]);
 
   const studentCount = studentCounts.activeCount;

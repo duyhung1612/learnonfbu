@@ -1573,31 +1573,38 @@ export function AdminUsersClient(props: {
                           key={reqLog.id}
                           layout="position"
                           transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs transition-colors duration-200 ${
+                          className={`flex flex-col gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs transition-colors duration-200 sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${
                             isCancelled
                               ? "border-slate-200 bg-slate-50/80"
                               : "border-blue-200 bg-white"
                           }`}
                         >
-                          <div className={`min-w-0 flex-1 ${isCancelled ? "opacity-85" : ""}`}>
+                          <div className={`min-w-0 flex-1 break-words [overflow-wrap:anywhere] leading-relaxed ${isCancelled ? "opacity-85" : ""}`}>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 sm:inline">
+                              <span
+                                className={`font-mono font-bold ${
+                                  isCancelled
+                                    ? "text-slate-600 line-through decoration-slate-400"
+                                    : "text-slate-900"
+                                }`}
+                              >
+                                {masked ? maskStudentCode(reqLog.username) : reqLog.username}
+                              </span>
+                              <span className="hidden text-slate-300 sm:inline sm:mx-1.5">|</span>
+                              <span className="text-[11px] text-slate-400 sm:hidden">
+                                {new Date(reqLog.createdAt).toLocaleString("vi-VN", {
+                                  timeZone: "Asia/Ho_Chi_Minh",
+                                })}
+                              </span>
+                            </div>
                             <span
-                              className={`font-mono font-bold ${
-                                isCancelled
-                                  ? "text-slate-600 line-through decoration-slate-400"
-                                  : "text-slate-900"
-                              }`}
-                            >
-                              {masked ? maskStudentCode(reqLog.username) : reqLog.username}
-                            </span>
-                            <span className="mx-2 text-slate-300">|</span>
-                            <span
-                              className={
+                              className={`block mt-1 sm:mt-0 sm:inline ${
                                 isCancelled ? "text-slate-600" : "text-slate-700"
-                              }
+                              }`}
                             >
                               {masked ? maskPiiInText(reqLog.detail) : reqLog.detail}
                             </span>
-                            <span className="ml-2 text-slate-400">
+                            <span className="hidden ml-2 text-slate-400 sm:inline">
                               (
                               {new Date(reqLog.createdAt).toLocaleString("vi-VN", {
                                 timeZone: "Asia/Ho_Chi_Minh",
@@ -1606,7 +1613,7 @@ export function AdminUsersClient(props: {
                             </span>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0 sm:justify-end">
                             {reqStatus === "COMPLETED" ? (
                               <motion.span
                                 data-testid="reset-request-status-completed"

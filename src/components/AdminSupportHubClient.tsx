@@ -125,6 +125,7 @@ export function AdminSupportHubClient({
   initialOrders,
   initialTickets,
   initialReports,
+  exactCounts,
   classes,
   zaloPhone,
   initialTab,
@@ -133,6 +134,11 @@ export function AdminSupportHubClient({
   initialOrders: AdminMaterialOrderRow[];
   initialTickets: AdminSupportTicketRow[];
   initialReports: FeedbackItemRow[];
+  exactCounts?: {
+    pendingOrders: number;
+    newTickets: number;
+    newReports: number;
+  };
   classes: Array<{ id: string; code: string; name: string }>;
   zaloPhone: string;
   initialTab?: "orders" | "tickets" | "feedback";
@@ -142,24 +148,35 @@ export function AdminSupportHubClient({
   const { showToast } = useToast();
   const { masked } = useAdminPiiMask();
 
+  const isPendingApprovalOrder = (o: AdminMaterialOrderRow) =>
+    o.status !== "CANCELLED" && o.approvalStatus === "PENDING";
+
   const initialPendingOrdersCount = initialOrders.filter(
-    (o) =>
-      o.status === "PENDING" ||
-      (o.status === "CONFIRMED" && o.approvalStatus === "PENDING")
+    isPendingApprovalOrder
   ).length;
   const initialNewTicketsCount = initialTickets.filter(
     (t) => t.status === "NEW"
   ).length;
-  const newReportsCount = initialReports.filter(
+  const initialNewReportsCount = initialReports.filter(
     (r) => r.status === "NEW"
   ).length;
+  const pendingOrdersBaseDelta = Math.max(
+    0,
+    (exactCounts?.pendingOrders ?? initialPendingOrdersCount) -
+      initialPendingOrdersCount
+  );
+  const newTicketsBaseDelta = Math.max(
+    0,
+    (exactCounts?.newTickets ?? initialNewTicketsCount) - initialNewTicketsCount
+  );
+  const newReportsCount = exactCounts?.newReports ?? initialNewReportsCount;
 
   const [activeTab, setActiveTab] = useState<"orders" | "tickets" | "feedback">(
     initialTab
       ? initialTab
-      : initialPendingOrdersCount > 0
+      : initialPendingOrdersCount + pendingOrdersBaseDelta > 0
       ? "orders"
-      : initialNewTicketsCount > 0
+      : initialNewTicketsCount + newTicketsBaseDelta > 0
       ? "tickets"
       : newReportsCount > 0
       ? "feedback"
@@ -186,14 +203,10 @@ export function AdminSupportHubClient({
 
   const HUB_PAGE_SIZE = 20;
 
-  const pendingOrdersCount = orders.filter(
-    (o) =>
-      o.status === "PENDING" ||
-      (o.status === "CONFIRMED" && o.approvalStatus === "PENDING")
-  ).length;
-  const newTicketsCount = tickets.filter(
-    (t) => t.status === "NEW"
-  ).length;
+  const pendingOrdersCount =
+    orders.filter(isPendingApprovalOrder).length + pendingOrdersBaseDelta;
+  const newTicketsCount =
+    tickets.filter((t) => t.status === "NEW").length + newTicketsBaseDelta;
 
   const zaloDigits = resolveZaloChatHref(zaloPhone).digits;
 

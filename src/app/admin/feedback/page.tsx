@@ -32,7 +32,7 @@ export default async function AdminFeedbackManagePage({
     searchParams,
   ]);
 
-  const [rows, orderRows, ticketRows, classes, settings] = await Promise.all([
+  const [rows, orderRows, ticketRows, classes, settings, exactCountsRaw] = await Promise.all([
     prisma.feedbackReport.findMany({
       orderBy: { createdAt: "desc" },
       take: 150,
@@ -73,6 +73,20 @@ export default async function AdminFeedbackManagePage({
       select: { id: true, code: true, name: true },
     }),
     getAppSettings(),
+    prisma
+      .$queryRaw<
+        Array<{
+          pendingOrders: number;
+          newTickets: number;
+          newReports: number;
+        }>
+      >`
+        SELECT
+          (SELECT COUNT(*)::int FROM "ClassMaterialOrder" WHERE "approvalStatus" = 'PENDING' AND "status" <> 'CANCELLED') AS "pendingOrders",
+          (SELECT COUNT(*)::int FROM "SupportMessage" WHERE "status" = 'NEW') AS "newTickets",
+          (SELECT COUNT(*)::int FROM "FeedbackReport" WHERE "status" = 'NEW') AS "newReports"
+      `
+      .catch(() => null),
   ]);
 
   const studentCodes = Array.from(
@@ -281,6 +295,7 @@ export default async function AdminFeedbackManagePage({
           initialOrders={initialOrders}
           initialTickets={initialTickets}
           initialReports={initialReports}
+          exactCounts={exactCountsRaw?.[0] ?? undefined}
           classes={classes}
           zaloPhone={settings.supportZaloPhone}
           initialTab={

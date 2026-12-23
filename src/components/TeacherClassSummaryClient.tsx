@@ -694,7 +694,123 @@ export function TeacherClassSummaryClient(props: Props) {
           )}
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Giao diện thẻ gọn cho điện thoại (< md), tránh phải kéo ngang 14 cột */}
+        <div className="space-y-2.5 md:hidden">
+          {pagedStudents.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 py-8 text-center text-xs text-slate-500">
+              {props.students.length === 0 ? (
+                "Chưa có sinh viên nào trong lớp đã chọn."
+              ) : (
+                <div className="flex flex-col items-center gap-2.5">
+                  <span>
+                    Không tìm thấy sinh viên nào phù hợp với bộ lọc hiện tại.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={resetAllClientFilters}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>Xóa bộ lọc</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            pagedStudents.map((s) => (
+              <article
+                key={`mobile-${s.userId}`}
+                className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2 text-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-bold text-slate-600">{`#${s.rank}`}</span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedStudentId(s.userId)}
+                        className="text-left text-sm font-bold text-blue-700 hover:underline break-words"
+                      >
+                        {masked ? maskDisplayName(s.fullName) : s.fullName}
+                      </button>
+                    </div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600">
+                      <span className="font-mono">
+                        {masked ? maskStudentCode(s.username) : s.username}
+                      </span>
+                      <span>·</span>
+                      <span className="break-words">
+                        {s.classes.length > 0
+                          ? s.classes.join(", ")
+                          : "Chưa xếp lớp"}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="text-sm font-extrabold text-blue-700 tabular-nums">
+                      {s.breakdown.total}đ
+                    </div>
+                    <div className="text-[10px] font-bold text-orange-600 tabular-nums">
+                      🔥 {s.currentStreak} ngày
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg border border-slate-200/70 bg-white p-2.5 text-[11px]">
+                  <div>
+                    <span className="text-slate-500">Bài đã làm:</span>{" "}
+                    <strong className="text-slate-800">
+                      {s.assignedExamsCount > 0
+                        ? `${s.completedExamsCount}/${s.assignedExamsCount}`
+                        : s.completedExamsCount > 0
+                        ? `${s.completedExamsCount} bài`
+                        : "Chưa giao"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">TB mọi lượt:</span>{" "}
+                    <strong className="text-indigo-700 tabular-nums">
+                      {s.examAvgScore !== null
+                        ? `${s.examAvgScore.toLocaleString("vi-VN", {
+                            minimumFractionDigits: 0,
+                            maximumFractionDigits: 2,
+                          })}/10`
+                        : "—"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Ôn tập:</span>{" "}
+                    <strong className="tabular-nums">{s.breakdown.practice}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Kiểm tra:</span>{" "}
+                    <strong className="tabular-nums">{s.breakdown.exam}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Ôn thẻ:</span>{" "}
+                    <strong className="tabular-nums">{s.breakdown.review}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Đúng hạn:</span>{" "}
+                    <strong className="tabular-nums">{s.breakdown.onTime}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Báo lỗi:</span>{" "}
+                    <strong className="tabular-nums">{s.breakdown.bug}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Thưởng:</span>{" "}
+                    <strong className="text-amber-700 tabular-nums">
+                      {s.breakdown.bonus > 0 ? `+${s.breakdown.bonus}` : "0"}
+                    </strong>
+                  </div>
+                </div>
+              </article>
+            ))
+          )}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 text-[11px] uppercase text-slate-500">
               <tr>
