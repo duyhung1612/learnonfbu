@@ -329,6 +329,24 @@ export function formatClassDisplayName(
   return raw;
 }
 
+const PINNED_PUBLIC_CLASS_CODES: ReadonlyMap<string, number> = new Map([
+  ["TOEIC", 0],
+]);
+
+export function sortPublicClassesWithPinnedFirst<T extends { code: string }>(
+  classes: readonly T[]
+): T[] {
+  return [...classes].sort((a, b) => {
+    const rankA =
+      PINNED_PUBLIC_CLASS_CODES.get(a.code.trim().toUpperCase()) ??
+      Number.MAX_SAFE_INTEGER;
+    const rankB =
+      PINNED_PUBLIC_CLASS_CODES.get(b.code.trim().toUpperCase()) ??
+      Number.MAX_SAFE_INTEGER;
+    return rankA - rankB;
+  });
+}
+
 export type OrderSourceKind =
   | "PAYMENT"
   | "GOOGLE_FORM"

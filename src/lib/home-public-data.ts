@@ -5,6 +5,7 @@ import { getLeaderboardData } from "@/lib/gamification";
 import {
   formatClassDisplayName,
   resolveClassMaterialPrice,
+  sortPublicClassesWithPinnedFirst,
   type PublicClassShowcaseItem,
 } from "@/lib/class-materials";
 import { sanitizeGuestDisplayName } from "@/lib/mask-pii";
@@ -234,7 +235,7 @@ export const getCachedHomePublicData = unstable_cache(
     return {
       liveStats,
       topThreeHero,
-      classes,
+      classes: sortPublicClassesWithPinnedFirst(classes),
       activeBatch: {
         id: activeBatch.id,
         code: activeBatch.code,
@@ -304,7 +305,7 @@ export async function getHomePublicDataWithLivePricing(): Promise<CachedHomePubl
 
   return {
     ...cached,
-    classes,
+    classes: sortPublicClassesWithPinnedFirst(classes),
     activeBatch: {
       id: liveBatch.id,
       code: liveBatch.code,
