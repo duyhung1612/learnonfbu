@@ -10,8 +10,8 @@ import {
   computeEffectiveAttemptDurationSeconds,
   computeMatchingRatio,
   formatDuration,
+  getEffectiveEssayAnswerRatio,
   isAttemptHardExpired,
-  isEssayAutoMatch,
   resolveAttemptQuestionTimings,
   roundScore2,
 } from "@/lib/grading";
@@ -198,22 +198,14 @@ export default async function TeacherAttemptDetailPage({
     const acceptable = Array.isArray(q.essayAcceptableAnswers)
       ? (q.essayAcceptableAnswers as string[])
       : [];
-    const autoMatched = isEssayAutoMatch(
-      ans?.textAnswer,
-      q.essaySampleAnswer,
-      acceptable
-    );
-    const effectiveRatio = Math.max(
-      0,
-      Math.min(
-        1,
-        ans?.manualScoreRatio !== null && ans?.manualScoreRatio !== undefined
-          ? ans.manualScoreRatio
-          : autoMatched
-          ? 1
-          : ans?.autoScoreRatio ?? 0
-      )
-    );
+    const { ratio: effectiveRatio, liveMatched: autoMatched } =
+      getEffectiveEssayAnswerRatio({
+        manualScoreRatio: ans?.manualScoreRatio,
+        autoScoreRatio: ans?.autoScoreRatio,
+        textAnswer: ans?.textAnswer,
+        essaySampleAnswer: q.essaySampleAnswer,
+        essayAcceptableAnswers: acceptable,
+      });
     const rawEarned = effectiveRatio * maxPerEssayQuestion;
     const earnedDisplay =
       Math.abs(roundScore2(rawEarned) - rawEarned) > 0.0001
@@ -310,8 +302,11 @@ export default async function TeacherAttemptDetailPage({
               Số câu đúng
             </div>
             <div className="mt-1 text-2xl font-bold text-slate-900">
-              {full.correctCount ?? breakdown.correctCount}/
-              {full.totalQuestions}
+              {full.essayGradingStatus &&
+              full.essayGradingStatus !== "TEACHER_FINALIZED"
+                ? breakdown.correctCount
+                : full.correctCount ?? breakdown.correctCount}
+              /{full.totalQuestions}
             </div>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

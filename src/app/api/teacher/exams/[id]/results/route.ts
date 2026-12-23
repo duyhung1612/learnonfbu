@@ -7,6 +7,7 @@ import {
   computeAttemptBreakdown,
   computeEffectiveAttemptDurationSeconds,
   computeQuestionAverageTimings,
+  getEffectiveEssayAnswerRatio,
   resolveAttemptQuestionTimings,
 } from "@/lib/grading";
 import { summarizeTabSwitchLogs } from "@/lib/tab-switch-log";
@@ -89,6 +90,8 @@ export async function GET(
           matchingPairs: true,
           content: true,
           correctOptionLabel: true,
+          essaySampleAnswer: true,
+          essayAcceptableAnswers: true,
         },
       },
       attempts: {
@@ -109,6 +112,7 @@ export async function GET(
           answers: {
             select: {
               questionId: true,
+              textAnswer: true,
               isCorrect: true,
               autoScoreRatio: true,
               manualScoreRatio: true,
@@ -276,7 +280,17 @@ export async function GET(
       const ans = att.answers.find((a) => a.questionId === q.id);
       if (ans) {
         answered++;
-        if (ans.isCorrect) correct++;
+        const hit =
+          q.questionType === "ESSAY"
+            ? getEffectiveEssayAnswerRatio({
+                manualScoreRatio: ans.manualScoreRatio,
+                autoScoreRatio: ans.autoScoreRatio,
+                textAnswer: ans.textAnswer,
+                essaySampleAnswer: q.essaySampleAnswer,
+                essayAcceptableAnswers: q.essayAcceptableAnswers,
+              }).isCorrect
+            : Boolean(ans.isCorrect);
+        if (hit) correct++;
       }
     }
     const avgTimeSeconds = timingSummary.avgByQuestionId[q.id] ?? null;
@@ -409,7 +423,10 @@ export async function GET(
         provisionalSectionScores: prov ? prov.sectionBreakdown : null,
         provisionalCorrectCount: prov ? prov.correctCount : null,
         essayGradingStatus: a.essayGradingStatus,
-        correctCount: a.correctCount,
+        correctCount:
+          a.essayGradingStatus && a.essayGradingStatus !== "TEACHER_FINALIZED"
+            ? null
+            : a.correctCount,
         totalQuestions: a.totalQuestions,
         status: a.status,
         tabSwitchCount: tabSummary.count,

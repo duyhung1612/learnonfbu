@@ -8,6 +8,7 @@ import {
   computeEffectiveAttemptDurationSeconds,
   computeQuestionAverageTimings,
   formatDuration,
+  getEffectiveEssayAnswerRatio,
   resolveAttemptQuestionTimings,
 } from "@/lib/grading";
 import { sanitizeExcelRow } from "@/lib/excel-safe";
@@ -93,8 +94,11 @@ export async function GET(
         select: {
           id: true,
           orderIndex: true,
+          questionType: true,
           content: true,
           correctOptionLabel: true,
+          essaySampleAnswer: true,
+          essayAcceptableAnswers: true,
         },
       },
       sections: {
@@ -120,7 +124,14 @@ export async function GET(
             },
           },
           answers: {
-            select: { questionId: true, isCorrect: true, timeSpentSeconds: true },
+            select: {
+              questionId: true,
+              textAnswer: true,
+              isCorrect: true,
+              autoScoreRatio: true,
+              manualScoreRatio: true,
+              timeSpentSeconds: true,
+            },
           },
         },
       },
@@ -435,7 +446,19 @@ export async function GET(
 
   exam.questions.forEach((ques) => {
     const correct = submittedAttempts.filter((att) =>
-      att.answers.some((ans) => ans.questionId === ques.id && ans.isCorrect)
+      att.answers.some((ans) => {
+        if (ans.questionId !== ques.id) return false;
+        if (ques.questionType === "ESSAY") {
+          return getEffectiveEssayAnswerRatio({
+            manualScoreRatio: ans.manualScoreRatio,
+            autoScoreRatio: ans.autoScoreRatio,
+            textAnswer: ans.textAnswer,
+            essaySampleAnswer: ques.essaySampleAnswer,
+            essayAcceptableAnswers: ques.essayAcceptableAnswers,
+          }).isCorrect;
+        }
+        return Boolean(ans.isCorrect);
+      })
     ).length;
     const rate =
       submittedAttempts.length > 0

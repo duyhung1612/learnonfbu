@@ -180,6 +180,37 @@ export function isEssayAutoMatch(
   });
 }
 
+export function getEffectiveEssayAnswerRatio(params: {
+  manualScoreRatio: number | null | undefined;
+  autoScoreRatio: number | null | undefined;
+  textAnswer?: string | null;
+  essaySampleAnswer?: string | null;
+  essayAcceptableAnswers?: unknown;
+}): { ratio: number; isCorrect: boolean; liveMatched: boolean } {
+  const hasEssayKey =
+    params.essaySampleAnswer !== undefined ||
+    params.essayAcceptableAnswers !== undefined;
+  const liveMatched = hasEssayKey
+    ? isEssayAutoMatch(
+        params.textAnswer,
+        params.essaySampleAnswer,
+        params.essayAcceptableAnswers
+      )
+    : false;
+  const rawRatio =
+    params.manualScoreRatio !== null && params.manualScoreRatio !== undefined
+      ? params.manualScoreRatio
+      : liveMatched
+      ? 1
+      : params.autoScoreRatio ?? 0;
+  const ratio = Math.max(0, Math.min(1, rawRatio));
+  return {
+    ratio,
+    isCorrect: ratio >= 0.999,
+    liveMatched,
+  };
+}
+
 export function computeMatchingRatio(
   studentMatchingRaw: unknown,
   correctPairsRaw: unknown
@@ -298,25 +329,16 @@ export function computeAttemptBreakdown(params: {
         if (!ans || ans.essayStatus === "NEEDS_TEACHER_REVIEW" || !ans.essayStatus) {
           anyEssayNeedsReview = true;
         }
-        const hasEssayKey =
-          q.essaySampleAnswer !== undefined ||
-          q.essayAcceptableAnswers !== undefined;
-        const liveMatched = hasEssayKey
-          ? isEssayAutoMatch(
-              ans?.textAnswer,
-              q.essaySampleAnswer,
-              q.essayAcceptableAnswers
-            )
-          : false;
-        const ratio =
-          ans?.manualScoreRatio !== null && ans?.manualScoreRatio !== undefined
-            ? ans.manualScoreRatio
-            : liveMatched
-            ? 1
-            : ans?.autoScoreRatio ?? 0;
-        const clamped = Math.max(0, Math.min(1, ratio));
+        const { ratio: clamped, isCorrect: essayCorrect } =
+          getEffectiveEssayAnswerRatio({
+            manualScoreRatio: ans?.manualScoreRatio,
+            autoScoreRatio: ans?.autoScoreRatio,
+            textAnswer: ans?.textAnswer,
+            essaySampleAnswer: q.essaySampleAnswer,
+            essayAcceptableAnswers: q.essayAcceptableAnswers,
+          });
         ratioSum += clamped;
-        if (clamped >= 0.999) {
+        if (essayCorrect) {
           secCorrect++;
         }
       } else if (q.questionType === "MATCHING") {

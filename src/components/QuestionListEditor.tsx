@@ -27,7 +27,11 @@ import {
   QuestionKind,
   validateParsedQuestion,
 } from "@/lib/parsers/types";
-import { ESSAY_SUBTYPE_LABELS } from "@/lib/exam-sections";
+import {
+  ESSAY_SUBTYPE_LABELS,
+  getEssaySubtypeLabel,
+  resolveEffectiveEssaySubtype,
+} from "@/lib/exam-sections";
 import { useToast } from "./ToastProvider";
 import {
   ListeningAudioRef,
@@ -1496,6 +1500,23 @@ export function QuestionListEditor(props: {
                             label: ESSAY_SUBTYPE_LABELS[sub],
                           }))}
                         />
+                        {q.essaySubtype === "EN_TO_VI" &&
+                          resolveEffectiveEssaySubtype(q.essaySubtype, {
+                            content: q.content,
+                            promptHint: q.essayPromptHint,
+                            sampleAnswer: q.essaySampleAnswer,
+                          }) !== "EN_TO_VI" && (
+                            <p className="mt-1 text-[11px] font-medium text-purple-700">
+                              Nhãn hiển thị thực tế:{" "}
+                              <strong>
+                                {getEssaySubtypeLabel(q.essaySubtype, {
+                                  content: q.content,
+                                  promptHint: q.essayPromptHint,
+                                  sampleAnswer: q.essaySampleAnswer,
+                                })}
+                              </strong>
+                            </p>
+                          )}
                       </div>
 
                       <div>

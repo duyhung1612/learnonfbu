@@ -31,6 +31,7 @@ export const ESSAY_SUBTYPE_LABELS: Record<EssaySubtypeKind, string> = {
 };
 
 export const SENTENCE_REORDER_LABEL = "Sắp xếp câu tiếng Anh (Sentence Reorder)";
+export const SENTENCE_WRITING_LABEL = "Viết câu tiếng Anh (Sentence Writing)";
 
 const VIETNAMESE_DIACRITIC_RE =
   /[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ]/i;
@@ -41,11 +42,20 @@ const EXPLICIT_EN_TO_VI_RE =
 const EXPLICIT_VI_TO_EN_RE =
   /(?:dịch(?:\s+câu(?:\s+sau)?)?\s+sang\s+tiếng\s+anh|vietnamese\s*(?:->|→|-|to)\s*english|việt\s*(?:->|→|-|sang)\s*anh|translate(?:\s+the\s+following(?:\s+sentences?)?)?\s+into\s+english)/i;
 
+const EXPLICIT_REORDER_PREFIX_RE =
+  /^\s*(?:câu\s*\d+\s*[.:]\s*)?(?:sắp\s*xếp(?:\s+lại)?(?:\s+(?:các\s+)?(?:từ|cụm(?:\s*từ)?|câu))?|xếp\s*lại(?:\s+(?:các\s+)?(?:từ|cụm(?:\s*từ)?|câu))?|rearrang(?:e|ing)(?:\s+the\s+words)?|reorder(?:ing)?(?:\s+the\s+words)?|unscrambl(?:e|ing))\s*[:–\-]\s*/i;
+
+const EXPLICIT_WRITING_PREFIX_RE =
+  /^\s*(?:câu\s*\d+\s*[.:]\s*)?(?:viết\s+câu(?:\s+hoàn\s+chỉnh)?|đặt\s+câu|dùng\s+(?:các\s+)?từ\s+gợi\s+ý(?:\s+để)?\s+viết(?:\s+câu)?|xây\s+dựng\s+câu|make\s+(?:a\s+)?(?:complete\s+)?sentence(?:s)?|build\s+(?:a\s+)?(?:complete\s+)?sentence(?:s)?|write\s+(?:a\s+)?(?:complete\s+)?sentence(?:s)?|use\s+the\s+(?:given\s+)?words?\s+to\s+write)\s*[:–\-]\s*/i;
+
 const SENTENCE_REORDER_CUE_RE =
   /(?:sắp\s*xếp(?:\s+lại)?|xếp\s*lại\s*(?:các\s*)?(?:từ|cụm|câu)|rearrang(?:e|ing)|reorder(?:ing)?|unscrambl(?:e|ing)|put\s+(?:the\s+)?(?:words|phrases|sentences?)\s+(?:in(?:to)?\s+)?(?:the\s+)?(?:correct|right)\s+order|arrange\s+(?:the\s+)?(?:words|phrases|sentences?)|correct\s+order\s+to\s+(?:make|form)|make\s+a\s+(?:meaningful|complete)\s+sentence\s+from)/i;
 
+const SENTENCE_WRITING_CUE_RE =
+  /(?:viết\s+câu(?!\s+trả\s+lời)(?:\s+hoàn\s+chỉnh)?|dùng\s+(?:các\s+)?từ\s+gợi\s+ý(?:\s+để)?\s+viết|use\s+the\s+(?:given\s+)?words?\s+to\s+write|build\s+(?:a\s+)?(?:complete\s+)?sentence|write\s+(?:a\s+)?(?:complete\s+)?sentence(?:\s+using|\s+from))/i;
+
 const SENTENCE_REWRITE_CUE_RE =
-  /(?:viết\s*lại|rewrite|rephrase|paraphrase|same\s+meaning|complete\s+the\s+second\s+sentence|begin\s+with|start\s+with|use\s+the\s+(?:given\s+)?words?\s+to\s+write|build\s+(?:a\s+)?(?:complete\s+)?sentence)/i;
+  /(?:viết\s*lại|rewrite|rephrase|paraphrase|same\s+meaning|complete\s+the\s+second\s+sentence|begin\s+with|start\s+with)/i;
 
 const TRANSLATION_OR_READING_QA_RE =
   /(?:\b(?:dịch|translate)\b|trả\s*lời(?:\s+ngắn)?|đoạn\s*văn|bài\s*đọc|answer\s+(?:the\s+)?questions?)/i;
@@ -59,12 +69,137 @@ function normalizeOverlapTokens(text: string): string[] {
     .filter((w) => w.length > 0);
 }
 
+function stripWritingOrReorderPrefix(text: string): {
+  body: string;
+  explicitKind: "REORDER" | "WRITING" | null;
+} {
+  const trimmed = text.trim();
+  if (EXPLICIT_REORDER_PREFIX_RE.test(trimmed)) {
+    return {
+      body: trimmed.replace(EXPLICIT_REORDER_PREFIX_RE, "").trim(),
+      explicitKind: "REORDER",
+    };
+  }
+  if (EXPLICIT_WRITING_PREFIX_RE.test(trimmed)) {
+    return {
+      body: trimmed.replace(EXPLICIT_WRITING_PREFIX_RE, "").trim(),
+      explicitKind: "WRITING",
+    };
+  }
+  return { body: trimmed, explicitKind: null };
+}
+
 function hasSlashSeparatedEnglishTokens(text: string): boolean {
-  const parts = text
+  const { body } = stripWritingOrReorderPrefix(text);
+  const firstLine = body.split(/\r?\n/)[0]?.trim() || body;
+  const parts = firstLine
     .split("/")
     .map((p) => p.trim())
-    .filter((p) => /^[A-Za-z][A-Za-z0-9'\s.,!?-]*$/.test(p));
-  return parts.length >= 3;
+    .filter((p) => p.length > 0);
+  if (parts.length < 3) return false;
+  const validParts = parts.filter(
+    (p) =>
+      !VIETNAMESE_DIACRITIC_RE.test(p) &&
+      /[A-Za-z0-9]/.test(p) &&
+      /^[A-Za-z0-9"'“”‘’(\[]?[A-Za-z0-9'’‘"\s.,!?%$€£¥&\-–—()\[\]]*$/.test(p)
+  );
+  if (validParts.length < 3) return false;
+  const alphaParts = validParts.filter((p) => /[A-Za-z]/.test(p));
+  return alphaParts.length >= 2;
+}
+
+function computeTokenOverlapStats(
+  promptBody: string,
+  sampleAnswer: string
+): { sharedRatioInSample: number; sharedRatioInPrompt: number } | null {
+  const promptTokens = normalizeOverlapTokens(promptBody);
+  const sampleTokens = normalizeOverlapTokens(sampleAnswer);
+  if (promptTokens.length < 3 || sampleTokens.length < 3) return null;
+  const promptCounts = new Map<string, number>();
+  for (const t of promptTokens) promptCounts.set(t, (promptCounts.get(t) ?? 0) + 1);
+  let shared = 0;
+  for (const t of sampleTokens) {
+    const c = promptCounts.get(t) ?? 0;
+    if (c > 0) {
+      shared += 1;
+      promptCounts.set(t, c - 1);
+    }
+  }
+  return {
+    sharedRatioInSample: shared / sampleTokens.length,
+    sharedRatioInPrompt: shared / promptTokens.length,
+  };
+}
+
+/**
+ * Nhận diện câu hỏi dạng viết câu tiếng Anh từ từ/cụm từ gợi ý (VD: "Viết câu: you/ book/ 90 days/ advance?").
+ * Ưu tiên tiền tố "Viết câu:" để tránh các động từ tiếng Anh trong đề như "translate" hay "answer" bị nhận nhầm là bài dịch/đọc hiểu.
+ */
+export function isSentenceWritingPrompt(
+  content: string | null | undefined,
+  sampleAnswer?: string | null,
+  promptHint?: string | null
+): boolean {
+  const contentRaw = (content || "").trim();
+  const hintRaw = (promptHint || "").trim();
+  const combined = `${contentRaw} ${hintRaw}`.trim();
+  if (!combined) return false;
+  if (EXPLICIT_EN_TO_VI_RE.test(combined) || EXPLICIT_VI_TO_EN_RE.test(combined)) {
+    return false;
+  }
+
+  const contentPrefix = stripWritingOrReorderPrefix(contentRaw);
+  const hintPrefix = stripWritingOrReorderPrefix(hintRaw);
+  if (
+    contentPrefix.explicitKind === "REORDER" ||
+    hintPrefix.explicitKind === "REORDER"
+  ) {
+    return false;
+  }
+
+  const sampleTrim = (sampleAnswer || "").trim();
+  const sampleIsVi = sampleTrim ? VIETNAMESE_DIACRITIC_RE.test(sampleTrim) : false;
+  if (sampleIsVi) return false;
+
+  if (
+    contentPrefix.explicitKind === "WRITING" ||
+    hintPrefix.explicitKind === "WRITING"
+  ) {
+    return true;
+  }
+
+  const instructionPart = combined.replace(/['"“”‘’][^'"“”‘’]*['"“”‘’]/g, " ");
+  if (
+    SENTENCE_REORDER_CUE_RE.test(instructionPart) ||
+    SENTENCE_REWRITE_CUE_RE.test(instructionPart) ||
+    TRANSLATION_OR_READING_QA_RE.test(instructionPart)
+  ) {
+    return false;
+  }
+  if (SENTENCE_WRITING_CUE_RE.test(instructionPart)) {
+    return true;
+  }
+
+  // Trường hợp câu gợi ý tiếng Anh tách bằng dấu "/" không kèm tiền tố (VD: "She/ leave/ Apple/ 2021."):
+  // nếu có đáp án mẫu và số từ dùng chung thấp hơn ngưỡng sắp xếp thì là dạng Viết câu từ gợi ý.
+  if (
+    sampleTrim &&
+    (hasSlashSeparatedEnglishTokens(contentRaw) ||
+      hasSlashSeparatedEnglishTokens(hintRaw))
+  ) {
+    const overlap = computeTokenOverlapStats(
+      contentPrefix.body || hintPrefix.body,
+      sampleTrim
+    );
+    if (
+      overlap &&
+      (overlap.sharedRatioInSample < 0.7 || overlap.sharedRatioInPrompt < 0.5)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**
@@ -76,57 +211,82 @@ export function isSentenceReorderPrompt(
   sampleAnswer?: string | null,
   promptHint?: string | null
 ): boolean {
-  const combined = `${content || ""} ${promptHint || ""}`.trim();
+  const contentRaw = (content || "").trim();
+  const hintRaw = (promptHint || "").trim();
+  const combined = `${contentRaw} ${hintRaw}`.trim();
   if (!combined) return false;
   if (EXPLICIT_EN_TO_VI_RE.test(combined) || EXPLICIT_VI_TO_EN_RE.test(combined)) {
     return false;
   }
-  const instructionPart = combined.replace(/['"“”‘’][^'"“”‘’]*['"“”‘’]/g, " ");
-  if (SENTENCE_REORDER_CUE_RE.test(combined)) {
-    return true;
-  }
+
+  const contentPrefix = stripWritingOrReorderPrefix(contentRaw);
+  const hintPrefix = stripWritingOrReorderPrefix(hintRaw);
   if (
-    SENTENCE_REWRITE_CUE_RE.test(instructionPart) ||
-    TRANSLATION_OR_READING_QA_RE.test(instructionPart)
+    contentPrefix.explicitKind === "WRITING" ||
+    hintPrefix.explicitKind === "WRITING"
   ) {
     return false;
   }
+
   const sampleTrim = (sampleAnswer || "").trim();
   const sampleIsVi = sampleTrim ? VIETNAMESE_DIACRITIC_RE.test(sampleTrim) : false;
   if (sampleIsVi) return false;
 
   if (
-    hasSlashSeparatedEnglishTokens(content || "") ||
-    hasSlashSeparatedEnglishTokens(promptHint || "")
+    contentPrefix.explicitKind === "REORDER" ||
+    hintPrefix.explicitKind === "REORDER"
   ) {
     return true;
   }
 
+  const instructionPart = combined.replace(/['"“”‘’][^'"“”‘’]*['"“”‘’]/g, " ");
+  if (SENTENCE_REORDER_CUE_RE.test(instructionPart)) {
+    return true;
+  }
+  if (
+    SENTENCE_WRITING_CUE_RE.test(instructionPart) ||
+    SENTENCE_REWRITE_CUE_RE.test(instructionPart) ||
+    TRANSLATION_OR_READING_QA_RE.test(instructionPart)
+  ) {
+    return false;
+  }
+
+  if (
+    hasSlashSeparatedEnglishTokens(contentRaw) ||
+    hasSlashSeparatedEnglishTokens(hintRaw)
+  ) {
+    if (sampleTrim) {
+      const overlap = computeTokenOverlapStats(
+        contentPrefix.body || hintPrefix.body,
+        sampleTrim
+      );
+      if (
+        overlap &&
+        (overlap.sharedRatioInSample < 0.7 || overlap.sharedRatioInPrompt < 0.5)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   // Trường hợp câu gốc tiếng Anh và đáp án mẫu tiếng Anh dùng chung ≥ 70% tập từ (đảo vị trí từ)
-  if (sampleTrim && !VIETNAMESE_DIACRITIC_RE.test(combined)) {
-    const promptTokens = normalizeOverlapTokens(combined);
-    const sampleTokens = normalizeOverlapTokens(sampleTrim);
-    if (promptTokens.length >= 3 && sampleTokens.length >= 3) {
-      const promptCounts = new Map<string, number>();
-      for (const t of promptTokens) promptCounts.set(t, (promptCounts.get(t) ?? 0) + 1);
-      let shared = 0;
-      for (const t of sampleTokens) {
-        const c = promptCounts.get(t) ?? 0;
-        if (c > 0) {
-          shared += 1;
-          promptCounts.set(t, c - 1);
-        }
-      }
-      if (shared / sampleTokens.length >= 0.7 && shared / promptTokens.length >= 0.5) {
-        return true;
-      }
+  const promptBody = `${contentPrefix.body} ${hintPrefix.body}`.trim();
+  if (sampleTrim && !VIETNAMESE_DIACRITIC_RE.test(promptBody)) {
+    const overlap = computeTokenOverlapStats(promptBody, sampleTrim);
+    if (
+      overlap &&
+      overlap.sharedRatioInSample >= 0.7 &&
+      overlap.sharedRatioInPrompt >= 0.5
+    ) {
+      return true;
     }
   }
   return false;
 }
 
 /**
- * Nhận diện câu hỏi tự luận tiếng Anh dạng Viết lại / Sắp xếp câu (dùng cho parser).
+ * Nhận diện câu hỏi tự luận tiếng Anh dạng Viết lại / Viết câu / Sắp xếp câu (dùng cho parser và hiển thị).
  */
 export function isLikelySentenceRewritePrompt(
   content: string | null | undefined,
@@ -138,7 +298,10 @@ export function isLikelySentenceRewritePrompt(
   if (EXPLICIT_EN_TO_VI_RE.test(combined) || EXPLICIT_VI_TO_EN_RE.test(combined)) {
     return false;
   }
-  if (isSentenceReorderPrompt(content, sampleAnswer, promptHint)) {
+  if (
+    isSentenceReorderPrompt(content, sampleAnswer, promptHint) ||
+    isSentenceWritingPrompt(content, sampleAnswer, promptHint)
+  ) {
     return true;
   }
   const instructionPart = combined.replace(/['"“”‘’][^'"“”‘’]*['"“”‘’]/g, " ");
@@ -152,7 +315,7 @@ export function isLikelySentenceRewritePrompt(
 }
 
 /**
- * Chuẩn hóa nhãn dạng câu Tự luận khi hiển thị, đồng thời tự sửa nhãn nếu câu sắp xếp/viết lại
+ * Chuẩn hóa nhãn dạng câu Tự luận khi hiển thị, đồng thời tự sửa nhãn nếu câu sắp xếp/viết câu/viết lại
  * tiếng Anh cũ trong DB từng bị gán nhầm thành `EN_TO_VI`.
  */
 export function resolveEffectiveEssaySubtype(
@@ -188,16 +351,25 @@ export function getEssaySubtypeLabel(
 ): string {
   const effective = resolveEffectiveEssaySubtype(subtype, context);
   if (!effective) return "";
-  if (
-    effective === "SENTENCE_REWRITE" &&
-    context &&
-    isSentenceReorderPrompt(
-      context.content,
-      context.sampleAnswer,
-      context.promptHint
-    )
-  ) {
-    return SENTENCE_REORDER_LABEL;
+  if (effective === "SENTENCE_REWRITE" && context) {
+    if (
+      isSentenceReorderPrompt(
+        context.content,
+        context.sampleAnswer,
+        context.promptHint
+      )
+    ) {
+      return SENTENCE_REORDER_LABEL;
+    }
+    if (
+      isSentenceWritingPrompt(
+        context.content,
+        context.sampleAnswer,
+        context.promptHint
+      )
+    ) {
+      return SENTENCE_WRITING_LABEL;
+    }
   }
   return ESSAY_SUBTYPE_LABELS[effective];
 }

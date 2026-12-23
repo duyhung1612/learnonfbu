@@ -9,6 +9,7 @@ import {
   computeAttemptBreakdown,
   computeEffectiveAttemptDurationSeconds,
   computeQuestionAverageTimings,
+  getEffectiveEssayAnswerRatio,
   resolveAttemptQuestionTimings,
 } from "@/lib/grading";
 import { TeacherExamResultsClient } from "@/components/TeacherExamResultsClient";
@@ -81,6 +82,8 @@ export default async function TeacherExamResultsPage({
           matchingPairs: true,
           content: true,
           correctOptionLabel: true,
+          essaySampleAnswer: true,
+          essayAcceptableAnswers: true,
         },
       },
       sections: {
@@ -126,6 +129,7 @@ export default async function TeacherExamResultsPage({
           answers: {
             select: {
               questionId: true,
+              textAnswer: true,
               isCorrect: true,
               autoScoreRatio: true,
               manualScoreRatio: true,
@@ -413,10 +417,22 @@ export default async function TeacherExamResultsPage({
     }),
   });
 
+  const questionById = new Map(exam.questions.map((q) => [q.id, q]));
   const correctCountByQuestionId = new Map<string, number>();
   for (const att of submittedAttempts) {
     for (const ans of att.answers) {
-      if (ans.isCorrect) {
+      const qMeta = questionById.get(ans.questionId);
+      const hit =
+        qMeta?.questionType === "ESSAY"
+          ? getEffectiveEssayAnswerRatio({
+              manualScoreRatio: ans.manualScoreRatio,
+              autoScoreRatio: ans.autoScoreRatio,
+              textAnswer: ans.textAnswer,
+              essaySampleAnswer: qMeta.essaySampleAnswer,
+              essayAcceptableAnswers: qMeta.essayAcceptableAnswers,
+            }).isCorrect
+          : Boolean(ans.isCorrect);
+      if (hit) {
         correctCountByQuestionId.set(
           ans.questionId,
           (correctCountByQuestionId.get(ans.questionId) ?? 0) + 1
@@ -600,7 +616,11 @@ export default async function TeacherExamResultsPage({
                   }))
                 : null,
               essayGradingStatus: a.essayGradingStatus,
-              correctCount: a.correctCount,
+              correctCount:
+                a.essayGradingStatus &&
+                a.essayGradingStatus !== "TEACHER_FINALIZED"
+                  ? null
+                  : a.correctCount,
               provisionalCorrectCount: prov ? prov.correctCount : null,
               totalQuestions: a.totalQuestions,
               status: a.status,

@@ -41,6 +41,7 @@ import { useScrollLock } from "@/lib/scroll-lock";
 import { stripDocumentHeaderFooterNoise } from "@/lib/question-text-sanitizer";
 import {
   getEssaySubtypeLabel,
+  resolveEffectiveEssaySubtype,
   SECTION_LABELS,
   SECTION_ORDER,
 } from "@/lib/exam-sections";
@@ -4091,9 +4092,19 @@ export function StudentExamRunner({
                   onChange={(e) => handleEssayChange(q.id, e.target.value)}
                   onBlur={(e) => handleEssayBlur(q.id, e.target.value)}
                   placeholder={
-                    q.essaySubtype === "VI_TO_EN"
-                      ? "Nhập câu tiếng Anh hoàn chỉnh..."
-                      : "Nhập bản dịch tiếng Việt hoàn chỉnh..."
+                    (() => {
+                      const effectiveSub = resolveEffectiveEssaySubtype(
+                        q.essaySubtype,
+                        {
+                          content: q.content,
+                          promptHint: q.essayPromptHint,
+                        }
+                      );
+                      return effectiveSub === "VI_TO_EN" ||
+                        effectiveSub === "SENTENCE_REWRITE"
+                        ? "Nhập câu tiếng Anh hoàn chỉnh..."
+                        : "Nhập bản dịch tiếng Việt hoàn chỉnh...";
+                    })()
                   }
                   className="w-full select-text rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none focus:border-purple-600 focus:ring-2 focus:ring-purple-100 disabled:bg-slate-100 disabled:text-slate-600"
                 />
@@ -4890,7 +4901,14 @@ export function StudentExamRunner({
                   q.questionType === "ESSAY" &&
                   (!prevQ ||
                     prevQ.questionType !== "ESSAY" ||
-                    prevQ.essaySubtype !== q.essaySubtype);
+                    getEssaySubtypeLabel(prevQ.essaySubtype, {
+                      content: prevQ.content,
+                      promptHint: prevQ.essayPromptHint,
+                    }) !==
+                      getEssaySubtypeLabel(q.essaySubtype, {
+                        content: q.content,
+                        promptHint: q.essayPromptHint,
+                      }));
 
                 return (
                   <motion.div

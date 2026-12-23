@@ -16,7 +16,7 @@ import {
   computeAttemptBreakdown,
   computeMatchingRatio,
   formatDuration,
-  isEssayAutoMatch,
+  getEffectiveEssayAnswerRatio,
 } from "@/lib/grading";
 import { MatchingPairItem } from "@/lib/parsers/types";
 import { SECTION_LABELS } from "@/lib/exam-sections";
@@ -220,19 +220,14 @@ export default async function StudentResultPage({
             const acceptable = Array.isArray(q.essayAcceptableAnswers)
               ? (q.essayAcceptableAnswers as string[])
               : [];
-            const autoMatched = isEssayAutoMatch(
-              ans?.textAnswer,
-              q.essaySampleAnswer,
-              acceptable
-            );
-            const ratio =
-              ans?.manualScoreRatio !== null &&
-              ans?.manualScoreRatio !== undefined
-                ? ans.manualScoreRatio
-                : autoMatched
-                ? 1
-                : ans?.autoScoreRatio ?? 0;
-            const clampedRatio = Math.max(0, Math.min(1, ratio));
+            const { ratio: clampedRatio, isCorrect: essayIsCorrect } =
+              getEffectiveEssayAnswerRatio({
+                manualScoreRatio: ans?.manualScoreRatio,
+                autoScoreRatio: ans?.autoScoreRatio,
+                textAnswer: ans?.textAnswer,
+                essaySampleAnswer: q.essaySampleAnswer,
+                essayAcceptableAnswers: acceptable,
+              });
             const rawEarned = clampedRatio * maxPts;
             const earned =
               Math.abs(Math.round(rawEarned * 100) / 100 - rawEarned) > 0.0001
@@ -249,8 +244,9 @@ export default async function StudentResultPage({
               questionType: "ESSAY",
               content: q.content,
               explanation: q.explanation,
-              isCorrect: clampedRatio >= 0.999,
+              isCorrect: essayIsCorrect,
               essaySubtype: q.essaySubtype,
+              essayPromptHint: q.essayPromptHint,
               essayEarned: earned,
               essayMaxPts: maxPtsDisplay,
               essayTextAnswer: ans?.textAnswer?.trim() || "",

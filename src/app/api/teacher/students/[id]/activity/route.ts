@@ -6,7 +6,7 @@ import { finalizeAttempt } from "@/lib/attempt-service";
 import {
   computeEffectiveAttemptDurationSeconds,
   computeMatchingRatio,
-  isEssayAutoMatch,
+  getEffectiveEssayAnswerRatio,
   resolveAttemptQuestionTimings,
 } from "@/lib/grading";
 import type { MatchingPairItem } from "@/lib/parsers/types";
@@ -317,13 +317,20 @@ export async function GET(
             ? (q.essayAcceptableAnswers as string[])
             : [];
           const hasText = text.length > 0;
-          const autoMatched = hasText
-            ? isEssayAutoMatch(text, q.essaySampleAnswer, acceptable)
-            : false;
+          const hasStoredRatio =
+            (ans?.manualScoreRatio !== null &&
+              ans?.manualScoreRatio !== undefined) ||
+            (ans?.autoScoreRatio !== null && ans?.autoScoreRatio !== undefined);
+          const { ratio: effectiveRatio, liveMatched } =
+            getEffectiveEssayAnswerRatio({
+              manualScoreRatio: ans?.manualScoreRatio,
+              autoScoreRatio: ans?.autoScoreRatio,
+              textAnswer: text,
+              essaySampleAnswer: q.essaySampleAnswer,
+              essayAcceptableAnswers: acceptable,
+            });
           const ratio =
-            ans?.manualScoreRatio !== null && ans?.manualScoreRatio !== undefined
-              ? ans.manualScoreRatio
-              : ans?.autoScoreRatio ?? (autoMatched ? 1 : null);
+            hasStoredRatio || liveMatched ? effectiveRatio : null;
 
           let status: QuestionResultStatus = "UNANSWERED";
           if (!hasText) {

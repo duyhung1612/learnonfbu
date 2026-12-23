@@ -12,7 +12,11 @@ import {
   stripUnsafeMarkup,
 } from "./common";
 import { stripDocumentHeaderFooterNoise } from "../question-text-sanitizer";
-import { isLikelySentenceRewritePrompt, isSentenceReorderPrompt } from "../exam-sections";
+import {
+  isLikelySentenceRewritePrompt,
+  isSentenceReorderPrompt,
+  isSentenceWritingPrompt,
+} from "../exam-sections";
 import {
   buildFallbackRawSnippet,
   buildUnnumberedFallbackLines,
@@ -159,6 +163,8 @@ function detectEssaySubtypeFromText(
       subtype: "SENTENCE_REWRITE",
       detectedReason: isSentenceReorderPrompt(text)
         ? "AI nhận diện dạng Viết: Sắp xếp câu tiếng Anh"
+        : isSentenceWritingPrompt(text)
+        ? "AI nhận diện dạng Viết: Viết câu tiếng Anh"
         : "AI nhận diện dạng Viết: Viết lại câu",
     };
   }

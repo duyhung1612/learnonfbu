@@ -58,6 +58,7 @@ export interface ResultReviewItem {
   hasSelectedChoice?: boolean;
   correctLabel?: string | null;
   essaySubtype?: EssaySubtypeKind | null;
+  essayPromptHint?: string | null;
   essayEarned?: number;
   essayMaxPts?: number;
   essayTextAnswer?: string;
@@ -510,6 +511,7 @@ export function StudentResultReviewClient({
                       <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[11px] font-semibold text-purple-800">
                         {getEssaySubtypeLabel(q.essaySubtype, {
                           content: q.content,
+                          promptHint: q.essayPromptHint,
                           sampleAnswer: q.essaySampleAnswer,
                         })}
                       </span>

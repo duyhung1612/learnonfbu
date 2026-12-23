@@ -37,6 +37,7 @@ import {
 import {
   isLikelySentenceRewritePrompt,
   isSentenceReorderPrompt,
+  isSentenceWritingPrompt,
 } from "../exam-sections";
 import {
   AiImportReport,
@@ -660,6 +661,8 @@ export async function runAiExamImportNormalizer(params: {
         changes.push(
           isSentenceReorderPrompt(q.content, essaySampleAnswer)
             ? "Nhận diện dạng Tự luận: Sắp xếp câu tiếng Anh"
+            : isSentenceWritingPrompt(q.content, essaySampleAnswer)
+            ? "Nhận diện dạng Tự luận: Viết câu tiếng Anh"
             : "Nhận diện dạng Tự luận: Viết lại câu"
         );
       } else if (!essaySubtype) {
