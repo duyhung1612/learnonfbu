@@ -56,6 +56,7 @@ export default async function HomePage() {
   const enrolledClassIds: string[] = [];
   const pendingClassIds: string[] = [];
   const expiredClassIds: string[] = [];
+  let managedClassIds: string[] = [];
   if (user?.role === "STUDENT") {
     const now = new Date();
     const myEnrollments = await prisma.classEnrollment.findMany({
@@ -78,6 +79,12 @@ export default async function HomePage() {
         pendingClassIds.push(enr.classId);
       }
     }
+  } else if (user?.role === "TEACHER") {
+    const managedRows = await prisma.class.findMany({
+      where: { teacherId: user.id },
+      select: { id: true },
+    });
+    managedClassIds = managedRows.map((c) => c.id);
   }
 
   const prefillBuyer = user
@@ -94,6 +101,7 @@ export default async function HomePage() {
 
       <HomeClient
         targetHref={targetHref}
+        viewerRole={user?.role ?? null}
         topThreeHero={publicData.topThreeHero}
         liveStats={publicData.liveStats}
         classes={publicData.classes}
@@ -102,6 +110,7 @@ export default async function HomePage() {
         enrolledClassIds={enrolledClassIds}
         pendingClassIds={pendingClassIds}
         expiredClassIds={expiredClassIds}
+        managedClassIds={managedClassIds}
         prefillBuyer={prefillBuyer}
         premiumEnabled={settings.premiumEnabled}
         supportContact={{

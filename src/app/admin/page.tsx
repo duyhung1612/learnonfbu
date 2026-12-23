@@ -11,14 +11,13 @@ import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
 import { PageFadeIn } from "@/components/MotionPrimitives";
 import { DashboardStatCard } from "@/components/DashboardStatCard";
 import { DeferredAdminDashboardCharts } from "@/components/DeferredAdminDashboardCharts";
-import { getCachedStudentStatusCounts } from "@/lib/shared-cached-queries";
 import {
   getTodayVietnamDateKey,
   shiftVietnamDateKey,
 } from "@/lib/dashboard-analytics";
 import { type AdminDashboardAnalyticsData } from "@/lib/admin-dashboard-analytics";
 import { loadAdminDashboardRangeData } from "@/lib/admin-dashboard-server";
-import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import { getTestAccountStatsSummaryRealtime } from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import { AdminRecentLogsSection } from "@/components/AdminRecentLogsSection";
 
@@ -37,7 +36,7 @@ export default async function AdminDashboardPage() {
   const default7dFrom = shiftVietnamDateKey(todayKey, -6);
 
   const [
-    studentCounts,
+    studentStatusGroups,
     teacherCount,
     classCount,
     publicClassCount,
@@ -48,7 +47,11 @@ export default async function AdminDashboardPage() {
     pendingApprovalStatsRaw,
     testSummary,
   ] = await Promise.all([
-    getCachedStudentStatusCounts(),
+    prisma.user.groupBy({
+      by: ["status"],
+      where: { role: "STUDENT", isTestAccount: false },
+      _count: { _all: true },
+    }),
     prisma.user.count({ where: { role: "TEACHER", status: "ACTIVE" } }),
     prisma.class.count(),
     prisma.class.count({
@@ -74,6 +77,7 @@ export default async function AdminDashboardPage() {
       where: {
         deletedAt: null,
         status: { not: "IN_PROGRESS" },
+        exam: { deletedAt: null },
         student: { isTestAccount: false },
       },
     }),
@@ -111,11 +115,15 @@ export default async function AdminDashboardPage() {
           pendingApprovalOrders: 0,
         },
       ]),
-    getTestAccountStatsSummary(),
+    getTestAccountStatsSummaryRealtime(),
   ]);
 
-  const pendingCount = studentCounts.pendingCount;
-  const studentCount = studentCounts.activeCount;
+  let studentCount = 0;
+  let pendingCount = 0;
+  for (const row of studentStatusGroups) {
+    if (row.status === "ACTIVE") studentCount = row._count._all;
+    else if (row.status === "PENDING") pendingCount = row._count._all;
+  }
   const approvalStats = pendingApprovalStatsRaw[0] ?? {
     pendingEnrollments: 0,
     pendingApprovalOrders: 0,

@@ -120,9 +120,9 @@ export function TeacherDashboardOrdersBanner({
                 href={`/teacher/classes?classId=${encodeURIComponent(
                   ord.targetClassId
                 )}&tab=materials&orderCode=${encodeURIComponent(ord.orderCode)}`}
-                className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white px-3.5 py-2.5 text-xs transition hover:border-amber-500 hover:bg-amber-50/40"
+                className="flex min-w-0 flex-col gap-2 rounded-xl border border-amber-200 bg-white px-3.5 py-2.5 text-xs transition hover:border-amber-500 hover:bg-amber-50/40 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="min-w-0 space-y-0.5">
+                <div className="min-w-0 flex-1 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-mono font-extrabold text-blue-700">
                       {ord.orderCode}
@@ -147,11 +147,11 @@ export function TeacherDashboardOrdersBanner({
                       </span>
                     )}
                   </div>
-                  <div className="truncate font-semibold text-slate-900">
+                  <div className="break-words [overflow-wrap:anywhere] font-semibold text-slate-900 sm:truncate">
                     {formatBuyerLine(ord)}
                   </div>
                 </div>
-                <span className="shrink-0 font-bold text-amber-800">
+                <span className="shrink-0 self-start font-bold text-amber-800 sm:self-center">
                   Xem &amp; Duyệt →
                 </span>
               </Link>
@@ -234,7 +234,7 @@ export function TeacherDashboardOrdersBanner({
                     )}&tab=materials&orderCode=${encodeURIComponent(
                       ord.orderCode
                     )}`}
-                    className="group flex items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3 py-2.5 transition-all hover:border-emerald-300 hover:bg-emerald-50/30"
+                    className="group flex min-w-0 items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/50 px-3 py-2.5 transition-all hover:border-emerald-300 hover:bg-emerald-50/30"
                   >
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100/80 text-xs font-bold text-emerald-800">
                       {initial}

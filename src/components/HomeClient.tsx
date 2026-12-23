@@ -357,6 +357,7 @@ function HeroTopThreePodium({
 
 export function HomeClient({
   targetHref,
+  viewerRole = null,
   topThreeHero = [],
   liveStats,
   classes = [],
@@ -365,11 +366,13 @@ export function HomeClient({
   enrolledClassIds = [],
   pendingClassIds = [],
   expiredClassIds = [],
+  managedClassIds = [],
   prefillBuyer = null,
   premiumEnabled = false,
   supportContact,
 }: {
   targetHref: string | null;
+  viewerRole?: "ADMIN" | "TEACHER" | "STUDENT" | null;
   topThreeHero?: HeroTopThreeItem[];
   liveStats?: HomeLiveStats;
   classes?: PublicClassShowcaseItem[];
@@ -378,6 +381,7 @@ export function HomeClient({
   enrolledClassIds?: string[];
   pendingClassIds?: string[];
   expiredClassIds?: string[];
+  managedClassIds?: string[];
   prefillBuyer?: PrefillBuyerInfo | null;
   premiumEnabled?: boolean;
   supportContact?: HomeClassesSupportContact;
@@ -491,6 +495,8 @@ export function HomeClient({
         enrolledClassIds={enrolledClassIds}
         pendingClassIds={pendingClassIds}
         expiredClassIds={expiredClassIds}
+        managedClassIds={managedClassIds}
+        viewerRole={viewerRole}
         prefillBuyer={prefillBuyer}
         supportContact={supportContact}
       />

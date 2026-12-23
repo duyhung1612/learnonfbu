@@ -6,7 +6,7 @@ import { AdminClassesClient } from "@/components/AdminClassesClient";
 import { AdminBatchesPanel } from "@/components/AdminBatchesPanel";
 import { ClassCardThemeManager } from "@/components/ClassCardThemeManager";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
-import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import { getTestAccountStatsSummaryRealtime } from "@/lib/test-account-stats";
 import { VISIBLE_STUDENT_WHERE } from "@/lib/class-service";
 
 export const dynamic = "force-dynamic";
@@ -85,7 +85,7 @@ export default async function AdminClassesPage() {
         },
       },
     }),
-    getTestAccountStatsSummary(),
+    getTestAccountStatsSummaryRealtime(),
     prisma.classEnrollment.groupBy({
       by: ["classId"],
       where: {

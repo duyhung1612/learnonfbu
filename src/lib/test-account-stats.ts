@@ -76,3 +76,10 @@ const fetchCachedTestAccountStatsSummary = unstable_cache(
 export async function getTestAccountStatsSummary(): Promise<TestAccountStatsSummary> {
   return fetchCachedTestAccountStatsSummary();
 }
+
+/**
+ * Đọc trực tiếp từ DB (cùng nguồn loadTestAccountStatsSummary) để trang Admin nội bộ luôn khớp realtime.
+ */
+export async function getTestAccountStatsSummaryRealtime(): Promise<TestAccountStatsSummary> {
+  return loadTestAccountStatsSummary();
+}

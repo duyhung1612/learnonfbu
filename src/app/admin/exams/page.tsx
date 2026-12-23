@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { AdminExamsClient } from "@/components/AdminExamsClient";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
-import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import { getTestAccountStatsSummaryRealtime } from "@/lib/test-account-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -60,7 +60,7 @@ export default async function AdminExamsPage({
       orderBy: { fullName: "asc" },
       select: { id: true, fullName: true, username: true },
     }),
-    getTestAccountStatsSummary(),
+    getTestAccountStatsSummaryRealtime(),
   ]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));

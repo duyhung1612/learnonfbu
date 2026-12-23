@@ -16,6 +16,7 @@ import {
   FolderOpen,
   GraduationCap,
   Headphones,
+  Info,
   Loader2,
   Lock,
   LogIn,
@@ -137,6 +138,8 @@ export function HomeClassesSection({
   enrolledClassIds = [],
   pendingClassIds = [],
   expiredClassIds = [],
+  managedClassIds = [],
+  viewerRole = null,
   prefillBuyer = null,
   supportContact,
   sectionTitle = "Các lớp học & Tài liệu bên trong từng lớp",
@@ -148,6 +151,8 @@ export function HomeClassesSection({
   enrolledClassIds?: string[];
   pendingClassIds?: string[];
   expiredClassIds?: string[];
+  managedClassIds?: string[];
+  viewerRole?: "ADMIN" | "TEACHER" | "STUDENT" | null;
   prefillBuyer?: PrefillBuyerInfo | null;
   supportContact?: HomeClassesSupportContact;
   sectionTitle?: string;
@@ -156,6 +161,10 @@ export function HomeClassesSection({
   const enrolledClassIdSet = new Set(enrolledClassIds);
   const pendingClassIdSet = new Set(pendingClassIds);
   const expiredClassIdSet = new Set(expiredClassIds);
+  const managedClassIdSet = new Set(managedClassIds);
+  const isTeacherViewer = viewerRole === "TEACHER";
+  const isAdminViewer = viewerRole === "ADMIN";
+  const isStaffViewer = isTeacherViewer || isAdminViewer;
   const { showToast } = useToast();
   const [selectedClass, setSelectedClass] =
     useState<PublicClassShowcaseItem | null>(null);
@@ -221,6 +230,12 @@ export function HomeClassesSection({
       !isSelectedClassPending &&
       expiredClassIdSet.has(selectedClass.id)
   );
+  const isSelectedClassManaged = Boolean(
+    selectedClass && isTeacherViewer && managedClassIdSet.has(selectedClass.id)
+  );
+  const selectedClassStaffHref = selectedClass
+    ? `/teacher/classes?classId=${encodeURIComponent(selectedClass.id)}`
+    : "/teacher/classes";
 
   const visibleSavedOrder =
     currentOwnerKey && savedOrderState?.ownerKey === currentOwnerKey
@@ -848,6 +863,7 @@ export function HomeClassesSection({
             Hiện chưa có lớp học phần nào mở bài ôn tập công khai.
           </div>
         ) : (
+          <>
           <div className="flex flex-wrap justify-center gap-4 sm:gap-5">
             {readyClasses.map((cls) => {
               const sortedPreviews = sortExamPreviewsAscending(cls.examPreviews);
@@ -877,9 +893,22 @@ export function HomeClassesSection({
               const isPendingCard = !isEnrolledCard && pendingClassIdSet.has(cls.id);
               const isExpiredCard =
                 !isEnrolledCard && !isPendingCard && expiredClassIdSet.has(cls.id);
+              const isManagedByTeacher =
+                isTeacherViewer && managedClassIdSet.has(cls.id);
+              const staffClassHref = `/teacher/classes?classId=${encodeURIComponent(
+                cls.id
+              )}`;
               const canRegister = cls.materialPurchaseEnabled && totalItems > 0;
 
-              const cardPriceLabel = isEnrolledCard
+              const cardPriceLabel = isStaffViewer
+                ? isManagedByTeacher
+                  ? "Lớp phụ trách"
+                  : canRegister
+                  ? formatMaterialPriceVnd(resolvedCardPrice)
+                  : cls.materialPurchaseEnabled
+                  ? "Đang cập nhật"
+                  : "Chỉ xem"
+                : isEnrolledCard
                 ? "Đã vào lớp"
                 : isPendingCard
                 ? "Chờ duyệt"
@@ -900,7 +929,11 @@ export function HomeClassesSection({
                 <ThemedClassCard
                   cardTestId={`home-class-card-${cls.code}`}
                   primaryButtonTestId={
-                    isEnrolledCard
+                    isStaffViewer
+                      ? isManagedByTeacher
+                        ? `module-enter-btn-${cls.code}`
+                        : `module-manage-btn-${cls.code}`
+                      : isEnrolledCard
                       ? `module-enter-btn-${cls.code}`
                       : isPendingCard
                       ? `module-pending-btn-${cls.code}`
@@ -909,7 +942,11 @@ export function HomeClassesSection({
                       : undefined
                   }
                   primaryButtonLabel={
-                    isEnrolledCard
+                    isStaffViewer
+                      ? isManagedByTeacher
+                        ? "Vào lớp"
+                        : "Quản lý"
+                      : isEnrolledCard
                       ? "Vào lớp"
                       : isPendingCard
                       ? "Chờ duyệt"
@@ -918,23 +955,33 @@ export function HomeClassesSection({
                       : undefined
                   }
                   primaryButtonHref={
-                    isEnrolledCard
+                    isStaffViewer
+                      ? staffClassHref
+                      : isEnrolledCard
                       ? `/student/classes?classId=${encodeURIComponent(cls.id)}`
                       : undefined
                   }
                   primaryButtonVariant={
-                    isEnrolledCard
+                    isStaffViewer || isEnrolledCard
                       ? "enrolled"
                       : isPendingCard
                       ? "pending"
                       : "default"
                   }
-                  primaryDisabled={isPendingCard}
+                  primaryDisabled={!isStaffViewer && isPendingCard}
                   classCode={cls.code}
                   className={cls.name}
                   isOpen={cls.isOpen}
                   priceLabel={cardPriceLabel}
-                  isFree={Boolean(isEnrolledCard || (canRegister && isFreeCard && !isPendingCard && !isExpiredCard))}
+                  isFree={Boolean(
+                    (isStaffViewer && isManagedByTeacher) ||
+                      isEnrolledCard ||
+                      (!isStaffViewer &&
+                        canRegister &&
+                        isFreeCard &&
+                        !isPendingCard &&
+                        !isExpiredCard)
+                  )}
                   examCount={sortedPreviews.length}
                   materialCount={cls.materials.length}
                   studentCount={cls.studentCount}
@@ -943,7 +990,7 @@ export function HomeClassesSection({
                   globalTheme={globalCardTheme}
                   fallbackEndsAt={activeBatch?.endsAt}
                   variant={
-                    isEnrolledCard || isPendingCard || canRegister
+                    isStaffViewer || isEnrolledCard || isPendingCard || canRegister
                       ? "sale_module"
                       : "class_resource"
                   }
@@ -953,7 +1000,7 @@ export function HomeClassesSection({
                     totalItems - visiblePreviews.length
                   )}
                   onPrimaryAction={
-                    !isEnrolledCard && !isPendingCard && canRegister
+                    !isStaffViewer && !isEnrolledCard && !isPendingCard && canRegister
                       ? () => openDirectBuy(cls)
                       : undefined
                   }
@@ -963,6 +1010,16 @@ export function HomeClassesSection({
               );
             })}
           </div>
+          <p
+            data-testid="home-class-headcount-note"
+            className="flex items-start gap-2 rounded-xl border border-blue-100 bg-blue-50/60 px-3.5 py-2.5 text-xs leading-relaxed text-slate-600"
+          >
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+            <span>
+              <strong className="text-slate-700">Lưu ý về sĩ số:</strong> Một học sinh có thể học nhiều lớp nên tổng sĩ số các lớp có thể lớn hơn tổng số học sinh.
+            </span>
+          </p>
+          </>
         )}
       </div>
 
@@ -1025,7 +1082,21 @@ export function HomeClassesSection({
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6 space-y-5 fbu-palette-scroll">
               {modalView === "inspect" && (
                 <>
-                  {isSelectedClassEnrolled ? (
+                  {isStaffViewer ? (
+                    <div className="rounded-xl border border-blue-200 bg-blue-50/75 px-3.5 py-2.5 text-xs font-semibold text-blue-950">
+                      {isSelectedClassManaged
+                        ? "Bạn đang phụ trách lớp này. Bấm "
+                        : `Bạn đang xem với vai trò ${
+                            isAdminViewer ? "Quản trị viên" : "Giảng viên"
+                          }. Bấm `}
+                      <strong>
+                        {isSelectedClassManaged ? "Vào lớp" : "Quản lý"}
+                      </strong>
+                      {isSelectedClassManaged
+                        ? " để quản lý học sinh, tài liệu và duyệt đơn."
+                        : " để mở trang chi tiết lớp."}
+                    </div>
+                  ) : isSelectedClassEnrolled ? (
                     <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
                       Bạn đã tham gia lớp này. Bấm <strong>Vào lớp</strong> ở cuối cửa sổ để học và làm bài ngay.
                     </div>
@@ -1714,7 +1785,15 @@ export function HomeClassesSection({
               {modalView === "inspect" && (
                 <>
                   <div className="text-xs text-slate-600">
-                    {isSelectedClassEnrolled ? (
+                    {isStaffViewer ? (
+                      <span className="font-semibold text-blue-700">
+                        {isSelectedClassManaged
+                          ? "Lớp bạn đang phụ trách trực tiếp."
+                          : `Chế độ ${
+                              isAdminViewer ? "Quản trị viên" : "Giảng viên"
+                            } — không cần đăng ký mua lớp.`}
+                      </span>
+                    ) : isSelectedClassEnrolled ? (
                       <span className="font-semibold text-emerald-700">
                         Bạn đã vào lớp này và có thể làm bài ngay.
                       </span>
@@ -1754,7 +1833,22 @@ export function HomeClassesSection({
                     >
                       Đóng
                     </button>
-                    {isSelectedClassEnrolled ? (
+                    {isStaffViewer ? (
+                      <Link
+                        href={selectedClassStaffHref}
+                        data-testid={
+                          isSelectedClassManaged
+                            ? "enter-managed-class-btn"
+                            : "manage-class-btn"
+                        }
+                        className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-blue-800 active:scale-[0.97]"
+                      >
+                        <GraduationCap className="h-4 w-4" />
+                        <span>
+                          {isSelectedClassManaged ? "Vào lớp" : "Quản lý"}
+                        </span>
+                      </Link>
+                    ) : isSelectedClassEnrolled ? (
                       <Link
                         href={`/student/classes?classId=${encodeURIComponent(selectedClass.id)}`}
                         data-testid="enter-enrolled-class-btn"
