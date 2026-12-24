@@ -145,6 +145,20 @@ export async function POST(request: Request) {
     );
   }
 
+  const toeicCheck = await prisma.classMaterialOrder.findUnique({
+    where: { orderCode },
+    select: { toeicOrder: { select: { id: true } } },
+  });
+  if (toeicCheck?.toeicOrder) {
+    return NextResponse.json(
+      {
+        error:
+          "Đơn lớp TOEIC tự động xử lý tài khoản sau khi SePay xác nhận đúng 30.000đ. Vui lòng kiểm tra trạng thái tại /tra-cuu-don.",
+      },
+      { status: 400 }
+    );
+  }
+
   if (parsed.data.mode === "CUSTOM") {
     const turnstile = await verifyTurnstileToken({
       token: parsed.data.turnstileToken,

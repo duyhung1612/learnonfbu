@@ -96,6 +96,7 @@ export default async function TeacherClassesPage({
           },
         },
         materialOrders: {
+          where: { toeicOrder: { is: null } },
           orderBy: { createdAt: "desc" },
           take: 50,
           select: {
@@ -129,6 +130,7 @@ export default async function TeacherClassesPage({
           },
         },
         bundleExtraOrders: {
+          where: { toeicOrder: { is: null } },
           orderBy: { createdAt: "desc" },
           take: 30,
           select: {

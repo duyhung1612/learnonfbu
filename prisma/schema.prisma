@@ -369,6 +369,7 @@ model ClassMaterialOrder {
   user              User?                    @relation("ClassMaterialBuyer", fields: [userId], references: [id], onDelete: SetNull)
   reviewer          User?                    @relation("ClassMaterialReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   extraAttemptGrant StudentExamExtraAttempt?
+  toeicOrder        ToeicOrder?
 
   @@index([classId, createdAt])
   @@index([status, createdAt])
@@ -1156,4 +1157,74 @@ model SloganTemplate {
 
   @@index([isActive, category, audience])
   @@index([startsAt, endsAt])
+}
+
+model ToeicOrder {
+  id                 String    @id @default(cuid())
+  orderId            String    @unique
+  idempotencyKey     String    @unique
+  spreadsheetId      String?
+  sheetName          String?
+  sheetRow           Int?
+  formSubmittedAt    String?
+  fullName           String
+  studentCode        String
+  email              String
+  phone              String?
+  major              String
+  studentClassName   String?
+  toeicStatus        String    @default("WAITING_PAYMENT")
+  accountAction      String?
+  matchedTxId        String?
+  matchedBankRef     String?
+  paidAmountVnd      Int?
+  paidAt             DateTime?
+  enrolledAt         DateTime?
+  paymentEmailStatus String?
+  paymentEmailSentAt DateTime?
+  paymentEmailError  String?
+  resultEmailStatus  String?
+  resultEmailSentAt  DateTime?
+  resultEmailError   String?
+  lastError          String?
+  rawSheetStatus     String?
+  duplicateOfOrderId String?
+  formResubmitCount  Int       @default(0)
+  ipAddress          String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  order ClassMaterialOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([toeicStatus, createdAt])
+  @@index([studentCode])
+  @@index([email])
+  @@index([matchedTxId])
+  @@index([createdAt])
+}
+
+model SePayPaymentInbox {
+  id                String    @id @default(cuid())
+  gatewayTxId       String    @unique
+  bankReferenceCode String?
+  accountNumber     String?
+  transferAmount    Int
+  orderCodeToken    String?
+  studentCodeHint   String?
+  transferContent   String?
+  transactionDate   String?
+  gateway           String?
+  rawPayload        Json?
+  status            String    @default("UNMATCHED_ORDER")
+  matchedOrderId    String?
+  matchedOrderCode  String?
+  note              String?
+  reconciledAt      DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([status, createdAt])
+  @@index([orderCodeToken])
+  @@index([studentCodeHint])
+  @@index([bankReferenceCode])
 }

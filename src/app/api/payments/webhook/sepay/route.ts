@@ -12,6 +12,14 @@ import {
   normalizeOrderCodeToken,
   verifySePayWebhookSignature,
 } from "@/lib/payments/vietqr-sepay";
+import {
+  extractStudentCodeHintFromContent,
+  fulfillToeicOrderTransaction,
+  recordSePayPaymentInbox,
+  sanitizeSePayRawPayload,
+  TOEIC_ORDER_AMOUNT_VND,
+  ToeicOrderError,
+} from "@/lib/toeic-orders";
 import { extractClientIp, recordAccessLog } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
@@ -208,6 +216,15 @@ export async function POST(request: Request) {
 
   const gatewayTxId = `sepay:${String(payload.id).trim()}`;
   const bankReferenceCode = normalizeBankReferenceCode(payload.referenceCode);
+  const transferContentText = [payload.content || "", payload.description || ""]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+  const studentCodeHint = extractStudentCodeHintFromContent(
+    payload.content,
+    payload.description
+  );
+  const sanitizedPayload = sanitizeSePayRawPayload(payload);
 
   const candidateTokens = extractCandidateOrderTokens({
     code: payload.code,
@@ -228,6 +245,7 @@ export async function POST(request: Request) {
         status: true,
         fulfilledAt: true,
         amountVnd: true,
+        toeicOrder: { select: { id: true, toeicStatus: true } },
       },
     }),
     bankReferenceCode
@@ -245,7 +263,10 @@ export async function POST(request: Request) {
       ) &&
       existingTxOrder.status === "CONFIRMED" &&
       Boolean(existingTxOrder.fulfilledAt) &&
-      existingTxOrder.amountVnd === roundedTransfer &&
+      (existingTxOrder.amountVnd === roundedTransfer ||
+        (existingByTxId?.toeicOrder?.toeicStatus ===
+          "ALREADY_ENROLLED_COMPLETED" &&
+          roundedTransfer === TOEIC_ORDER_AMOUNT_VND)) &&
       (!existingByTxId ||
         !existingByBankRef ||
         existingByTxId.id === existingByBankRef.id);
@@ -292,6 +313,20 @@ export async function POST(request: Request) {
   }
 
   if (candidateTokens.length === 0) {
+    await recordSePayPaymentInbox({
+      gatewayTxId,
+      bankReferenceCode,
+      accountNumber: payload.accountNumber ?? null,
+      transferAmount,
+      orderCodeToken: null,
+      studentCodeHint,
+      transferContent: transferContentText || null,
+      transactionDate: payload.transactionDate ?? null,
+      gateway: payload.gateway ?? null,
+      rawPayload: sanitizedPayload,
+      status: "MISSING_CODE",
+      note: "Giao dịch tiền vào thiếu hoặc sai định dạng mã đơn FBU/FBUT — lưu để Admin đối soát.",
+    });
     await recordAccessLog({
       username: "SEPAY_WEBHOOK",
       action: "SEPAY_ORDER_NOT_MATCHED",
@@ -318,7 +353,16 @@ export async function POST(request: Request) {
         orderCode: { equals: tok, mode: "insensitive" },
       })),
     },
-    select: { id: true, orderCode: true, status: true, amountVnd: true },
+    select: {
+      id: true,
+      orderCode: true,
+      status: true,
+      amountVnd: true,
+      fulfilledAt: true,
+      toeicOrder: {
+        select: { id: true, toeicStatus: true },
+      },
+    },
     take: 10,
   });
 
@@ -335,6 +379,22 @@ export async function POST(request: Request) {
       (o) => normalizeOrderCodeToken(o.orderCode) === directCodeToken
     );
     if (directMatches.length === 0) {
+      await recordSePayPaymentInbox({
+        gatewayTxId,
+        bankReferenceCode,
+        accountNumber: payload.accountNumber ?? null,
+        transferAmount,
+        orderCodeToken: directCodeToken,
+        studentCodeHint,
+        transferContent: transferContentText || null,
+        transactionDate: payload.transactionDate ?? null,
+        gateway: payload.gateway ?? null,
+        rawPayload: sanitizedPayload,
+        status: "AMBIGUOUS",
+        note: `payload.code=${payload.code} không khớp mã đơn [${exactMatches
+          .map((o) => o.orderCode)
+          .join(", ")}]`,
+      });
       await recordAccessLog({
         username: "SEPAY_WEBHOOK",
         action: "SEPAY_AMBIGUOUS_ORDER",
@@ -357,6 +417,22 @@ export async function POST(request: Request) {
   }
 
   if (scopedMatches.length > 1) {
+    await recordSePayPaymentInbox({
+      gatewayTxId,
+      bankReferenceCode,
+      accountNumber: payload.accountNumber ?? null,
+      transferAmount,
+      orderCodeToken: candidateTokens[0] ?? null,
+      studentCodeHint,
+      transferContent: transferContentText || null,
+      transactionDate: payload.transactionDate ?? null,
+      gateway: payload.gateway ?? null,
+      rawPayload: sanitizedPayload,
+      status: "AMBIGUOUS",
+      note: `Chứa nhiều mã đơn [${scopedMatches
+        .map((o) => o.orderCode)
+        .join(", ")}]`,
+    });
     await recordAccessLog({
       username: "SEPAY_WEBHOOK",
       action: "SEPAY_AMBIGUOUS_ORDER",
@@ -379,12 +455,26 @@ export async function POST(request: Request) {
   const matchedOrder = scopedMatches[0] ?? null;
 
   if (!matchedOrder) {
+    await recordSePayPaymentInbox({
+      gatewayTxId,
+      bankReferenceCode,
+      accountNumber: payload.accountNumber ?? null,
+      transferAmount,
+      orderCodeToken: candidateTokens[0] ?? null,
+      studentCodeHint,
+      transferContent: transferContentText || null,
+      transactionDate: payload.transactionDate ?? null,
+      gateway: payload.gateway ?? null,
+      rawPayload: sanitizedPayload,
+      status: "UNMATCHED_ORDER",
+      note: `Không tìm thấy đơn khớp [${candidateTokens.join(", ")}] (có thể tiền vào trước khi Form xử lý xong).`,
+    });
     await recordAccessLog({
       username: "SEPAY_WEBHOOK",
-      action: "SEPAY_ORDER_NOT_FOUND",
+      action: "TOEIC_SEPAY_UNMATCHED_INBOX",
       detail: `SePay chuyển ${transferAmount}đ với token [${candidateTokens.join(
         ", "
-      )}] nhưng không khớp đơn nào.`,
+      )}] nhưng chưa khớp đơn nào — đã lưu sổ đối soát.`,
       ipAddress: ip === "unknown" ? null : ip,
     });
     return NextResponse.json(
@@ -398,6 +488,173 @@ export async function POST(request: Request) {
     );
   }
 
+  // ---- NHÁNH RIÊNG CHO ĐƠN LỚP TOEIC 30.000Đ ----
+  if (matchedOrder.toeicOrder) {
+    const isAlreadyInClassZeroFee =
+      matchedOrder.toeicOrder.toeicStatus === "ALREADY_ENROLLED_COMPLETED" &&
+      matchedOrder.amountVnd === 0;
+
+    if (
+      !Number.isInteger(transferAmount) ||
+      transferAmount !== TOEIC_ORDER_AMOUNT_VND
+    ) {
+      const wrongAmtMsg = `Đơn TOEIC ${matchedOrder.orderCode}: nhận ${Math.round(
+        transferAmount
+      )}đ nhưng yêu cầu đúng ${TOEIC_ORDER_AMOUNT_VND.toLocaleString(
+        "vi-VN"
+      )}đ -> KHÔNG tự duyệt.`;
+
+      await recordSePayPaymentInbox({
+        gatewayTxId,
+        bankReferenceCode,
+        accountNumber: payload.accountNumber ?? null,
+        transferAmount,
+        orderCodeToken: matchedOrder.orderCode,
+        studentCodeHint,
+        transferContent: transferContentText || null,
+        transactionDate: payload.transactionDate ?? null,
+        gateway: payload.gateway ?? null,
+        rawPayload: sanitizedPayload,
+        status: "WRONG_AMOUNT",
+        matchedOrderId: matchedOrder.id,
+        matchedOrderCode: matchedOrder.orderCode,
+        note: wrongAmtMsg,
+      });
+
+      // Chỉ cập nhật sang WRONG_AMOUNT nếu đơn chưa được duyệt hoàn tất
+      if (!matchedOrder.fulfilledAt) {
+        await prisma.toeicOrder.update({
+          where: { id: matchedOrder.toeicOrder.id },
+          data: {
+            toeicStatus: "WRONG_AMOUNT",
+            matchedTxId: gatewayTxId,
+            matchedBankRef: bankReferenceCode,
+            paidAmountVnd: Math.round(transferAmount),
+            paidAt: new Date(),
+            lastError: wrongAmtMsg,
+          },
+        });
+      }
+
+      await recordAccessLog({
+        username: "SEPAY_WEBHOOK",
+        action: "TOEIC_SEPAY_WRONG_AMOUNT",
+        detail: wrongAmtMsg,
+        ipAddress: ip === "unknown" ? null : ip,
+      });
+      return NextResponse.json(
+        {
+          success: false,
+          ok: false,
+          approved: false,
+          error: wrongAmtMsg,
+        },
+        { status: 400 }
+      );
+    }
+
+    if (!isAlreadyInClassZeroFee && matchedOrder.amountVnd !== TOEIC_ORDER_AMOUNT_VND) {
+      return NextResponse.json(
+        {
+          success: false,
+          ok: false,
+          approved: false,
+          error: `Đơn TOEIC ${matchedOrder.orderCode} có cấu hình số tiền không khớp 30.000đ, từ chối tự duyệt.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    try {
+      const toeicResult = await fulfillToeicOrderTransaction({
+        orderId: matchedOrder.id,
+        provider: PaymentProvider.SEPAY_VIETQR,
+        gatewayTxId,
+        bankReferenceCode,
+        gatewayPayload: sanitizedPayload,
+        expectAmountVnd: transferAmount,
+      });
+
+      await recordSePayPaymentInbox({
+        gatewayTxId,
+        bankReferenceCode,
+        accountNumber: payload.accountNumber ?? null,
+        transferAmount,
+        orderCodeToken: matchedOrder.orderCode,
+        studentCodeHint,
+        transferContent: transferContentText || null,
+        transactionDate: payload.transactionDate ?? null,
+        gateway: payload.gateway ?? null,
+        rawPayload: sanitizedPayload,
+        status: "MATCHED_TOEIC",
+        matchedOrderId: matchedOrder.id,
+        matchedOrderCode: matchedOrder.orderCode,
+        note: toeicResult.message,
+        reconciledAt: new Date(),
+      });
+
+      await recordAccessLog({
+        userId: toeicResult.studentId,
+        username: toeicResult.studentUsername || "SEPAY_WEBHOOK",
+        action: toeicResult.alreadyFulfilled
+          ? "SEPAY_WEBHOOK_DUPLICATE"
+          : toeicResult.toeicStatus === "ENROLLED_NEW_ACCOUNT"
+          ? "TOEIC_SEPAY_AUTO_ENROLL_NEW"
+          : toeicResult.toeicStatus === "ENROLLED_EXISTING_ACCOUNT"
+          ? "TOEIC_SEPAY_AUTO_ENROLL_EXISTING"
+          : toeicResult.toeicStatus === "ALREADY_ENROLLED_COMPLETED"
+          ? "TOEIC_SEPAY_ALREADY_ENROLLED"
+          : "TOEIC_SEPAY_NEEDS_SUPPORT",
+        detail: `TOEIC ${matchedOrder.orderCode} (${transferAmount}đ, tx=${gatewayTxId}): ${toeicResult.toeicStatus}`,
+        ipAddress: ip === "unknown" ? null : ip,
+      });
+
+      return NextResponse.json({
+        success: true,
+        ok: true,
+        isToeicOrder: true,
+        approved: toeicResult.toeicStatus !== "NEEDS_SUPPORT",
+        paymentConfirmed: true,
+        alreadyFulfilled: toeicResult.alreadyFulfilled,
+        orderCode: toeicResult.orderCode,
+        toeicStatus: toeicResult.toeicStatus,
+        emailDelivered: toeicResult.emailDelivered,
+        message: toeicResult.message,
+      });
+    } catch (err) {
+      if (err instanceof ToeicOrderError) {
+        await recordSePayPaymentInbox({
+          gatewayTxId,
+          bankReferenceCode,
+          accountNumber: payload.accountNumber ?? null,
+          transferAmount,
+          orderCodeToken: matchedOrder.orderCode,
+          studentCodeHint,
+          transferContent: transferContentText || null,
+          transactionDate: payload.transactionDate ?? null,
+          gateway: payload.gateway ?? null,
+          rawPayload: sanitizedPayload,
+          status: "PROCESSING_ERROR",
+          matchedOrderId: matchedOrder.id,
+          matchedOrderCode: matchedOrder.orderCode,
+          note: err.message,
+        });
+        await recordAccessLog({
+          username: "SEPAY_WEBHOOK",
+          action: "SEPAY_WEBHOOK_FULFILL_ERROR",
+          detail: `TOEIC ${matchedOrder.orderCode}: ${err.message}`,
+          ipAddress: ip === "unknown" ? null : ip,
+        });
+        return NextResponse.json(
+          { success: false, ok: false, approved: false, error: err.message },
+          { status: err.status }
+        );
+      }
+      throw err;
+    }
+  }
+
+  // ---- NHÁNH CŨ CHO ĐƠN MUA LỚP THƯỜNG (20.000đ) — GIỮ NGUYÊN 100% ----
   // Kiểm tra chính xác số tiền đơn hàng trước khi mở gói
   if (
     matchedOrder.amountVnd === null ||
@@ -405,6 +662,24 @@ export async function POST(request: Request) {
     !Number.isInteger(transferAmount) ||
     transferAmount !== matchedOrder.amountVnd
   ) {
+    await recordSePayPaymentInbox({
+      gatewayTxId,
+      bankReferenceCode,
+      accountNumber: payload.accountNumber ?? null,
+      transferAmount,
+      orderCodeToken: matchedOrder.orderCode,
+      studentCodeHint,
+      transferContent: transferContentText || null,
+      transactionDate: payload.transactionDate ?? null,
+      gateway: payload.gateway ?? null,
+      rawPayload: sanitizedPayload,
+      status: "WRONG_AMOUNT",
+      matchedOrderId: matchedOrder.id,
+      matchedOrderCode: matchedOrder.orderCode,
+      note: `Nhận ${Math.round(transferAmount)}đ nhưng giá đơn thường là ${
+        matchedOrder.amountVnd ?? 0
+      }đ.`,
+    });
     await recordAccessLog({
       username: "SEPAY_WEBHOOK",
       action: "SEPAY_AMOUNT_MISMATCH",

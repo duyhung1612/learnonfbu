@@ -46,6 +46,7 @@ export async function POST(request: Request) {
       include: {
         class: { select: { code: true, name: true, teacherId: true } },
         extraClass: { select: { teacherId: true } },
+        toeicOrder: { select: { id: true } },
       },
     }),
   ]);
@@ -69,6 +70,16 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: "Không tìm thấy đơn hàng hoặc bạn không có quyền khởi tạo thanh toán cho đơn này." },
       { status: 403 }
+    );
+  }
+
+  if (order.toeicOrder) {
+    return NextResponse.json(
+      {
+        error:
+          "Đơn lớp TOEIC hiện chỉ hỗ trợ chuyển khoản VietQR / SePay đúng 30.000đ.",
+      },
+      { status: 400 }
     );
   }
 

@@ -1023,7 +1023,11 @@ export async function dispatchDeduplicatedEmail(params: {
     | "REGISTRATION_PENDING"
     | "PAYMENT_PENDING_APPROVAL"
     | "ENROLLMENT_APPROVED"
-    | "APPROVAL_REJECTED";
+    | "APPROVAL_REJECTED"
+    | "TOEIC_PAYMENT_INSTRUCTIONS"
+    | "TOEIC_ACCOUNT_ISSUED"
+    | "TOEIC_ENROLLED_EXISTING"
+    | "TOEIC_ALREADY_ENROLLED";
   userId?: string | null;
   toEmail: string | null | undefined;
   subject: string;
@@ -4298,4 +4302,299 @@ export async function processEmailQueueBatch(options?: {
     stoppedByBudget,
     budgetReason,
   };
+}
+
+/**
+ * Các hàm gửi Gmail riêng cho luồng bán lớp TOEIC 30.000đ qua Google Form + SePay.
+ * Tái sử dụng hoàn toàn bộ dựng email, chống gửi trùng (dedupKey) và transporter Gmail hiện có.
+ * Tuyệt đối KHÔNG ghi mật khẩu tạm vào subject hay bản ghi EmailNotificationLog.
+ */
+export async function sendToeicPaymentInstructionsEmail(params: {
+  orderId: string;
+  orderCode: string;
+  email: string;
+  fullName: string;
+  studentCode: string;
+  amountVnd: number;
+  vietQrUrl: string | null;
+  bankInfoText: string | null;
+  lookupUrl: string;
+  dedupSuffix?: string;
+}): Promise<{
+  delivered: boolean;
+  status: string;
+  isQuotaExceeded?: boolean;
+  error?: string;
+}> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) {
+    return {
+      delivered: false,
+      status: "NO_EMAIL",
+      error: "Địa chỉ Gmail không hợp lệ.",
+    };
+  }
+
+  const support = await getSupportContactLine();
+  const amountText = `${Math.round(params.amountVnd).toLocaleString("vi-VN")}đ`;
+  const details: Array<{ label: string; value: string }> = [
+    { label: "Mã đơn / Nội dung CK bắt buộc", value: params.orderCode },
+    { label: "MSV đăng ký", value: params.studentCode },
+    { label: "Học phí lớp TOEIC", value: amountText },
+    ...(params.bankInfoText
+      ? [{ label: "Tài khoản nhận", value: params.bankInfoText }]
+      : []),
+    ...(params.vietQrUrl
+      ? [{ label: "Link ảnh mã QR VietQR (đúng số tiền & mã đơn)", value: params.vietQrUrl }]
+      : []),
+  ];
+
+  const built = buildSupportEmailPair({
+    subject: `Hướng dẫn thanh toán lớp TOEIC — Mã đơn ${params.orderCode}`,
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      `Learn on FBU đã tiếp nhận đăng ký lớp TOEIC của bạn (mã đơn ${params.orderCode}).`,
+      `Để hệ thống TỰ ĐỘNG kích hoạt tài khoản và duyệt vào lớp TOEIC ngay sau khi chuyển khoản, bạn vui lòng chuyển đúng ${amountText} và GIỮ NGUYÊN nội dung chuyển khoản là: ${params.orderCode}.`,
+      "Lưu ý: Nếu bạn quét QR tĩnh trong Google Form, hãy nhớ tự sửa nội dung chuyển khoản thành đúng mã đơn trên để SePay đối soát tự động.",
+    ],
+    details,
+    linkLabel: "Xem trạng thái đơn hàng & mã QR",
+    linkUrl: params.lookupUrl,
+    afterParagraphs: [
+      "Nếu lỡ chuyển sai số tiền hoặc quên mã đơn, bạn vẫn không bị mất đơn — hãy mở link tra cứu ở trên hoặc nhắn Zalo hỗ trợ kèm mã đơn và ảnh giao dịch.",
+    ],
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  const qrImgHtml = params.vietQrUrl
+    ? `<div style="margin:14px 0 16px;text-align:center;">
+        <img src="${escapeHtml(
+          params.vietQrUrl
+        )}" alt="QR thanh toán TOEIC ${escapeHtml(
+        params.orderCode
+      )}" style="max-width:260px;width:100%;height:auto;border:1px solid #cbd5e1;border-radius:10px;padding:8px;background:#ffffff;" />
+        <p style="margin:6px 0 0;font-size:12px;color:#475569;">Quét bằng app ngân hàng — số tiền và nội dung chuyển khoản sẽ tự điền sẵn.</p>
+      </div>`
+    : "";
+
+  const htmlWithQr = qrImgHtml
+    ? built.html.replace("</div>\n    <p style=\"margin:14px 0 16px;", `</div>\n    ${qrImgHtml}\n    <p style="margin:14px 0 16px;`)
+    : built.html;
+
+  const dedupKey = params.dedupSuffix
+    ? `toeic_pay_info:${params.orderId}:${params.dedupSuffix}`
+    : `toeic_pay_info:${params.orderId}`;
+
+  return dispatchDeduplicatedEmail({
+    dedupKey,
+    eventType: "TOEIC_PAYMENT_INSTRUCTIONS",
+    userId: null,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    html: htmlWithQr,
+    text: built.text,
+  });
+}
+
+export async function sendToeicAccountIssuedEmail(params: {
+  orderId: string;
+  orderCode: string;
+  userId: string;
+  email: string;
+  fullName: string;
+  username: string;
+  tempPassword: string;
+  classLabel: string;
+  lookupUrl: string;
+  dedupSuffix?: string;
+}): Promise<{
+  delivered: boolean;
+  status: string;
+  isQuotaExceeded?: boolean;
+  error?: string;
+}> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) {
+    return {
+      delivered: false,
+      status: "NO_EMAIL",
+      error: "Địa chỉ Gmail không hợp lệ.",
+    };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const loginUrl = `${baseUrl}/login`;
+  const support = await getSupportContactLine();
+
+  const built = buildSupportEmailPair({
+    subject: `Tài khoản & lớp TOEIC đã sẵn sàng — ${params.orderCode}`,
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      `Learn on FBU đã xác nhận thanh toán 30.000đ cho đơn ${params.orderCode}, tự tạo tài khoản học tập theo MSV của bạn và duyệt bạn vào lớp ${params.classLabel}.`,
+      "Thông tin đăng nhập lần đầu (tuyệt đối không chia sẻ mật khẩu cho người khác):",
+    ],
+    details: [
+      { label: "Tên đăng nhập (MSV)", value: params.username },
+      { label: "Mật khẩu tạm", value: params.tempPassword },
+      { label: "Lớp đã vào", value: params.classLabel },
+      { label: "Mã đơn", value: params.orderCode },
+    ],
+    linkLabel: "Link đăng nhập vào học",
+    linkUrl: loginUrl,
+    afterParagraphs: [
+      "Khi đăng nhập bằng mật khẩu tạm, hệ thống sẽ yêu cầu bạn đổi sang mật khẩu mới (tối thiểu 8 ký tự gồm chữ hoa, chữ thường và số).",
+      `Bạn có thể kiểm tra lại trạng thái đơn tại: ${params.lookupUrl}`,
+    ],
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  const dedupKey = params.dedupSuffix
+    ? `toeic_result_new:${params.orderId}:${params.dedupSuffix}`
+    : `toeic_result_new:${params.orderId}:${params.userId}`;
+
+  return dispatchDeduplicatedEmail({
+    dedupKey,
+    eventType: "TOEIC_ACCOUNT_ISSUED",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  });
+}
+
+export async function sendToeicExistingAccountEnrolledEmail(params: {
+  orderId: string;
+  orderCode: string;
+  userId: string;
+  email: string;
+  fullName: string;
+  username: string;
+  classLabel: string;
+  lookupUrl: string;
+  dedupSuffix?: string;
+}): Promise<{
+  delivered: boolean;
+  status: string;
+  isQuotaExceeded?: boolean;
+  error?: string;
+}> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) {
+    return {
+      delivered: false,
+      status: "NO_EMAIL",
+      error: "Địa chỉ Gmail không hợp lệ.",
+    };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const support = await getSupportContactLine();
+
+  const built = buildSupportEmailPair({
+    subject: `Xác nhận đã vào lớp TOEIC — ${params.orderCode}`,
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      `Learn on FBU đã xác nhận thanh toán 30.000đ cho đơn ${params.orderCode} và đã duyệt thêm lớp ${params.classLabel} vào tài khoản hiện có của bạn.`,
+      "Mật khẩu cũ của bạn được giữ nguyên (không thay đổi). Nếu quên mật khẩu, bạn có thể dùng chức năng Quên mật khẩu trên trang đăng nhập.",
+    ],
+    details: [
+      { label: "Tên đăng nhập (MSV)", value: params.username },
+      { label: "Lớp đã duyệt thêm", value: params.classLabel },
+      { label: "Mã đơn", value: params.orderCode },
+    ],
+    linkLabel: "Link vào lớp học",
+    linkUrl: `${baseUrl}/student/classes`,
+    afterParagraphs: [
+      `Bạn có thể kiểm tra lại trạng thái đơn tại: ${params.lookupUrl}`,
+    ],
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  const dedupKey = params.dedupSuffix
+    ? `toeic_result_existing:${params.orderId}:${params.dedupSuffix}`
+    : `toeic_result_existing:${params.orderId}:${params.userId}`;
+
+  return dispatchDeduplicatedEmail({
+    dedupKey,
+    eventType: "TOEIC_ENROLLED_EXISTING",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  });
+}
+
+export async function sendToeicAlreadyEnrolledEmail(params: {
+  orderId: string;
+  orderCode: string;
+  userId: string;
+  email: string;
+  fullName: string;
+  username: string;
+  classLabel: string;
+  paidAmountVnd?: number | null;
+  lookupUrl: string;
+  dedupSuffix?: string;
+}): Promise<{
+  delivered: boolean;
+  status: string;
+  isQuotaExceeded?: boolean;
+  error?: string;
+}> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) {
+    return {
+      delivered: false,
+      status: "NO_EMAIL",
+      error: "Địa chỉ Gmail không hợp lệ.",
+    };
+  }
+
+  const baseUrl = getAppBaseUrl();
+  const support = await getSupportContactLine();
+  const hasPaid = typeof params.paidAmountVnd === "number" && params.paidAmountVnd > 0;
+
+  const built = buildSupportEmailPair({
+    subject: `Bạn đã ở trong lớp TOEIC — ${params.orderCode}`,
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      `Tài khoản ${params.username} của bạn hiện đã ở sẵn trong lớp ${params.classLabel} trên Learn on FBU.`,
+      hasPaid
+        ? `Hệ thống đã ghi nhận đơn ${params.orderCode} hoàn tất và KHÔNG tạo trùng tài khoản/ghi danh. Do hệ thống ghi nhận bạn đã chuyển ${params.paidAmountVnd?.toLocaleString(
+            "vi-VN"
+          )}đ, nếu đây là chuyển dư vui lòng nhắn Zalo CSKH kèm mã đơn để được kiểm tra hoàn tiền.`
+        : `Hệ thống đã ghi nhận đơn ${params.orderCode} hoàn tất, KHÔNG tạo trùng tài khoản và KHÔNG thu thêm học phí. Bạn có thể vào học ngay bằng mật khẩu hiện tại.`,
+    ],
+    details: [
+      { label: "Tên đăng nhập (MSV)", value: params.username },
+      { label: "Lớp hiện có", value: params.classLabel },
+      { label: "Mã đơn", value: params.orderCode },
+    ],
+    linkLabel: "Link vào lớp học",
+    linkUrl: `${baseUrl}/student/classes`,
+    afterParagraphs: [
+      `Xem lại trạng thái đơn tại: ${params.lookupUrl}`,
+    ],
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  const dedupKey = params.dedupSuffix
+    ? `toeic_result_already:${params.orderId}:${params.dedupSuffix}`
+    : `toeic_result_already:${params.orderId}:${params.userId}`;
+
+  return dispatchDeduplicatedEmail({
+    dedupKey,
+    eventType: "TOEIC_ALREADY_ENROLLED",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  });
 }

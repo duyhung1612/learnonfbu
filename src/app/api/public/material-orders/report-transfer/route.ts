@@ -83,11 +83,21 @@ export async function POST(request: Request) {
         class: { select: { code: true } },
         extraClass: { select: { code: true } },
         batch: { select: { endsAt: true } },
+        toeicOrder: { select: { id: true } },
       },
     }),
   ]);
   if (!existing) {
     return NextResponse.json({ error: "Không tìm thấy đơn hàng." }, { status: 404 });
+  }
+  if (existing.toeicOrder) {
+    return NextResponse.json(
+      {
+        error:
+          "Đơn lớp TOEIC tự động xác nhận qua SePay webhook (30.000đ). Không thể tự báo đã chuyển khoản để đánh dấu thanh toán.",
+      },
+      { status: 400 }
+    );
   }
   if (existing.status === "CANCELLED") {
     return NextResponse.json({ error: "Đơn hàng này đã bị hủy." }, { status: 409 });

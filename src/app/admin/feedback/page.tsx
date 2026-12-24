@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/prisma";
+import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { getAppSettings } from "@/lib/app-settings";
@@ -44,6 +45,7 @@ export default async function AdminFeedbackManagePage({
       },
     }),
     prisma.classMaterialOrder.findMany({
+      where: { toeicOrder: { is: null } },
       orderBy: { createdAt: "desc" },
       take: 150,
       include: {
@@ -79,12 +81,14 @@ export default async function AdminFeedbackManagePage({
           pendingOrders: number;
           newTickets: number;
           newReports: number;
+          toeicIssues: number;
         }>
       >`
         SELECT
-          (SELECT COUNT(*)::int FROM "ClassMaterialOrder" WHERE "approvalStatus" = 'PENDING' AND "status" <> 'CANCELLED') AS "pendingOrders",
+          (SELECT COUNT(*)::int FROM "ClassMaterialOrder" o WHERE o."approvalStatus" = 'PENDING' AND o."status" <> 'CANCELLED' AND NOT EXISTS (SELECT 1 FROM "ToeicOrder" t WHERE t."orderId" = o."id")) AS "pendingOrders",
           (SELECT COUNT(*)::int FROM "SupportMessage" WHERE "status" = 'NEW') AS "newTickets",
-          (SELECT COUNT(*)::int FROM "FeedbackReport" WHERE "status" = 'NEW') AS "newReports"
+          (SELECT COUNT(*)::int FROM "FeedbackReport" WHERE "status" = 'NEW') AS "newReports",
+          (SELECT COUNT(*)::int FROM "ToeicOrder" WHERE "toeicStatus" IN ('NEEDS_SUPPORT', 'WRONG_AMOUNT', 'EMAIL_FAILED')) AS "toeicIssues"
       `
       .catch(() => null),
   ]);
@@ -285,10 +289,22 @@ export default async function AdminFeedbackManagePage({
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-8 pb-28 sm:px-6 sm:pb-24 space-y-6">
-        <div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold text-slate-900">
             Trung tâm Góp ý, CSKH &amp; Đơn mua lớp
           </h1>
+          <Link
+            href="/admin/toeic-orders"
+            className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-800 shadow-2xs transition hover:bg-blue-100"
+          >
+            <span>Đơn lớp TOEIC (30.000đ) riêng</span>
+            {(exactCountsRaw?.[0]?.toeicIssues ?? 0) > 0 && (
+              <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                {exactCountsRaw?.[0]?.toeicIssues}
+              </span>
+            )}
+            <span>→</span>
+          </Link>
         </div>
 
         <AdminSupportHubClient

@@ -123,6 +123,9 @@ export async function POST(request: Request) {
         user: {
           select: { id: true, username: true },
         },
+        toeicOrder: {
+          select: { id: true, toeicStatus: true },
+        },
       },
     }),
     getAppSettings(),
@@ -139,6 +142,18 @@ export async function POST(request: Request) {
           "Mã đơn hàng hoặc email/SĐT xác nhận không khớp, hoặc đơn chưa đủ điều kiện khôi phục.",
       },
       { status: 403 }
+    );
+  }
+
+  if (order.toeicOrder) {
+    return NextResponse.json(
+      {
+        error:
+          "Đây là đơn lớp TOEIC riêng. Vui lòng mở trang Tra cứu đơn (/tra-cuu-don) để xem trạng thái chờ thanh toán / đã thanh toán / đã vào lớp / lỗi CSKH.",
+        isToeicOrder: true,
+        lookupUrl: `/tra-cuu-don?orderCode=${encodeURIComponent(order.orderCode)}`,
+      },
+      { status: 409 }
     );
   }
 

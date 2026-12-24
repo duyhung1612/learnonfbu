@@ -138,6 +138,7 @@ export default async function TeacherDashboardPage() {
         where: {
           approvalStatus: "PENDING",
           status: { in: ["PENDING", "CONFIRMED"] },
+          toeicOrder: { is: null },
           ...teacherOrderScope,
         },
       })
@@ -147,6 +148,7 @@ export default async function TeacherDashboardPage() {
         where: {
           approvalStatus: "PENDING",
           status: { in: ["PENDING", "CONFIRMED"] },
+          toeicOrder: { is: null },
           ...teacherOrderScope,
         },
         orderBy: [{ paymentConfirmed: "desc" }, { createdAt: "desc" }],
@@ -174,6 +176,7 @@ export default async function TeacherDashboardPage() {
           status: "CONFIRMED",
           approvalStatus: "APPROVED",
           createdAt: { gte: default7dStartUtc },
+          toeicOrder: { is: null },
           ...teacherOrderScope,
         },
         orderBy: { createdAt: "desc" },
@@ -219,6 +222,7 @@ export default async function TeacherDashboardPage() {
           where: {
             approvalStatus: "PENDING",
             status: { in: ["PENDING", "CONFIRMED"] },
+            toeicOrder: { is: null },
             ...teacherOrderScope,
           },
         })

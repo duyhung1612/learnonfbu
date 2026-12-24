@@ -102,6 +102,20 @@ const ACTION_LABELS: Record<string, string> = {
   GOOGLE_FORM_CONFLICT_EMAIL: "Google Form trùng MSV khác Gmail",
   GOOGLE_FORM_REJECTED: "Chặn dòng Google Form lỗi",
   GOOGLE_FORM_AUTO_PAUSED: "Tự tạm dừng Google Form",
+  TOEIC_FORM_ORDER_CREATED: "Tạo đơn TOEIC 30k (Google Form)",
+  TOEIC_FORM_DUPLICATE_IGNORED: "Bỏ qua gửi lặp Form TOEIC",
+  TOEIC_FORM_ALREADY_ENROLLED: "Form TOEIC — SV đã ở trong lớp",
+  TOEIC_FORM_REJECTED: "Chặn dòng Form TOEIC lỗi",
+  TOEIC_FORM_CONFLICT_EMAIL: "Form TOEIC trùng MSV khác Gmail",
+  TOEIC_SEPAY_AUTO_ENROLL_NEW: "SePay tự tạo TK & vào lớp TOEIC",
+  TOEIC_SEPAY_AUTO_ENROLL_EXISTING: "SePay tự thêm TK cũ vào lớp TOEIC",
+  TOEIC_SEPAY_ALREADY_ENROLLED: "SePay ghi nhận SV đã có lớp TOEIC",
+  TOEIC_SEPAY_WRONG_AMOUNT: "SePay sai số tiền đơn TOEIC",
+  TOEIC_SEPAY_NEEDS_SUPPORT: "Đơn TOEIC đã TT nhưng cần CSKH",
+  TOEIC_SEPAY_UNMATCHED_INBOX: "Lưu GD SePay chưa khớp / đến sớm",
+  TOEIC_ADMIN_MANUAL_APPROVE: "Admin duyệt tay đơn TOEIC",
+  TOEIC_ADMIN_RESEND_EMAIL: "Admin gửi lại Gmail đơn TOEIC",
+  TOEIC_ADMIN_UPDATE_EMAIL: "Admin sửa Gmail đơn TOEIC",
 };
 
 export function formatAccessLogActionLabel(action: string): string {

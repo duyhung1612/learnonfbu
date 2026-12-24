@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
   Crown,
@@ -1246,6 +1247,23 @@ export function AppSettingsClient({
           </section>
 
           <EmailDeliveryQueuePanel />
+
+          <section className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-0.5 max-w-2xl">
+              <h2 className="text-sm font-bold text-slate-900">
+                Đơn lớp TOEIC riêng (Google Form + SePay 30.000đ)
+              </h2>
+              <p className="text-xs text-slate-600">
+                Danh sách đơn, mã giao dịch SePay, giao dịch đến sớm/sai tiền, trạng thái gửi Gmail và duyệt tay dự phòng cho lớp TOEIC.
+              </p>
+            </div>
+            <Link
+              href="/admin/toeic-orders"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-blue-800"
+            >
+              <span>Mở Đơn TOEIC →</span>
+            </Link>
+          </section>
 
           <GoogleFormProtectionPanel
             initialEnabled={initialSettings.googleFormAutoCreateEnabled}

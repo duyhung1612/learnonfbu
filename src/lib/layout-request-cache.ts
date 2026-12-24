@@ -322,6 +322,7 @@ export const getReqLayoutUserSummary = cache(
             LEFT JOIN "Class" c2 ON c2."id" = o."extraClassId"
             WHERE o."status" IN ('PENDING', 'CONFIRMED')
               AND o."approvalStatus" = 'PENDING'
+              AND NOT EXISTS (SELECT 1 FROM "ToeicOrder" t WHERE t."orderId" = o."id")
               AND (c1."teacherId" = ${userId} OR c2."teacherId" = ${userId})
           ) AS "teacherOrderCount"
       `);

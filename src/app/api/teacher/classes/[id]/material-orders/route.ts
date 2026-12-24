@@ -28,6 +28,10 @@ import {
   validateBuyerEmailField,
   validateBuyerPhoneField,
 } from "@/lib/class-materials";
+import {
+  fulfillToeicOrderTransaction,
+  ToeicOrderError,
+} from "@/lib/toeic-orders";
 
 const patchOrderSchema = z.object({
   orderId: z.string().trim().min(1, "Thiếu mã đơn đăng ký."),
@@ -117,10 +121,17 @@ export async function PATCH(
             orderCode: true,
             status: true,
             studentCode: true,
+            toeicOrder: { select: { id: true } },
             user: { select: { id: true, username: true, role: true } },
           },
         }),
       ]);
+      if (existingOrder?.toeicOrder && guard.user.role !== "ADMIN") {
+        return NextResponse.json(
+          { error: "Đơn lớp TOEIC chỉ do Admin quản lý và đối soát." },
+          { status: 403 }
+        );
+      }
       if (!cls) {
         return NextResponse.json(
           { error: "Không tìm thấy lớp học phần." },
@@ -203,9 +214,34 @@ export async function PATCH(
         getClassWithEnrollmentCount(prisma, classId),
         prisma.classMaterialOrder.findUnique({
           where: { id: parsed.data.orderId },
-          select: { id: true, classId: true, extraClassId: true, orderCode: true },
+          select: {
+            id: true,
+            classId: true,
+            extraClassId: true,
+            orderCode: true,
+            toeicOrder: { select: { id: true } },
+          },
         }),
       ]);
+      if (existingOrder?.toeicOrder) {
+        if (guard.user.role !== "ADMIN") {
+          return NextResponse.json(
+            { error: "Đơn lớp TOEIC chỉ do Admin quản lý và duyệt tay dự phòng." },
+            { status: 403 }
+          );
+        }
+        const toeicRes = await fulfillToeicOrderTransaction({
+          orderId: existingOrder.id,
+          provider: PaymentProvider.MANUAL,
+          reviewerId: guard.user.id,
+          manualNote: "Admin duyệt tay 1 chạm dự phòng",
+        });
+        return NextResponse.json({
+          ok: true,
+          message: toeicRes.message,
+          toeicStatus: toeicRes.toeicStatus,
+        });
+      }
       if (!cls) {
         return NextResponse.json(
           { error: "Không tìm thấy lớp học phần." },
@@ -392,9 +428,16 @@ export async function PATCH(
             status: true,
             approvalStatus: true,
             batch: true,
+            toeicOrder: { select: { id: true } },
           },
         }),
       ]);
+      if (existingOrder?.toeicOrder && guard.user.role !== "ADMIN") {
+        throw new DomainError(
+          403,
+          "Đơn lớp TOEIC chỉ do Admin quản lý và đối soát."
+        );
+      }
 
       if (!cls) {
         throw new DomainError(404, "Không tìm thấy lớp học phần.");
@@ -725,7 +768,11 @@ export async function PATCH(
         : `Đã cập nhật trạng thái đơn ${result.updated.orderCode}.`,
     });
   } catch (err) {
-    if (err instanceof DomainError || err instanceof OrderFulfillmentError) {
+    if (
+      err instanceof DomainError ||
+      err instanceof OrderFulfillmentError ||
+      err instanceof ToeicOrderError
+    ) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     throw err;

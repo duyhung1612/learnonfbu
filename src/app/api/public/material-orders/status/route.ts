@@ -7,6 +7,7 @@ import { extractClientIp } from "@/lib/client-ip";
 import { parseBuyerContact } from "@/lib/class-materials";
 import { maskContact, maskUsername } from "@/lib/mask-pii";
 import { verifyOrderStatusToken } from "@/lib/payments/vietqr-sepay";
+import { mapOrderToLookupDisplayStatus } from "@/lib/toeic-order-shared";
 import {
   burstRateLimitResponse,
   consumeLocalMemoryRateLimit,
@@ -61,6 +62,13 @@ export async function GET(request: Request) {
         extraClass: { select: { code: true, name: true, teacherId: true } },
         batch: { select: { code: true, name: true, endsAt: true } },
         extraAttemptGrant: { select: { extraAttempts: true, examId: true } },
+        toeicOrder: {
+          select: {
+            toeicStatus: true,
+            paidAt: true,
+            enrolledAt: true,
+          },
+        },
       },
     }),
   ]);
@@ -72,7 +80,8 @@ export async function GET(request: Request) {
     order &&
       sessionUser &&
       (sessionUser.role === "ADMIN" ||
-        (sessionUser.role === "TEACHER" &&
+        (!order.toeicOrder &&
+          sessionUser.role === "TEACHER" &&
           (canUserManageClass(sessionUser, order.class) ||
             (order.extraClass &&
               canUserManageClass(sessionUser, order.extraClass)))))
@@ -114,8 +123,21 @@ export async function GET(request: Request) {
         )}`
     : null;
 
+  const { displayStatus, displayMessage } = mapOrderToLookupDisplayStatus({
+    orderStatus: order.status,
+    approvalStatus: order.approvalStatus,
+    paymentConfirmed: order.paymentConfirmed,
+    enrolledAt: order.toeicOrder?.enrolledAt ?? order.enrolledAt,
+    toeicStatus: order.toeicOrder?.toeicStatus ?? null,
+  });
+
   return NextResponse.json({
     orderCode: order.orderCode,
+    isToeicOrder: Boolean(order.toeicOrder),
+    toeicStatus: order.toeicOrder?.toeicStatus ?? null,
+    displayStatus,
+    displayMessage,
+    paidAt: order.toeicOrder?.paidAt?.toISOString() ?? null,
     orderType: order.orderType,
     paymentProvider: order.paymentProvider,
     status: order.status,
