@@ -179,69 +179,68 @@ function normalizeHeader_(raw) {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
+function findHeaderIndex_(normalizedHeaders, aliases) {
+  var normalizedAliases = [];
+  for (var a = 0; a < aliases.length; a++) {
+    var norm = normalizeHeader_(aliases[a]);
+    if (norm) normalizedAliases.push(norm);
+  }
+
+  for (var j = 0; j < normalizedAliases.length; j++) {
+    var exactAlias = normalizedAliases[j];
+    for (var i = 0; i < normalizedHeaders.length; i++) {
+      if (normalizedHeaders[i] === exactAlias) return i + 1;
+    }
+  }
+
+  for (var q = 0; q < normalizedAliases.length; q++) {
+    var prefixAlias = normalizedAliases[q];
+    for (var p = 0; p < normalizedHeaders.length; p++) {
+      if (normalizedHeaders[p] && normalizedHeaders[p].indexOf(prefixAlias) === 0) return p + 1;
+    }
+  }
+
+  return -1;
+}
+
 function detectToeicColumns_(sheet) {
   var lastCol = Math.max(sheet.getLastColumn(), 1);
   var headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0];
-  var cols = {
-    colTimestamp: -1,
-    colName: -1,
-    colMssv: -1,
-    colEmail: -1,
-    colPhone: -1,
-    colMajor: -1,
-    colStudentClass: -1,
-    colConfirm: -1,
-    colBill: -1,
-    statusCol: -1,
-    orderCodeCol: -1,
-    lookupCol: -1,
-  };
-
+  var normalizedHeaders = [];
   for (var i = 0; i < headers.length; i++) {
-    var key = normalizeHeader_(headers[i]);
-    var col = i + 1;
-    if (!key) continue;
-
-    if (cols.colTimestamp === -1 && (key === "timestamp" || key === "dauthoigian" || key === "thoigian")) {
-      cols.colTimestamp = col;
-    } else if (cols.colName === -1 && (key.indexOf("hovaten") === 0 || key.indexOf("hoten") === 0 || key === "fullname")) {
-      cols.colName = col;
-    } else if (cols.colMssv === -1 && (key === "msv" || key === "mssv" || key.indexOf("masinhvien") === 0 || key.indexOf("masosinhvien") === 0 || key.indexOf("msv") === 0 || key.indexOf("mssv") === 0)) {
-      cols.colMssv = col;
-    } else if (cols.colEmail === -1 && (key.indexOf("gmail") === 0 || key.indexOf("email") === 0 || key.indexOf("diachigmail") === 0 || key.indexOf("diachiemail") === 0)) {
-      cols.colEmail = col;
-    } else if (cols.colPhone === -1 && (key.indexOf("sdt") === 0 || key.indexOf("sodienthoai") === 0 || key.indexOf("zalo") === 0 || key.indexOf("phone") === 0)) {
-      cols.colPhone = col;
-    } else if (cols.colMajor === -1 && (key.indexOf("nganhlop") === 0 || key.indexOf("nganhhoc") === 0 || key === "nganh" || key === "major")) {
-      cols.colMajor = col;
-    } else if (cols.colStudentClass === -1 && (key.indexOf("lophanhchinh") === 0 || key === "lopsinhvien" || key === "lop")) {
-      cols.colStudentClass = col;
-    } else if (
-      cols.colConfirm === -1 &&
-      (key.indexOf("xacnhan") !== -1 ||
-        key.indexOf("dongy") !== -1 ||
-        key.indexOf("camket") !== -1)
-    ) {
-      cols.colConfirm = col;
-    } else if (
-      cols.colBill === -1 &&
-      (key.indexOf("anhbill") !== -1 ||
-        key.indexOf("bill") !== -1 ||
-        key.indexOf("minhchung") !== -1 ||
-        key.indexOf("anhchuyenkhoan") !== -1 ||
-        key.indexOf("receipt") !== -1 ||
-        key.indexOf("proof") !== -1)
-    ) {
-      cols.colBill = col;
-    } else if (cols.statusCol === -1 && key === normalizeHeader_(TOEIC_STATUS_HEADER)) {
-      cols.statusCol = col;
-    } else if (cols.orderCodeCol === -1 && key === normalizeHeader_(TOEIC_ORDER_CODE_HEADER)) {
-      cols.orderCodeCol = col;
-    } else if (cols.lookupCol === -1 && key === normalizeHeader_(TOEIC_LOOKUP_HEADER)) {
-      cols.lookupCol = col;
-    }
+    normalizedHeaders.push(normalizeHeader_(headers[i]));
   }
-  return cols;
+
+  return {
+    colTimestamp: findHeaderIndex_(normalizedHeaders, ["timestamp", "dauthoigian", "thoigian"]),
+    colName: findHeaderIndex_(normalizedHeaders, ["hovaten", "hoten", "fullname"]),
+    colMssv: findHeaderIndex_(normalizedHeaders, ["msv", "mssv", "masinhvien", "masosinhvien", "masv"]),
+    colEmail: findHeaderIndex_(normalizedHeaders, ["gmail", "email", "diachigmail", "diachiemail"]),
+    colPhone: findHeaderIndex_(normalizedHeaders, ["sdtzalo", "sodienthoaizalo", "sdt", "sodienthoai", "zalo", "phone"]),
+    colMajor: findHeaderIndex_(normalizedHeaders, ["nganhlop", "nganhhoc", "nganh", "major"]),
+    colStudentClass: findHeaderIndex_(normalizedHeaders, ["lophanhchinh", "lopsinhvien", "lop"]),
+    colConfirm: findHeaderIndex_(normalizedHeaders, [
+      "xacnhandangkytoeic",
+      "xacnhandangky",
+      "mucxacnhan",
+      "toixacnhan",
+      "banxacnhan",
+      "xacnhan",
+      "dongy",
+      "camket",
+    ]),
+    colBill: findHeaderIndex_(normalizedHeaders, [
+      "anhbill",
+      "anhchuyenkhoan",
+      "minhchung",
+      "bill",
+      "receipt",
+      "proof",
+    ]),
+    statusCol: findHeaderIndex_(normalizedHeaders, [TOEIC_STATUS_HEADER]),
+    orderCodeCol: findHeaderIndex_(normalizedHeaders, [TOEIC_ORDER_CODE_HEADER]),
+    lookupCol: findHeaderIndex_(normalizedHeaders, [TOEIC_LOOKUP_HEADER]),
+  };
 }
 
 function ensureToeicColumns_(sheet) {
