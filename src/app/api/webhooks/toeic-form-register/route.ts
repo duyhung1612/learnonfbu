@@ -18,11 +18,15 @@ import {
   formatBankInfoSummary,
   fulfillToeicOrderTransaction,
   generateToeicOrderCode,
+  mergeSafeBillUrls,
   parseToeicFormPayload,
   recordSePayPaymentInbox,
   resolveToeicClass,
   TOEIC_ORDER_AMOUNT_VND,
 } from "@/lib/toeic-orders";
+
+const EXISTING_PENDING_RESEND_COOLDOWN_MS = 2 * 60 * 1000;
+const EXISTING_PENDING_MAX_RESENDS = 3;
 import {
   extractClientIp,
   extractClientIpInfo,
@@ -233,25 +237,36 @@ export async function POST(request: Request) {
         const emailChanged =
           existingToeicForMsv.email.trim().toLowerCase() !==
           data.email.trim().toLowerCase();
-        await tx.toeicOrder.update({
-          where: { id: existingToeicForMsv.id },
-          data: {
-            formResubmitCount: { increment: 1 },
-            rawSheetStatus: emailChanged
-              ? `Gửi lại Form lần ${
-                  existingToeicForMsv.formResubmitCount + 1
-                } với Gmail khác (giữ nguyên đơn ${
-                  existingToeicForMsv.order.orderCode
-                })`
-              : `Gửi lại Form lần ${existingToeicForMsv.formResubmitCount + 1}`,
-          },
-        });
-
+        const nextResubmitCount = existingToeicForMsv.formResubmitCount + 1;
+        const mergedBillUrl = data.billUrl
+          ? mergeSafeBillUrls(existingToeicForMsv.billUrl, data.billUrl)
+          : existingToeicForMsv.billUrl;
+        const billAdded = Boolean(
+          data.billUrl && mergedBillUrl !== existingToeicForMsv.billUrl
+        );
         const isCompleted =
           existingToeicForMsv.toeicStatus === "ENROLLED_NEW_ACCOUNT" ||
           existingToeicForMsv.toeicStatus === "ENROLLED_EXISTING_ACCOUNT" ||
           existingToeicForMsv.toeicStatus === "ALREADY_ENROLLED_COMPLETED" ||
           existingToeicForMsv.toeicStatus === "EMAIL_FAILED";
+
+        await tx.toeicOrder.update({
+          where: { id: existingToeicForMsv.id },
+          data: {
+            formResubmitCount: { increment: 1 },
+            ...(billAdded ? { billUrl: mergedBillUrl } : {}),
+            ...(data.phone && !existingToeicForMsv.phone && !emailChanged
+              ? { phone: data.phone }
+              : {}),
+            rawSheetStatus: emailChanged
+              ? `Gửi lại Form lần ${nextResubmitCount} với Gmail khác (giữ nguyên đơn ${
+                  existingToeicForMsv.order.orderCode
+                }${billAdded ? ", đã lưu link ảnh bill" : ""})`
+              : `Gửi lại Form lần ${nextResubmitCount}${
+                  billAdded ? " (đã bổ sung link ảnh bill)" : ""
+                }`,
+          },
+        });
 
         return {
           kind: isCompleted
@@ -262,6 +277,11 @@ export async function POST(request: Request) {
           toeicStatus: existingToeicForMsv.toeicStatus,
           amountVnd: existingToeicForMsv.order.amountVnd,
           emailChanged,
+          existingEmail: existingToeicForMsv.email,
+          existingFullName: existingToeicForMsv.fullName,
+          paymentEmailSentAt: existingToeicForMsv.paymentEmailSentAt,
+          nextResubmitCount,
+          billAdded,
         };
       }
 
@@ -473,6 +493,8 @@ export async function POST(request: Request) {
           phone: data.phone,
           major: data.major,
           studentClassName: data.studentClassName,
+          registrationConfirmed: data.registrationConfirmed,
+          billUrl: data.billUrl,
           toeicStatus: "WAITING_PAYMENT",
           lastError: earlyNote,
           rawSheetStatus: `Chờ thanh toán (${createdOrder.orderCode})`,
@@ -517,13 +539,67 @@ export async function POST(request: Request) {
               orderCode: txOutcome.orderCode,
             })
           : null;
+
+      let emailResent = false;
+      let emailStatus: string | null = null;
+      let emailSkippedReason: string | null = null;
+
+      // Điền Form lại khi đơn cũ còn chờ thanh toán -> KHÔNG sinh mã mới; gửi lại đúng QR/mã đơn cũ
+      // nếu trùng Gmail và đã qua thời gian chờ (hoặc lần gửi trước bị lỗi).
+      if (txOutcome.kind === "EXISTING_PENDING") {
+        if (txOutcome.emailChanged) {
+          emailSkippedReason = "EMAIL_MISMATCH";
+        } else {
+          const prevSentMs = txOutcome.paymentEmailSentAt?.getTime() ?? 0;
+          const cooldownPassed =
+            prevSentMs === 0 ||
+            Date.now() - prevSentMs >= EXISTING_PENDING_RESEND_COOLDOWN_MS;
+          const withinCap =
+            txOutcome.nextResubmitCount <= EXISTING_PENDING_MAX_RESENDS ||
+            prevSentMs === 0;
+
+          if (cooldownPassed && withinCap) {
+            const resendRes = await dispatchToeicPaymentEmail({
+              orderId: txOutcome.orderId,
+              orderCode: txOutcome.orderCode,
+              email: txOutcome.existingEmail,
+              fullName: txOutcome.existingFullName,
+              studentCode: data.studentCode,
+              dedupSuffix: `resubmit-${txOutcome.nextResubmitCount}`,
+            });
+            emailResent = resendRes.delivered;
+            emailStatus = resendRes.status;
+          } else {
+            emailSkippedReason = cooldownPassed ? "RESEND_CAP" : "COOLDOWN";
+          }
+        }
+      }
+
+      const billNote = txOutcome.billAdded ? " · Đã lưu link ảnh bill (không tự duyệt)" : "";
+      const sheetStatus =
+        txOutcome.kind === "EXISTING_COMPLETED"
+          ? `Đã hoàn tất trước đó (${txOutcome.orderCode})${billNote}`
+          : emailResent
+          ? `Đã gửi lại QR/mã đơn cũ (${txOutcome.orderCode})${billNote}`
+          : txOutcome.emailChanged
+          ? `Đã có đơn chờ TT (${txOutcome.orderCode}) — khác Gmail, không gửi lại${billNote}`
+          : `Đã có đơn chờ TT (${txOutcome.orderCode}) — không tạo trùng${billNote}`;
+
+      await prisma.toeicOrder.update({
+        where: { orderId: txOutcome.orderId },
+        data: { rawSheetStatus: sheetStatus },
+      });
+
       recordAccessLogAsync({
         username: "TOEIC_FORM_WEBHOOK",
         action: "TOEIC_FORM_DUPLICATE_IGNORED",
-        detail: `Sinh viên MSV ${data.studentCode} gửi lại Form TOEIC — giữ nguyên đơn ${txOutcome.orderCode} (${txOutcome.toeicStatus})`,
+        detail: `Sinh viên MSV ${data.studentCode} gửi lại Form TOEIC — giữ nguyên đơn ${txOutcome.orderCode} (${txOutcome.toeicStatus}, emailResent=${emailResent}${
+          emailSkippedReason ? `, skip=${emailSkippedReason}` : ""
+        }${txOutcome.billAdded ? ", bill=attached" : ""})`,
         ipAddress: ip,
         xffChain,
       });
+
       return NextResponse.json({
         ok: true,
         deduplicated: true,
@@ -536,14 +612,18 @@ export async function POST(request: Request) {
         vietQrUrl,
         lookupPath,
         lookupUrl,
-        sheetStatus:
-          txOutcome.kind === "EXISTING_COMPLETED"
-            ? `Đã hoàn tất trước đó (${txOutcome.orderCode})`
-            : `Đã có đơn chờ TT (${txOutcome.orderCode}) — không tạo trùng`,
+        emailSent: emailResent,
+        emailResent,
+        emailStatus,
+        emailSkippedReason,
+        billUrlAttached: txOutcome.billAdded,
+        sheetStatus,
         message:
           txOutcome.kind === "EXISTING_COMPLETED"
             ? `MSV ${data.studentCode} đã hoàn tất lớp TOEIC ở đơn ${txOutcome.orderCode} rồi, không tạo đơn trùng.`
-            : `MSV ${data.studentCode} đang có đơn chờ thanh toán ${txOutcome.orderCode}, vui lòng dùng mã đơn này để chuyển khoản (không tạo đơn trùng).`,
+            : emailResent
+            ? `MSV ${data.studentCode} đang có đơn chờ thanh toán ${txOutcome.orderCode} — đã gửi lại đúng QR và mã đơn cũ qua Gmail (không tạo mã mới).`
+            : `MSV ${data.studentCode} đang có đơn chờ thanh toán ${txOutcome.orderCode}, vui lòng dùng đúng mã đơn này để chuyển khoản (không tạo đơn trùng).`,
       });
     }
 
@@ -690,9 +770,10 @@ export async function POST(request: Request) {
     const { absoluteUrl: lookupUrl, path: lookupPath } =
       buildToeicOrderLookupUrl(txOutcome.orderCode);
 
+    const billSuffix = data.billUrl ? " (đã lưu link ảnh bill — chờ SePay)" : "";
     const sheetStatus = emailRes.delivered
-      ? `Chờ thanh toán — Mã CK: ${txOutcome.orderCode}`
-      : `Chờ TT — Mã CK: ${txOutcome.orderCode} (Lỗi gửi Gmail: ${emailRes.status})`;
+      ? `Chờ thanh toán — Mã CK: ${txOutcome.orderCode}${billSuffix}`
+      : `Chờ TT — Mã CK: ${txOutcome.orderCode} (Lỗi gửi Gmail: ${emailRes.status})${billSuffix}`;
 
     await prisma.toeicOrder.update({
       where: { orderId: txOutcome.orderId },

@@ -30,6 +30,7 @@ import {
   getVietQrConfig,
   normalizeBankReferenceCode,
 } from "@/lib/payments/vietqr-sepay";
+import { isSafeExternalHttpUrl } from "@/lib/url-safety";
 import {
   checkGlobalEmailBurstPacing,
   hasPermanentBounce,
@@ -244,11 +245,200 @@ export interface ParsedToeicFormPayload {
   phone: string | null;
   major: string;
   studentClassName: string | null;
+  registrationConfirmed: boolean;
+  billUrl: string | null;
   sheetRow: number | null;
   spreadsheetId: string | null;
   sheetName: string | null;
   submittedAt: string | null;
   idempotencyKey: string;
+}
+
+export function splitSafeBillUrls(raw: string | null | undefined): string[] {
+  if (!raw) return [];
+  const items = raw
+    .split(/[\r\n,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const safe: string[] = [];
+  for (const item of items) {
+    if (item.length > 500) continue;
+    try {
+      const u = new URL(item);
+      if (u.protocol !== "https:") continue;
+      if (!isSafeExternalHttpUrl(item)) continue;
+      if (!safe.includes(item)) safe.push(item);
+    } catch {
+      continue;
+    }
+    if (safe.length >= 5) break;
+  }
+  return safe;
+}
+
+export function mergeSafeBillUrls(
+  existing: string | null | undefined,
+  incoming: string | null | undefined
+): string | null {
+  const merged = Array.from(
+    new Set([...splitSafeBillUrls(existing), ...splitSafeBillUrls(incoming)])
+  ).slice(0, 5);
+  return merged.length > 0 ? merged.join("\n") : null;
+}
+
+function parseOptionalBillUrls(raw: unknown): {
+  ok: boolean;
+  value: string | null;
+  error?: string;
+} {
+  if (raw === undefined || raw === null) {
+    return { ok: true, value: null };
+  }
+  let parts: string[] = [];
+  if (Array.isArray(raw)) {
+    parts = raw
+      .map((item) => (typeof item === "string" ? item.trim() : ""))
+      .filter(Boolean);
+  } else if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return { ok: true, value: null };
+    parts = trimmed
+      .split(/[\r\n,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  } else {
+    return {
+      ok: false,
+      value: null,
+      error: "Link ảnh bill không đúng định dạng.",
+    };
+  }
+
+  if (parts.length === 0) return { ok: true, value: null };
+  const safe: string[] = [];
+  for (const part of parts) {
+    if (part.length > 500) {
+      return {
+        ok: false,
+        value: null,
+        error: "Link ảnh bill quá dài (tối đa 500 ký tự mỗi link).",
+      };
+    }
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(part);
+    } catch {
+      return {
+        ok: false,
+        value: null,
+        error: "Link ảnh bill không hợp lệ (chỉ chấp nhận URL https:// an toàn).",
+      };
+    }
+    if (parsedUrl.protocol !== "https:" || !isSafeExternalHttpUrl(part)) {
+      return {
+        ok: false,
+        value: null,
+        error: "Link ảnh bill không an toàn (chỉ chấp nhận đường dẫn https:// công khai).",
+      };
+    }
+    if (!safe.includes(part)) safe.push(part);
+    if (safe.length >= 5) break;
+  }
+  return { ok: true, value: safe.join("\n") };
+}
+
+function normalizeConfirmText(raw: string): string {
+  return raw
+    .trim()
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "D")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+}
+
+function parseToeicRegistrationConfirm(raw: unknown): {
+  ok: boolean;
+  value: boolean;
+  error?: string;
+} {
+  if (raw === undefined || raw === null) {
+    return { ok: true, value: true };
+  }
+  if (typeof raw === "boolean") {
+    return raw
+      ? { ok: true, value: true }
+      : {
+          ok: false,
+          value: false,
+          error: "Bạn cần xác nhận đăng ký lớp TOEIC 30.000đ trước khi gửi Form.",
+        };
+  }
+  if (typeof raw === "string") {
+    const norm = normalizeConfirmText(raw);
+    if (!norm || /^(khong|no|false|chua|0)$/.test(norm)) {
+      return {
+        ok: false,
+        value: false,
+        error: "Bạn cần xác nhận đăng ký lớp TOEIC 30.000đ trước khi gửi Form.",
+      };
+    }
+    if (
+      /^(true|yes|co|ok|1)$/.test(norm) ||
+      /(xac nhan|dong y|cam ket|30\.?000|toeic)/.test(norm)
+    ) {
+      return { ok: true, value: true };
+    }
+    return {
+      ok: false,
+      value: false,
+      error: "Nội dung xác nhận đăng ký TOEIC 30.000đ không hợp lệ.",
+    };
+  }
+  return {
+    ok: false,
+    value: false,
+    error: "Trường xác nhận đăng ký TOEIC 30.000đ không hợp lệ.",
+  };
+}
+
+function pickOptionalBillValue(obj: Record<string, unknown>): unknown {
+  const keys = [
+    "billUrl",
+    "billLink",
+    "billUrls",
+    "billImageUrl",
+    "anhBill",
+    "minhChung",
+    "anhChuyenKhoan",
+    "bill",
+  ];
+  for (const key of keys) {
+    if (!Object.prototype.hasOwnProperty.call(obj, key)) continue;
+    const val = obj[key];
+    if (val === undefined || val === null) continue;
+    if (typeof val === "string" && !val.trim()) continue;
+    if (Array.isArray(val) && val.length === 0) continue;
+    return val;
+  }
+  return undefined;
+}
+
+function pickOptionalConfirmValue(obj: Record<string, unknown>): unknown {
+  const keys = [
+    "registrationConfirmed",
+    "confirmed",
+    "confirmToeic",
+    "xacNhan",
+    "xacNhanDangKy",
+    "dongY",
+  ];
+  for (const key of keys) {
+    if (!Object.prototype.hasOwnProperty.call(obj, key)) continue;
+    return obj[key];
+  }
+  return undefined;
 }
 
 export type ParseToeicFormResult =
@@ -420,6 +610,18 @@ export function parseToeicFormPayload(raw: unknown): ParseToeicFormResult {
     errors.push("Lớp hành chính chứa link hoặc ký tự không hợp lệ.");
   }
 
+  const confirmCheck = parseToeicRegistrationConfirm(
+    pickOptionalConfirmValue(obj)
+  );
+  if (!confirmCheck.ok && confirmCheck.error) {
+    errors.push(confirmCheck.error);
+  }
+
+  const billCheck = parseOptionalBillUrls(pickOptionalBillValue(obj));
+  if (!billCheck.ok && billCheck.error) {
+    errors.push(billCheck.error);
+  }
+
   if (errors.length > 0) {
     return { ok: false, errors };
   }
@@ -444,6 +646,8 @@ export function parseToeicFormPayload(raw: unknown): ParseToeicFormResult {
       phone: phoneCheck.value,
       major: resolvedMajor,
       studentClassName: resolvedStudentClass,
+      registrationConfirmed: confirmCheck.value,
+      billUrl: billCheck.value,
       sheetRow,
       spreadsheetId,
       sheetName,
@@ -1608,6 +1812,8 @@ export async function createSpecialToeicOrderTx(params: {
       phone: params.parsed.phone,
       major: params.parsed.major,
       studentClassName: params.parsed.studentClassName,
+      registrationConfirmed: params.parsed.registrationConfirmed,
+      billUrl: params.parsed.billUrl,
       toeicStatus: params.toeicStatus,
       accountAction: params.accountAction,
       enrolledAt: params.enrolledAt ?? null,

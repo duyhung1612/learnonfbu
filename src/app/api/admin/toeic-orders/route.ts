@@ -8,6 +8,7 @@ import { validateAllowedGoogleFormEmail } from "@/lib/google-form-register";
 import {
   fulfillToeicOrderTransaction,
   resendToeicOrderEmailForAdmin,
+  splitSafeBillUrls,
   ToeicOrderError,
 } from "@/lib/toeic-orders";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
@@ -150,6 +151,8 @@ export async function GET(request: NextRequest) {
       phone: true,
       major: true,
       studentClassName: true,
+      registrationConfirmed: true,
+      billUrl: true,
       toeicStatus: true,
       accountAction: true,
       matchedTxId: true,
@@ -224,6 +227,8 @@ export async function GET(request: NextRequest) {
         phone: o.phone,
         major: o.major,
         studentClassName: o.studentClassName,
+        registrationConfirmed: o.registrationConfirmed,
+        billUrls: splitSafeBillUrls(o.billUrl),
         toeicStatus: o.toeicStatus,
         accountAction: o.accountAction,
         matchedTxId: o.matchedTxId || o.order.gatewayTxId,

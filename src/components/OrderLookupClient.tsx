@@ -425,6 +425,9 @@ export function OrderLookupClient(props: {
                         )}
                       </button>
                     </div>
+                    <p className="rounded-lg border border-amber-200 bg-white/80 px-2.5 py-1.5 text-[11px] text-amber-950">
+                      Quét QR bằng app ngân hàng sẽ tự điền sẵn số tiền và mã nội dung chuyển khoản — vui lòng <strong>KHÔNG sửa nội dung</strong> để hệ thống tự duyệt ngay. Nếu chưa thấy email, kiểm tra thêm mục <strong>Spam / Quảng cáo</strong>.
+                    </p>
                   </div>
                 </div>
               </div>

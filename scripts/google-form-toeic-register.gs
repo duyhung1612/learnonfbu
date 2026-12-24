@@ -2,16 +2,21 @@
  * ============================================================================
  * LEARN ON FBU — GOOGLE APPS SCRIPT CHO FORM ĐĂNG KÝ LỚP TOEIC RIÊNG (30.000Đ)
  * ============================================================================
+ * Form công khai : https://docs.google.com/forms/d/e/1FAIpQLSdmBlCMyv1P9G6S1GJ6FiU99PkhnRcNjJpCcCdjJu_RdkWUgg/viewform
+ * Sheet trả lời  : https://docs.google.com/spreadsheets/d/1bnWxEKLZ4Twyva82sT_387vYW1XR9xRLVVlp8vKPJ1Y/edit?gid=1881978885#gid=1881978885
+ *
  * Dán toàn bộ code này vào:
  *   Google Sheet câu trả lời Form TOEIC -> Tiện ích mở rộng (Extensions) -> Apps Script
  *
  * Cấu hình BẮT BUỘC trong Project Settings -> Script Properties:
- *   - TOEIC_API_URL        : https://<domain-web-cua-ban>/api/webhooks/toeic-form-register
+ *   - TOEIC_API_URL        : https://learnonfbu.vercel.app/api/webhooks/toeic-form-register
  *   - TOEIC_WEBHOOK_SECRET : <khóa bí mật trùng biến môi trường TOEIC_FORM_WEBHOOK_SECRET trên Vercel>
  *
  * TUYỆT ĐỐI KHÔNG dán giá trị secret vào Git hoặc chia sẻ công khai.
  * Không cần thêm cột mật khẩu vào Sheet — mật khẩu tạm (nếu tạo TK mới) chỉ gửi
  * thẳng qua Gmail của chính sinh viên sau khi SePay xác nhận đúng 30.000đ.
+ * Form KHÔNG chứa QR tĩnh; web gửi Gmail QR riêng (đúng 30.000đ + mã FBU...) ngay
+ * sau khi nhận Form. Link ảnh bill (nếu SV đính kèm) chỉ để Admin đối soát, không tự duyệt.
  */
 
 var TOEIC_DEFAULT_API_URL = "https://learnonfbu.vercel.app/api/webhooks/toeic-form-register";
@@ -148,9 +153,11 @@ function checkToeicConfigStatus() {
     "• Họ tên: " + (cols.colName > 0 ? "Cột " + cols.colName : "CHƯA THẤY"),
     "• MSV: " + (cols.colMssv > 0 ? "Cột " + cols.colMssv : "CHƯA THẤY"),
     "• Gmail: " + (cols.colEmail > 0 ? "Cột " + cols.colEmail : "CHƯA THẤY"),
-    "• SĐT Zalo: " + (cols.colPhone > 0 ? "Cột " + cols.colPhone : "Tùy chọn"),
-    "• Ngành/Lớp: " + (cols.colMajor > 0 ? "Cột " + cols.colMajor : "CHƯA THẤY"),
-    "• Lớp hành chính: " + (cols.colStudentClass > 0 ? "Cột " + cols.colStudentClass : "Tùy chọn"),
+    "• SĐT Zalo: " + (cols.colPhone > 0 ? "Cột " + cols.colPhone : "Không bắt buộc"),
+    "• Ngành học: " + (cols.colMajor > 0 ? "Cột " + cols.colMajor : "CHƯA THẤY"),
+    "• Lớp hành chính: " + (cols.colStudentClass > 0 ? "Cột " + cols.colStudentClass : "Không bắt buộc"),
+    "• Xác nhận ĐK 30.000đ: " + (cols.colConfirm > 0 ? "Cột " + cols.colConfirm : "Tự chấp nhận nếu Form không tách cột"),
+    "• Ảnh bill (tùy chọn): " + (cols.colBill > 0 ? "Cột " + cols.colBill : "Không thấy / Tùy chọn"),
   ];
   ui.alert("Kiểm tra cấu hình Form TOEIC", lines.join("\n"), ui.ButtonSet.OK);
 }
@@ -183,6 +190,8 @@ function detectToeicColumns_(sheet) {
     colPhone: -1,
     colMajor: -1,
     colStudentClass: -1,
+    colConfirm: -1,
+    colBill: -1,
     statusCol: -1,
     orderCodeCol: -1,
     lookupCol: -1,
@@ -207,6 +216,23 @@ function detectToeicColumns_(sheet) {
       cols.colMajor = col;
     } else if (cols.colStudentClass === -1 && (key.indexOf("lophanhchinh") === 0 || key === "lopsinhvien" || key === "lop")) {
       cols.colStudentClass = col;
+    } else if (
+      cols.colConfirm === -1 &&
+      (key.indexOf("xacnhan") !== -1 ||
+        key.indexOf("dongy") !== -1 ||
+        key.indexOf("camket") !== -1)
+    ) {
+      cols.colConfirm = col;
+    } else if (
+      cols.colBill === -1 &&
+      (key.indexOf("anhbill") !== -1 ||
+        key.indexOf("bill") !== -1 ||
+        key.indexOf("minhchung") !== -1 ||
+        key.indexOf("anhchuyenkhoan") !== -1 ||
+        key.indexOf("receipt") !== -1 ||
+        key.indexOf("proof") !== -1)
+    ) {
+      cols.colBill = col;
     } else if (cols.statusCol === -1 && key === normalizeHeader_(TOEIC_STATUS_HEADER)) {
       cols.statusCol = col;
     } else if (cols.orderCodeCol === -1 && key === normalizeHeader_(TOEIC_ORDER_CODE_HEADER)) {
@@ -245,9 +271,33 @@ function formatPhoneValue_(rawVal, displayVal) {
   return disp;
 }
 
+function extractBillCellUrls_(sheet, rowNum, billCol) {
+  if (billCol <= 0) return "";
+  var cell = sheet.getRange(rowNum, billCol);
+  var displayText = String(cell.getDisplayValue() || "").trim();
+  var rich = null;
+  try {
+    rich = cell.getRichTextValue();
+  } catch (e) {
+    rich = null;
+  }
+  if (rich) {
+    var linkUrl = rich.getLinkUrl();
+    if (linkUrl) return linkUrl;
+    var runs = rich.getRuns ? rich.getRuns() : [];
+    var urls = [];
+    for (var i = 0; i < runs.length; i++) {
+      var u = runs[i].getLinkUrl();
+      if (u && urls.indexOf(u) === -1) urls.push(u);
+    }
+    if (urls.length > 0) return urls.join(", ");
+  }
+  return displayText;
+}
+
 function processSingleToeicRow_(sheet, rowNum, cols, config) {
   if (cols.colName === -1 || cols.colMssv === -1 || cols.colEmail === -1 || cols.colMajor === -1) {
-    var miss = "Lỗi: Thiếu cột bắt buộc (Họ tên, MSV, Gmail, Ngành/Lớp)";
+    var miss = "Lỗi: Thiếu cột bắt buộc (Họ tên, MSV, Gmail, Ngành học)";
     sheet.getRange(rowNum, cols.statusCol).setValue(miss);
     return { ok: false, status: "ERROR", sheetStatus: miss };
   }
@@ -268,6 +318,11 @@ function processSingleToeicRow_(sheet, rowNum, cols, config) {
     cols.colStudentClass > 0
       ? String(dispRow[cols.colStudentClass - 1] || "").trim()
       : "";
+  var confirmVal =
+    cols.colConfirm > 0
+      ? String(dispRow[cols.colConfirm - 1] || "").trim()
+      : undefined;
+  var billUrl = extractBillCellUrls_(sheet, rowNum, cols.colBill);
   var submittedAt =
     cols.colTimestamp > 0
       ? String(dispRow[cols.colTimestamp - 1] || "").trim()
@@ -288,7 +343,11 @@ function processSingleToeicRow_(sheet, rowNum, cols, config) {
     phone: phone || null,
     major: major,
     studentClass: studentClass || null,
+    billUrl: billUrl || null,
   };
+  if (confirmVal !== undefined) {
+    payload.registrationConfirmed = confirmVal;
+  }
 
   try {
     var response = UrlFetchApp.fetch(config.apiUrl, {

@@ -45,15 +45,15 @@ export function buildVietQrImageUrl(params: {
 
   const accountName = (params.accountName || cfg?.accountName || "LEARN ON FBU").trim();
   const memo = params.orderCode.trim().toUpperCase();
-  const search = new URLSearchParams({
-    amount: String(Math.round(params.amountVnd)),
-    addInfo: memo,
-    accountName,
-  });
+  const query = [
+    `amount=${encodeURIComponent(String(Math.round(params.amountVnd)))}`,
+    `addInfo=${encodeURIComponent(memo)}`,
+    `accountName=${encodeURIComponent(accountName)}`,
+  ].join("&");
 
   return `https://img.vietqr.io/image/${encodeURIComponent(bankCode)}-${encodeURIComponent(
     accountNumber
-  )}-compact2.png?${search.toString()}`;
+  )}-compact2.png?${query}`;
 }
 
 export function normalizeOrderCodeToken(value: string): string {

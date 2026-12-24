@@ -1171,9 +1171,11 @@ model ToeicOrder {
   studentCode        String
   email              String
   phone              String?
-  major              String
-  studentClassName   String?
-  toeicStatus        String    @default("WAITING_PAYMENT")
+  major                 String
+  studentClassName      String?
+  registrationConfirmed Boolean   @default(true)
+  billUrl               String?
+  toeicStatus           String    @default("WAITING_PAYMENT")
   accountAction      String?
   matchedTxId        String?
   matchedBankRef     String?

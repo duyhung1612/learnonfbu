@@ -49,6 +49,8 @@ interface ToeicOrderRow {
   phone: string | null;
   major: string;
   studentClassName: string | null;
+  registrationConfirmed?: boolean;
+  billUrls?: string[];
   toeicStatus: string;
   accountAction: string | null;
   matchedTxId: string | null;
@@ -627,6 +629,37 @@ export function AdminToeicOrdersClient() {
                           <strong className="text-slate-900">
                             {fmtTime(ord.enrolledAt)}
                           </strong>
+                        </div>
+                        <div className="pt-0.5 space-y-1">
+                          <div className="text-slate-500">
+                            Ảnh bill từ Form{" "}
+                            <span className="text-[10px] text-slate-400">
+                              (chỉ đối soát — không tự duyệt)
+                            </span>
+                            :
+                          </div>
+                          {ord.billUrls && ord.billUrls.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                              {ord.billUrls.map((url, idx) => (
+                                <a
+                                  key={url}
+                                  href={url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-800 hover:bg-indigo-100"
+                                >
+                                  <span>
+                                    {ord.billUrls!.length === 1
+                                      ? "Xem ảnh bill"
+                                      : `Xem ảnh bill #${idx + 1}`}
+                                  </span>
+                                  <span aria-hidden="true">↗</span>
+                                </a>
+                              ))}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">Không đính kèm</span>
+                          )}
                         </div>
                       </div>
 

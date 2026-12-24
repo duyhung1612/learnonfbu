@@ -4350,18 +4350,18 @@ export async function sendToeicPaymentInstructionsEmail(params: {
   ];
 
   const built = buildSupportEmailPair({
-    subject: `Hướng dẫn thanh toán lớp TOEIC — Mã đơn ${params.orderCode}`,
+    subject: `Mã QR thanh toán lớp TOEIC 30.000đ — ${params.orderCode}`,
     greeting: `Chào bạn ${params.fullName},`,
     paragraphs: [
       `Learn on FBU đã tiếp nhận đăng ký lớp TOEIC của bạn (mã đơn ${params.orderCode}).`,
-      `Để hệ thống TỰ ĐỘNG kích hoạt tài khoản và duyệt vào lớp TOEIC ngay sau khi chuyển khoản, bạn vui lòng chuyển đúng ${amountText} và GIỮ NGUYÊN nội dung chuyển khoản là: ${params.orderCode}.`,
-      "Lưu ý: Nếu bạn quét QR tĩnh trong Google Form, hãy nhớ tự sửa nội dung chuyển khoản thành đúng mã đơn trên để SePay đối soát tự động.",
+      `Form đăng ký không có mã QR tĩnh. Bạn vui lòng quét mã QR riêng bên dưới bằng app ngân hàng: hệ thống đã gắn sẵn đúng ${amountText} và nội dung chuyển khoản bắt buộc ${params.orderCode}. Vui lòng KHÔNG sửa nội dung chuyển khoản để SePay tự động duyệt ngay.`,
     ],
     details,
-    linkLabel: "Xem trạng thái đơn hàng & mã QR",
+    linkLabel: "Xem trạng thái đơn & mở lại mã QR",
     linkUrl: params.lookupUrl,
     afterParagraphs: [
-      "Nếu lỡ chuyển sai số tiền hoặc quên mã đơn, bạn vẫn không bị mất đơn — hãy mở link tra cứu ở trên hoặc nhắn Zalo hỗ trợ kèm mã đơn và ảnh giao dịch.",
+      "Nếu không thấy thư trong hộp thư chính, vui lòng kiểm tra mục Spam / Quảng cáo / Thư rác và đánh dấu Không phải thư rác để nhận thư tài khoản ngay sau khi thanh toán.",
+      "Nếu bạn đã chuyển khoản trước khi điền Form, lỡ chuyển sai số tiền hoặc quên mã đơn, đơn vẫn được lưu an toàn — hãy mở link tra cứu ở trên hoặc nhắn Zalo hỗ trợ kèm mã đơn.",
     ],
     supportZaloPhone: support.zaloPhone,
     senderEmail: support.senderEmail,
@@ -4373,8 +4373,13 @@ export async function sendToeicPaymentInstructionsEmail(params: {
           params.vietQrUrl
         )}" alt="QR thanh toán TOEIC ${escapeHtml(
         params.orderCode
-      )}" style="max-width:260px;width:100%;height:auto;border:1px solid #cbd5e1;border-radius:10px;padding:8px;background:#ffffff;" />
-        <p style="margin:6px 0 0;font-size:12px;color:#475569;">Quét bằng app ngân hàng — số tiền và nội dung chuyển khoản sẽ tự điền sẵn.</p>
+      )}" style="max-width:280px;width:100%;height:auto;border:1px solid #cbd5e1;border-radius:10px;padding:8px;background:#ffffff;" />
+        <p style="margin:8px 0 4px;font-size:12px;color:#0f172a;font-weight:600;">Quét bằng app ngân hàng — số tiền 30.000đ và nội dung ${escapeHtml(
+          params.orderCode
+        )} đã điền sẵn (KHÔNG sửa nội dung).</p>
+        <p style="margin:0;font-size:12px;"><a href="${escapeHtml(
+          params.vietQrUrl
+        )}" style="color:#1d4ed8;text-decoration:underline;">Không thấy ảnh QR? Bấm vào đây để mở mã QR trên điện thoại</a></p>
       </div>`
     : "";
 
