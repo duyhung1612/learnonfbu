@@ -30,6 +30,14 @@ export interface ClassSummaryStudentRow {
   rank: number;
 }
 
+export interface ClassSummaryScopeInfo {
+  kind: "all_system" | "teacher_managed" | "single_class" | "invalid_class";
+  classCount: number;
+  classCode: string | null;
+  className: string | null;
+  unassignedStudentsCount: number;
+}
+
 export async function buildTeacherClassSummary(params: {
   classId?: string;
   teacherId?: string;
@@ -39,12 +47,37 @@ export async function buildTeacherClassSummary(params: {
   const monthKey = todayKey.slice(0, 7);
   const sevenDaysAgoKey = shiftVietnamDateKey(todayKey, -6);
 
-  const [classes, students, assignedExams] = await Promise.all([
-    prisma.class.findMany({
-      where: params.teacherId ? { teacherId: params.teacherId } : undefined,
-      orderBy: { code: "asc" },
-      select: { id: true, code: true, name: true },
-    }),
+  const classes = await prisma.class.findMany({
+    where: params.teacherId ? { teacherId: params.teacherId } : undefined,
+    orderBy: { code: "asc" },
+    select: { id: true, code: true, name: true },
+  });
+
+  const matchedClass = params.classId
+    ? classes.find((c) => c.id === params.classId) ?? null
+    : null;
+
+  if (params.classId && !matchedClass) {
+    return {
+      classes,
+      scope: {
+        kind: "invalid_class",
+        classCount: 0,
+        classCode: null,
+        className: null,
+        unassignedStudentsCount: 0,
+      } satisfies ClassSummaryScopeInfo,
+      totalAssignedExams: 0,
+      totalClassPoints: 0,
+      avgPoints: 0,
+      activeWithPoints: 0,
+      totalStudents: 0,
+      hardestWorking7d: [] as ClassSummaryStudentRow[],
+      students: [] as ClassSummaryStudentRow[],
+    };
+  }
+
+  const [students, assignedExams] = await Promise.all([
     prisma.user.findMany({
       where: {
         role: "STUDENT",
@@ -110,14 +143,14 @@ export async function buildTeacherClassSummary(params: {
   const [attempts, logs] =
     studentIds.length > 0
       ? await Promise.all([
-          isScoped && assignedExamIds.length === 0
+          assignedExamIds.length === 0
             ? Promise.resolve([])
             : prisma.attempt.findMany({
                 where: {
                   deletedAt: null,
                   status: { not: "IN_PROGRESS" },
                   studentId: { in: studentIds },
-                  ...(isScoped ? { examId: { in: assignedExamIds } } : {}),
+                  examId: { in: assignedExamIds },
                 },
                 select: {
                   studentId: true,
@@ -256,8 +289,8 @@ export async function buildTeacherClassSummary(params: {
       total: 0,
     };
 
-    const completedExamsCount = params.classId ? doneInScope : doneSet.size;
-    const assignedExamsCount = params.classId
+    const completedExamsCount = isScoped ? doneInScope : doneSet.size;
+    const assignedExamsCount = isScoped
       ? assignedSet.size
       : Math.max(assignedSet.size, doneSet.size);
 
@@ -328,8 +361,24 @@ export async function buildTeacherClassSummary(params: {
     )
     .slice(0, 3);
 
+  const unassignedStudentsCount = sorted.filter(
+    (r) => r.classIds.length === 0
+  ).length;
+  const scope: ClassSummaryScopeInfo = {
+    kind: matchedClass
+      ? "single_class"
+      : params.teacherId
+      ? "teacher_managed"
+      : "all_system",
+    classCount: matchedClass ? 1 : classes.length,
+    classCode: matchedClass?.code ?? null,
+    className: matchedClass?.name ?? null,
+    unassignedStudentsCount,
+  };
+
   return {
     classes,
+    scope,
     totalAssignedExams: assignedExams.length,
     totalClassPoints,
     avgPoints,

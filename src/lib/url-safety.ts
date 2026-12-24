@@ -116,3 +116,97 @@ export function isSafeDisplayPageUrl(rawUrl: string): boolean {
     return false;
   }
 }
+
+const AUTH_REDIRECT_EXCLUDED_PREFIXES = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/forbidden",
+  "/api",
+];
+
+function isPathMatchingPrefix(pathname: string, prefix: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
+/**
+ * Làm sạch đường dẫn chuyển hướng nội bộ sau đăng nhập (chống Open Redirect).
+ * Chỉ chấp nhận đường dẫn bắt đầu bằng đúng 1 dấu `/` thuộc cùng origin,
+ * không chứa ký tự điều khiển hoặc backslash, và không trỏ về trang auth/API.
+ */
+export function sanitizeInternalRedirectPath(rawUrl: unknown): string | null {
+  if (typeof rawUrl !== "string") return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 1024) return null;
+  if (/[\u0000-\u001F\u007F]/.test(trimmed)) return null;
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//") || trimmed.startsWith("/\\")) {
+    return null;
+  }
+  if (trimmed.includes("\\")) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed, "https://internal.local");
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== "https://internal.local") return null;
+
+  let decodedPathname: string;
+  try {
+    decodedPathname = decodeURIComponent(parsed.pathname);
+  } catch {
+    return null;
+  }
+  if (
+    !decodedPathname.startsWith("/") ||
+    decodedPathname.startsWith("//") ||
+    decodedPathname.includes("\\") ||
+    /[\u0000-\u001F\u007F]/.test(decodedPathname)
+  ) {
+    return null;
+  }
+
+  const lowerPath = decodedPathname.toLowerCase();
+  if (AUTH_REDIRECT_EXCLUDED_PREFIXES.some((p) => isPathMatchingPrefix(lowerPath, p))) {
+    return null;
+  }
+
+  return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+}
+
+/**
+ * Kiểm tra đường dẫn quay lại sau đăng nhập đồng thời bảo đảm khớp quyền vai trò
+ * để không đẩy người dùng sang trang 403 (/forbidden).
+ */
+export function sanitizePostLoginRedirect(
+  rawUrl: unknown,
+  role: "ADMIN" | "TEACHER" | "STUDENT"
+): string | null {
+  const safePath = sanitizeInternalRedirectPath(rawUrl);
+  if (!safePath) return null;
+
+  let decodedPath: string;
+  try {
+    const parsed = new URL(safePath, "https://internal.local");
+    decodedPath = decodeURIComponent(parsed.pathname).toLowerCase();
+  } catch {
+    return null;
+  }
+
+  if (isPathMatchingPrefix(decodedPath, "/admin") && role !== "ADMIN") {
+    return null;
+  }
+  if (
+    isPathMatchingPrefix(decodedPath, "/teacher") &&
+    role !== "TEACHER" &&
+    role !== "ADMIN"
+  ) {
+    return null;
+  }
+  if (isPathMatchingPrefix(decodedPath, "/student") && role !== "STUDENT") {
+    return null;
+  }
+
+  return safePath;
+}

@@ -1214,30 +1214,9 @@ export function HomeClassesSection({
                             <div
                               key={ex.id}
                               data-testid={`class-exam-preview-${ex.id}`}
-                              role={isGuestViewer ? "button" : undefined}
-                              tabIndex={isGuestViewer ? 0 : undefined}
-                              onClick={
+                              className={`relative flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3 sm:flex-row sm:items-start transition ${
                                 isGuestViewer
-                                  ? () => {
-                                      setLoginPromptExam(ex);
-                                      setModalView("login_required");
-                                    }
-                                  : undefined
-                              }
-                              onKeyDown={
-                                isGuestViewer
-                                  ? (e) => {
-                                      if (e.key === "Enter" || e.key === " ") {
-                                        e.preventDefault();
-                                        setLoginPromptExam(ex);
-                                        setModalView("login_required");
-                                      }
-                                    }
-                                  : undefined
-                              }
-                              className={`flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-3 sm:flex-row sm:items-start transition ${
-                                isGuestViewer
-                                  ? "cursor-pointer hover:border-blue-400 hover:bg-blue-50/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                                  ? "cursor-pointer hover:border-blue-400 hover:bg-blue-50/50 focus-within:border-blue-500 focus-within:bg-blue-50/50 focus-within:ring-2 focus-within:ring-blue-500"
                                   : ""
                               }`}
                             >
@@ -1315,12 +1294,12 @@ export function HomeClassesSection({
                                     <button
                                       type="button"
                                       data-testid={`class-exam-login-prompt-btn-${ex.id}`}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
+                                      aria-label={`Đăng nhập để làm bài ôn tập: ${ex.title}`}
+                                      onClick={() => {
                                         setLoginPromptExam(ex);
                                         setModalView("login_required");
                                       }}
-                                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-[11px] font-bold text-blue-700 transition hover:bg-blue-50"
+                                      className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-[11px] font-bold text-blue-700 transition hover:bg-blue-50 focus-visible:outline-none after:absolute after:inset-0 after:z-10 after:rounded-xl after:content-['']"
                                     >
                                       <Lock className="h-3 w-3 shrink-0" />
                                       <span>Đăng nhập để làm bài ôn tập</span>

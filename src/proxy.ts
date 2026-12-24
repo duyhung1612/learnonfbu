@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/jwt";
 import { extractClientIp } from "@/lib/client-ip";
 import { buildContentSecurityPolicy } from "@/lib/security-csp";
+import { sanitizeInternalRedirectPath } from "@/lib/url-safety";
 import {
   burstRateLimitResponse,
   consumeLocalMemoryRateLimit,
@@ -202,6 +203,12 @@ export async function proxy(request: NextRequest) {
     if (!session) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("reason", "auth_required");
+      const safeNext = sanitizeInternalRedirectPath(
+        `${pathname}${request.nextUrl.search}`
+      );
+      if (safeNext) {
+        loginUrl.searchParams.set("next", safeNext);
+      }
       const redirectRes = NextResponse.redirect(loginUrl);
       redirectRes.headers.set("Content-Security-Policy", cspHeader);
       redirectRes.headers.set("Cache-Control", "private, no-store, max-age=0");
@@ -247,6 +254,7 @@ export async function proxy(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", cspHeader);
+  requestHeaders.set("x-fbu-current-path", `${pathname}${request.nextUrl.search}`);
 
   const res = NextResponse.next({
     request: {

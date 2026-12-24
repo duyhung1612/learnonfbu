@@ -16,6 +16,7 @@ import {
   consumeDistributedRateLimit,
 } from "@/lib/rate-limit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
+import { sanitizePostLoginRedirect } from "@/lib/url-safety";
 
 // Hash giả hợp lệ để cân bằng thời gian bcrypt khi tên đăng nhập không tồn tại
 const DUMMY_BCRYPT_HASH =
@@ -25,6 +26,7 @@ const loginSchema = z.object({
   username: z.string().trim().min(1, "Vui lòng nhập MSV hoặc mã đăng nhập."),
   password: z.string().min(1, "Vui lòng nhập mật khẩu."),
   turnstileToken: z.string().optional().nullable(),
+  next: z.string().optional().nullable(),
 });
 
 export async function POST(request: Request) {
@@ -225,11 +227,12 @@ export async function POST(request: Request) {
       role: user.role,
     });
 
+    const safeNext = sanitizePostLoginRedirect(parsed.data.next, user.role);
     const redirectTo = user.mustChangePassword
       ? "/account/password?force=1"
       : user.mustCompleteProfile && (!user.phone || !user.email)
       ? "/account/password?force=1&complete=1"
-      : getHomePathForRole(user.role);
+      : safeNext ?? getHomePathForRole(user.role);
 
     await prisma.user
       .update({

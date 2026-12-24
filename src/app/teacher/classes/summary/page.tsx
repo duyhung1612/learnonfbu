@@ -53,6 +53,8 @@ export default async function TeacherClassSummaryPage({
 
         <TeacherClassSummaryClient
           classes={summary.classes}
+          scope={summary.scope}
+          isAdmin={user.role === "ADMIN"}
           selectedClassId={classId}
           selectedPeriod={period}
           initialPage={initialPage}

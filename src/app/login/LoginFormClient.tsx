@@ -48,9 +48,11 @@ function AuthRequiredNotice() {
 export function LoginFormClient({
   supportZaloPhone = "0356458178",
   senderEmail = null,
+  nextPath = null,
 }: {
   supportZaloPhone?: string;
   senderEmail?: string | null;
+  nextPath?: string | null;
 } = {}) {
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
   const zaloSupport = resolveZaloChatHref(supportZaloPhone);
@@ -90,7 +92,12 @@ export function LoginFormClient({
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password, turnstileToken }),
+        body: JSON.stringify({
+          username,
+          password,
+          turnstileToken,
+          ...(nextPath ? { next: nextPath } : {}),
+        }),
       });
 
       const data = await res.json();

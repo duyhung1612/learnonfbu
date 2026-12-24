@@ -1,10 +1,11 @@
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "@/lib/app-settings";
+import { sanitizeInternalRedirectPath } from "@/lib/url-safety";
 import {
   SESSION_COOKIE_NAME,
   SESSION_MAX_AGE_SECONDS,
@@ -295,7 +296,15 @@ export async function requireUser(options?: {
 }): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) {
-    redirect("/login?reason=auth_required");
+    const headerStore = await headers();
+    const currentPath = sanitizeInternalRedirectPath(
+      headerStore.get("x-fbu-current-path")
+    );
+    redirect(
+      currentPath
+        ? `/login?reason=auth_required&next=${encodeURIComponent(currentPath)}`
+        : "/login?reason=auth_required"
+    );
   }
   if (user.mustChangePassword && !options?.allowForcePasswordChange) {
     redirect("/account/password?force=1");

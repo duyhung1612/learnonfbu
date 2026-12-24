@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Download,
   Flame,
+  Info,
   Loader2,
   RotateCcw,
   Search,
@@ -17,7 +18,10 @@ import {
   Users,
   X,
 } from "lucide-react";
-import type { ClassSummaryStudentRow } from "@/lib/class-summary";
+import type {
+  ClassSummaryScopeInfo,
+  ClassSummaryStudentRow,
+} from "@/lib/class-summary";
 import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
@@ -28,6 +32,8 @@ import { StudentActivityModal } from "./StudentActivityModal";
 
 interface Props {
   classes: Array<{ id: string; code: string; name: string }>;
+  scope: ClassSummaryScopeInfo;
+  isAdmin: boolean;
   selectedClassId: string;
   selectedPeriod: "week" | "month" | "all";
   initialPage?: number;
@@ -94,7 +100,10 @@ export function TeacherClassSummaryClient(props: Props) {
     (searchNorm !== "" ? 1 : 0) +
     (pointSourceFilter !== "ALL" ? 1 : 0) +
     (sortBy !== "DEFAULT" ? 1 : 0);
-  const totalClientFilterCount = topFilterCount + tableFilterCount;
+  const narrowingFilterCount =
+    topFilterCount +
+    (searchNorm !== "" ? 1 : 0) +
+    (pointSourceFilter !== "ALL" ? 1 : 0);
 
   function resetTopFilters() {
     setActivityFilter("ALL");
@@ -188,41 +197,30 @@ export function TeacherClassSummaryClient(props: Props) {
       return a.rank - b.rank;
     });
 
-  const statsSource =
-    totalClientFilterCount > 0 ? filteredStudents : props.students;
-  const displayTotalStudents =
-    totalClientFilterCount > 0 ? statsSource.length : props.totalStudents;
-  const displayTotalPoints =
-    totalClientFilterCount > 0
-      ? statsSource.reduce((sum, s) => sum + s.breakdown.total, 0)
-      : props.totalClassPoints;
-  const displayActiveWithPoints =
-    totalClientFilterCount > 0
-      ? statsSource.filter((s) => s.breakdown.total > 0).length
-      : props.activeWithPoints;
-  const displayAvgPoints =
-    totalClientFilterCount > 0
-      ? statsSource.length > 0
-        ? Math.round((displayTotalPoints / statsSource.length) * 10) / 10
-        : 0
-      : props.avgPoints;
+  // Thẻ thống kê tổng hợp & Top 3 luôn giữ đúng phạm vi lớp/kỳ đang chọn, không tụt về 0 khi tìm/lọc trong bảng
+  const displayTotalStudents = props.totalStudents;
+  const displayTotalPoints = props.totalClassPoints;
+  const displayActiveWithPoints = props.activeWithPoints;
+  const displayAvgPoints = props.avgPoints;
   const activePct =
     displayTotalStudents > 0
       ? Math.round((displayActiveWithPoints / displayTotalStudents) * 1000) / 10
       : 0;
-  const doneExamCount = statsSource.filter(
+  const doneExamCount = props.students.filter(
     (s) => s.completedExamsCount > 0
   ).length;
   const doneExamPct =
     displayTotalStudents > 0
       ? Math.round((doneExamCount / displayTotalStudents) * 1000) / 10
       : 0;
-  const totalSubmittedAttempts = statsSource.reduce(
+  const totalSubmittedAttempts = props.students.reduce(
     (sum, s) => sum + s.submittedAttemptsCount,
     0
   );
-  const activeStreakCount = statsSource.filter((s) => s.currentStreak > 0).length;
-  const maxStreak = statsSource.reduce(
+  const activeStreakCount = props.students.filter(
+    (s) => s.currentStreak > 0
+  ).length;
+  const maxStreak = props.students.reduce(
     (max, s) => Math.max(max, s.currentStreak),
     0
   );
@@ -277,6 +275,35 @@ export function TeacherClassSummaryClient(props: Props) {
       ? "Tháng"
       : "Tất cả";
 
+  const periodLabel =
+    props.selectedPeriod === "week"
+      ? "7 ngày qua"
+      : props.selectedPeriod === "month"
+      ? "Tháng này"
+      : "Toàn bộ thời gian";
+
+  const allClassesOptionLabel = props.isAdmin
+    ? "Tất cả lớp trên hệ thống"
+    : "Tất cả lớp bạn phụ trách";
+
+  const scopeTitle =
+    props.scope.kind === "single_class"
+      ? `Chỉ lớp ${props.scope.classCode} — ${props.scope.className}${
+          props.isAdmin ? "" : " (lớp bạn phụ trách)"
+        }`
+      : props.scope.kind === "teacher_managed"
+      ? `Chỉ các lớp bạn phụ trách (${props.scope.classCount.toLocaleString("vi-VN")} lớp)`
+      : props.scope.kind === "invalid_class"
+      ? "Lớp không tồn tại hoặc không thuộc phạm vi bạn phụ trách"
+      : `Tất cả lớp trên hệ thống (${props.scope.classCount.toLocaleString("vi-VN")} lớp)`;
+
+  const scopeStudentDetail =
+    props.scope.kind === "all_system"
+      ? props.scope.unassignedStudentsCount > 0
+        ? `trong đó ${props.scope.unassignedStudentsCount.toLocaleString("vi-VN")} SV chưa xếp lớp`
+        : "đang hoạt động"
+      : "đã duyệt trong phạm vi lớp";
+
   return (
     <PageFadeIn className="space-y-6">
       {/* Bộ lọc tổng hợp & nút xuất Excel */}
@@ -290,7 +317,7 @@ export function TeacherClassSummaryClient(props: Props) {
               onChange={(v) => applyFilter(v, selectedPeriod)}
               className="col-span-2 w-full sm:col-span-2 lg:col-span-1 xl:min-w-0 xl:flex-[1.35] xl:basis-0"
               options={[
-                { value: "", label: "Tất cả lớp" },
+                { value: "", label: allClassesOptionLabel },
                 ...props.classes.map((c) => ({
                   value: c.id,
                   label: `Lớp ${c.code} — ${c.name}`,
@@ -403,9 +430,39 @@ export function TeacherClassSummaryClient(props: Props) {
         </div>
       </div>
 
+      {/* Ghi rõ phạm vi số liệu */}
+      <div
+        data-testid="class-summary-scope"
+        className="flex items-start gap-2.5 rounded-2xl border border-blue-200 bg-blue-50/75 px-4 py-3 text-xs leading-relaxed text-blue-950"
+      >
+        <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
+        <div className="min-w-0 space-y-0.5">
+          <div>
+            <strong>Phạm vi số liệu:</strong>{" "}
+            <strong className="text-blue-900">{scopeTitle}</strong> ·{" "}
+            <strong>{displayTotalStudents.toLocaleString("vi-VN")}</strong> sinh
+            viên ({scopeStudentDetail}) ·{" "}
+            <strong>{props.totalAssignedExams.toLocaleString("vi-VN")}</strong>{" "}
+            bài đang mở/đã đóng ·{" "}
+            <strong>{totalSubmittedAttempts.toLocaleString("vi-VN")}</strong>{" "}
+            lượt nộp đã chốt điểm (cùng phạm vi, đã tách TK Test).
+          </div>
+          <div className="text-[11px] text-blue-900/85">
+            Điểm Chăm &amp; Top 3 tính theo kỳ{" "}
+            <strong>{periodLabel}</strong> (toàn bộ điểm chăm chỉ của sinh viên
+            trong phạm vi, không tách riêng theo từng lớp); số bài, lượt nộp và
+            TB mọi lượt tính lũy kế trong cùng phạm vi lớp. Các thẻ thống kê
+            &amp; Top 3 giữ nguyên khi tìm hoặc lọc trong bảng.
+          </div>
+        </div>
+      </div>
+
       {/* 6 thẻ thống kê tổng hợp lớp */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <div className="group flex flex-col justify-between gap-2 rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+        <div
+          data-testid="summary-stat-exams"
+          className="group flex flex-col justify-between gap-2 rounded-2xl border border-slate-200 bg-gradient-to-br from-white to-slate-50 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
               Bài tập của lớp
@@ -424,7 +481,10 @@ export function TeacherClassSummaryClient(props: Props) {
           </div>
         </div>
 
-        <div className="group flex flex-col justify-between gap-2 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50/90 to-indigo-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+        <div
+          data-testid="summary-stat-points"
+          className="group flex flex-col justify-between gap-2 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50/90 to-indigo-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="text-[11px] font-bold uppercase tracking-wide text-blue-700">
               Tổng Điểm Chăm lớp
@@ -443,7 +503,10 @@ export function TeacherClassSummaryClient(props: Props) {
           </div>
         </div>
 
-        <div className="group flex flex-col justify-between gap-2 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/90 to-teal-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+        <div
+          data-testid="summary-stat-avg"
+          className="group flex flex-col justify-between gap-2 rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50/90 to-teal-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">
               Trung bình mỗi bạn
@@ -466,7 +529,10 @@ export function TeacherClassSummaryClient(props: Props) {
           </div>
         </div>
 
-        <div className="group flex flex-col justify-between gap-2 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50/90 to-yellow-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+        <div
+          data-testid="summary-stat-active"
+          className="group flex flex-col justify-between gap-2 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50/90 to-yellow-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="text-[11px] font-bold uppercase tracking-wide text-amber-800">
               Số bạn có điểm
@@ -492,7 +558,10 @@ export function TeacherClassSummaryClient(props: Props) {
           </div>
         </div>
 
-        <div className="group flex flex-col justify-between gap-2 rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50/90 to-purple-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+        <div
+          data-testid="summary-stat-done"
+          className="group flex flex-col justify-between gap-2 rounded-2xl border border-violet-200 bg-gradient-to-br from-violet-50/90 to-purple-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="text-[11px] font-bold uppercase tracking-wide text-violet-700">
               Đã làm bài tập
@@ -519,7 +588,10 @@ export function TeacherClassSummaryClient(props: Props) {
           </div>
         </div>
 
-        <div className="group flex flex-col justify-between gap-2 rounded-2xl border border-orange-200 bg-gradient-to-br from-orange-50/90 to-rose-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+        <div
+          data-testid="summary-stat-streak"
+          className="group flex flex-col justify-between gap-2 rounded-2xl border border-orange-200 bg-gradient-to-br from-orange-50/90 to-rose-50/60 p-4 shadow-xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+        >
           <div className="flex items-start justify-between gap-2">
             <div className="text-[11px] font-bold uppercase tracking-wide text-orange-700">
               Đang giữ chuỗi
@@ -541,7 +613,10 @@ export function TeacherClassSummaryClient(props: Props) {
 
       {/* Chăm chỉ nhất theo kỳ */}
       {props.hardestWorking7d.length > 0 && (
-        <section className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 p-5 shadow-sm">
+        <section
+          data-testid="summary-top3-section"
+          className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 p-5 shadow-sm"
+        >
           <div className="flex items-center gap-2 mb-3">
             <Sparkles className="h-5 w-5 text-amber-600" />
             <h2 className="text-base font-bold text-slate-900">
@@ -590,13 +665,14 @@ export function TeacherClassSummaryClient(props: Props) {
               Bảng chi tiết tiến độ &amp; Điểm Chăm
             </h2>
             <span
+              data-testid="summary-match-badge"
               className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
-                totalClientFilterCount > 0
+                narrowingFilterCount > 0
                   ? "border-blue-200 bg-blue-50 text-blue-700"
                   : "border-slate-200 bg-slate-100 text-slate-700"
               }`}
             >
-              {totalClientFilterCount > 0
+              {narrowingFilterCount > 0
                 ? `Khớp ${filteredStudents.length.toLocaleString("vi-VN")} / ${props.students.length.toLocaleString("vi-VN")} sinh viên`
                 : `${props.students.length.toLocaleString("vi-VN")} sinh viên`}
             </span>
