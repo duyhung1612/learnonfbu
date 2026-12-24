@@ -108,8 +108,9 @@ export async function POST(
 
         const already = await tx.classEnrollment.findUnique({
           where: { classId_studentId: { classId, studentId: student.id } },
+          select: { id: true, approvalStatus: true, studentOrder: true },
         });
-        if (already) {
+        if (already && already.approvalStatus === "APPROVED") {
           throw new DomainError(
             409,
             `Học sinh ${student.username} đã nằm trong lớp ${cls.code}.`
@@ -136,26 +137,51 @@ export async function POST(
           classCode: cls.code,
           maxCapacity: cls.maxCapacity,
           studentOrder: normalizedOrder,
+          excludeStudentId: already ? student.id : undefined,
           includeStudentIdentity: true,
         });
         if (orderErr) throw new DomainError(orderErr.status, orderErr.error);
 
-        await tx.classEnrollment.create({
-          data: {
-            classId,
-            studentId: student.id,
-            studentOrder: normalizedOrder,
-            approvalStatus: "APPROVED",
-            requestSource: "ADMIN_CREATED",
-            requestedAt: new Date(),
-            approvedAt: new Date(),
-            approvedById: guard.user.id,
-          },
-        });
+        const now = new Date();
+        let effectiveOrder = normalizedOrder;
+        let previousStatus: "PENDING" | "REJECTED" | null = null;
+        if (already) {
+          previousStatus =
+            already.approvalStatus === "PENDING" ? "PENDING" : "REJECTED";
+          effectiveOrder =
+            normalizedOrder !== null ? normalizedOrder : already.studentOrder;
+          await tx.classEnrollment.update({
+            where: { id: already.id },
+            data: {
+              approvalStatus: "APPROVED",
+              studentOrder: effectiveOrder,
+              requestSource: "ADMIN_CREATED",
+              approvedAt: now,
+              approvedById: guard.user.id,
+              rejectedAt: null,
+              rejectedById: null,
+              rejectionReason: null,
+            },
+          });
+        } else {
+          await tx.classEnrollment.create({
+            data: {
+              classId,
+              studentId: student.id,
+              studentOrder: normalizedOrder,
+              approvalStatus: "APPROVED",
+              requestSource: "ADMIN_CREATED",
+              requestedAt: now,
+              approvedAt: now,
+              approvedById: guard.user.id,
+            },
+          });
+        }
 
         return {
           cls,
-          student: { ...student, studentOrder: normalizedOrder },
+          previousStatus,
+          student: { ...student, studentOrder: effectiveOrder },
         };
       });
 
@@ -164,14 +190,24 @@ export async function POST(
         userId: guard.user.id,
         username: guard.user.username,
         action: "TEACHER_ADD_STUDENT_CLASS",
-        detail: `Thêm ${result.student.username} vào lớp ${result.cls.code}`,
+        detail:
+          result.previousStatus === "PENDING"
+            ? `Duyệt & thêm ${result.student.username} (từ chờ duyệt ẩn) vào lớp ${result.cls.code}`
+            : result.previousStatus === "REJECTED"
+            ? `Thêm lại ${result.student.username} (từ trạng thái từ chối) vào lớp ${result.cls.code}`
+            : `Thêm ${result.student.username} vào lớp ${result.cls.code}`,
         ...extractClientIpInfo(request),
       });
 
       return NextResponse.json({
         ok: true,
         student: result.student,
-        message: `Đã thêm học sinh ${result.student.fullName} (${result.student.username}) vào lớp ${result.cls.code}.`,
+        message:
+          result.previousStatus === "PENDING"
+            ? `Đã duyệt và thêm học sinh ${result.student.fullName} (${result.student.username}) vào lớp ${result.cls.code}.`
+            : result.previousStatus === "REJECTED"
+            ? `Đã thêm lại học sinh ${result.student.fullName} (${result.student.username}) vào lớp ${result.cls.code}.`
+            : `Đã thêm học sinh ${result.student.fullName} (${result.student.username}) vào lớp ${result.cls.code}.`,
       });
     }
 
@@ -267,6 +303,27 @@ export async function POST(
             requestedAt: new Date(),
             approvedAt: new Date(),
             approvedById: guard.user.id,
+          },
+        });
+      } else if (existingTarget.approvalStatus !== "APPROVED") {
+        const joinError = checkClassJoinError({
+          code: targetCls.code,
+          isOpen: targetCls.isOpen,
+          maxCapacity: targetCls.maxCapacity,
+          currentCount: targetCls._count.enrollments,
+        });
+        if (joinError) throw new DomainError(409, joinError);
+
+        await tx.classEnrollment.update({
+          where: { id: existingTarget.id },
+          data: {
+            approvalStatus: "APPROVED",
+            requestSource: "ADMIN_CREATED",
+            approvedAt: new Date(),
+            approvedById: guard.user.id,
+            rejectedAt: null,
+            rejectedById: null,
+            rejectionReason: null,
           },
         });
       }

@@ -100,16 +100,68 @@ export async function PATCH(
     );
   }
 
+  const now = new Date();
   const updated = await prisma.$transaction(async (tx) => {
     if (uniqueStudentIds) {
-      await tx.classEnrollment.deleteMany({
-        where: { classId: id, student: VISIBLE_STUDENT_WHERE },
+      const existingEnrs = await tx.classEnrollment.findMany({
+        where: { classId: id },
+        select: { id: true, studentId: true, approvalStatus: true },
       });
-      if (uniqueStudentIds.length > 0) {
+      const existingByStudentId = new Map(
+        existingEnrs.map((e) => [e.studentId, e])
+      );
+
+      // Chỉ gỡ các sinh viên đang APPROVED không còn trong danh sách mới;
+      // giữ nguyên studentOrder/batchId/expiresAt của SV cũ và không xóa nhầm đơn xin vào lớp đang chờ duyệt.
+      await tx.classEnrollment.deleteMany({
+        where: {
+          classId: id,
+          approvalStatus: "APPROVED",
+          student: VISIBLE_STUDENT_WHERE,
+          ...(uniqueStudentIds.length > 0
+            ? { studentId: { notIn: uniqueStudentIds } }
+            : {}),
+        },
+      });
+
+      const toPromoteIds: string[] = [];
+      const toCreateIds: string[] = [];
+      for (const studentId of uniqueStudentIds) {
+        const existingEnr = existingByStudentId.get(studentId);
+        if (!existingEnr) {
+          toCreateIds.push(studentId);
+        } else if (existingEnr.approvalStatus !== "APPROVED") {
+          toPromoteIds.push(studentId);
+        }
+      }
+
+      if (toPromoteIds.length > 0) {
+        await tx.classEnrollment.updateMany({
+          where: {
+            classId: id,
+            studentId: { in: toPromoteIds },
+          },
+          data: {
+            approvalStatus: "APPROVED",
+            approvedAt: now,
+            approvedById: guard.user.id,
+            rejectedAt: null,
+            rejectedById: null,
+            rejectionReason: null,
+          },
+        });
+      }
+
+      if (toCreateIds.length > 0) {
         await tx.classEnrollment.createMany({
-          data: uniqueStudentIds.map((studentId) => ({
+          data: toCreateIds.map((studentId) => ({
             classId: id,
             studentId,
+            approvalStatus: "APPROVED",
+            requestSource: "ADMIN_CREATED",
+            requestedAt: now,
+            approvedAt: now,
+            approvedById: guard.user.id,
           })),
           skipDuplicates: true,
         });
@@ -145,7 +197,10 @@ export async function PATCH(
       include: {
         teacher: { select: { id: true, fullName: true, username: true } },
         enrollments: {
-          where: { student: VISIBLE_STUDENT_WHERE },
+          where: {
+            approvalStatus: "APPROVED",
+            student: VISIBLE_STUDENT_WHERE,
+          },
           include: {
             student: { select: { id: true, fullName: true, username: true } },
           },
@@ -154,6 +209,7 @@ export async function PATCH(
           select: {
             enrollments: {
               where: {
+                approvalStatus: "APPROVED",
                 student: VISIBLE_STUDENT_WHERE,
               },
             },
