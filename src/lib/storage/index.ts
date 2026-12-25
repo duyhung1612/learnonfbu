@@ -1,5 +1,7 @@
+import crypto from "crypto";
 import fs from "fs/promises";
 import path from "path";
+import zlib from "zlib";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const LOCAL_UPLOAD_DIR = path.join(process.cwd(), ".uploads");
@@ -116,7 +118,9 @@ export function hasStorageObjectPrefix(
 }
 
 /**
- * Kiểm tra khóa tệp nguồn draft thuộc quyền sở hữu của giáo viên (`exams/draft-<userId>-.../`).
+ * Kiểm tra khóa tệp nguồn draft/tài khoản thuộc quyền sở hữu của giáo viên:
+ * - Định dạng cũ: `exams/draft-<userId>-.../<file>`
+ * - Định dạng chống trùng mới: `exams/u-<userId>/<sha256>.<ext>[.gz]`
  */
 export function isOwnedDraftSourceKey(
   fileKey: string,
@@ -127,11 +131,79 @@ export function isOwnedDraftSourceKey(
   if (!parsed) return false;
   if (role === "ADMIN") return true;
   const segments = parsed.objectKey.split("/");
-  return segments.length === 3 && segments[1].startsWith(`draft-${userId}-`);
+  if (segments.length !== 3) return false;
+  const safeUser = sanitizeOwnerSegment(userId);
+  return (
+    segments[1].startsWith(`draft-${userId}-`) ||
+    segments[1] === `u-${safeUser}`
+  );
+}
+
+function sanitizeOwnerSegment(ownerId: string): string {
+  return ownerId.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+function sanitizeExtensionSegment(ext: string): string {
+  const cleaned = ext.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  return cleaned || "bin";
 }
 
 function sanitizeFilename(filename: string): string {
   return filename.replace(/[^a-zA-Z0-9._-]/g, "_");
+}
+
+const SOURCE_GZIP_MIN_BYTES = 512;
+const SOURCE_GZIP_MAX_RATIO = 0.9; // Chỉ lưu bản nén .gz khi giảm ít nhất 10% dung lượng
+const MAX_GUNZIP_SOURCE_BYTES = 5 * 1024 * 1024; // 5 MB (cao hơn MAX_FILE_SIZE_BYTES 4 MB)
+
+export function maybeCompressSourceBuffer(buffer: Buffer): {
+  storedBuffer: Buffer;
+  gzipped: boolean;
+} {
+  if (buffer.length < SOURCE_GZIP_MIN_BYTES) {
+    return { storedBuffer: buffer, gzipped: false };
+  }
+  const compressed = zlib.gzipSync(buffer, { level: 9 });
+  if (compressed.length <= Math.floor(buffer.length * SOURCE_GZIP_MAX_RATIO)) {
+    return { storedBuffer: compressed, gzipped: true };
+  }
+  return { storedBuffer: buffer, gzipped: false };
+}
+
+export function buildCanonicalSourceStorageKey(objectKey: string): string {
+  const sb = getSupabaseConfig();
+  if (sb) {
+    return `supabase://${sb.bucket}/${objectKey}`;
+  }
+  return `local://${objectKey}`;
+}
+
+export function computeSourceObjectKeyCandidates(params: {
+  ownerId: string;
+  ext: string;
+  buffer: Buffer;
+}): {
+  hash: string;
+  folder: string;
+  plainObjectKey: string;
+  gzipObjectKey: string;
+  candidateKeys: string[];
+} {
+  const hash = crypto.createHash("sha256").update(params.buffer).digest("hex");
+  const folder = `u-${sanitizeOwnerSegment(params.ownerId)}`;
+  const safeExt = sanitizeExtensionSegment(params.ext);
+  const plainObjectKey = `exams/${folder}/${hash}.${safeExt}`;
+  const gzipObjectKey = `${plainObjectKey}.gz`;
+  return {
+    hash,
+    folder,
+    plainObjectKey,
+    gzipObjectKey,
+    candidateKeys: [
+      buildCanonicalSourceStorageKey(plainObjectKey),
+      buildCanonicalSourceStorageKey(gzipObjectKey),
+    ],
+  };
 }
 
 export class StorageUploadError extends Error {
@@ -207,21 +279,56 @@ async function saveUploadedObjectFile(params: {
 }
 
 export async function saveUploadedSourceFile(params: {
-  examId: string;
+  ownerId?: string;
+  examId?: string;
   originalName: string;
+  ext?: string;
   buffer: Buffer;
   contentType: string;
-}): Promise<string> {
-  const safeName = sanitizeFilename(params.originalName);
-  const objectKey = `exams/${params.examId}/${Date.now()}-${safeName}`;
-  return saveUploadedObjectFile({
+}): Promise<{
+  fileKey: string;
+  storedBytes: number;
+  originalBytes: number;
+  gzipped: boolean;
+}> {
+  const extFromName =
+    params.ext ||
+    (params.originalName.lastIndexOf(".") >= 0
+      ? params.originalName.slice(params.originalName.lastIndexOf(".") + 1)
+      : "bin");
+  const { storedBuffer, gzipped } = maybeCompressSourceBuffer(params.buffer);
+
+  let objectKey: string;
+  if (params.ownerId) {
+    const candidates = computeSourceObjectKeyCandidates({
+      ownerId: params.ownerId,
+      ext: extFromName,
+      buffer: params.buffer,
+    });
+    objectKey = gzipped ? candidates.gzipObjectKey : candidates.plainObjectKey;
+  } else {
+    const safeName = sanitizeFilename(params.originalName);
+    const scope = params.examId || "misc";
+    objectKey = `exams/${scope}/${Date.now()}-${safeName}${
+      gzipped ? ".gz" : ""
+    }`;
+  }
+
+  const fileKey = await saveUploadedObjectFile({
     objectKey,
-    buffer: params.buffer,
-    contentType: params.contentType,
+    buffer: storedBuffer,
+    contentType: gzipped ? "application/gzip" : params.contentType,
     cloudErrorPrefix: "Không thể lưu file lên Cloud Storage",
     vercelMissingConfigMessage:
       "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu file bền vững trên môi trường deploy.",
   });
+
+  return {
+    fileKey,
+    storedBytes: storedBuffer.length,
+    originalBytes: params.buffer.length,
+    gzipped,
+  };
 }
 
 export function isSupabaseStorageConfigured(): boolean {
@@ -349,6 +456,7 @@ export async function deleteUploadedStorageFile(fileKey: string): Promise<void> 
 
 export async function listDraftStorageEntries(options?: {
   excludeFolders?: ReadonlySet<string>;
+  excludeKeys?: ReadonlySet<string>;
 }): Promise<Array<{ fileKey: string; updatedAtMs: number }>> {
   const sb = getSupabaseConfig();
   if (sb) {
@@ -360,13 +468,17 @@ export async function listDraftStorageEntries(options?: {
 
     const out: Array<{ fileKey: string; updatedAtMs: number }> = [];
     for (const folder of folders) {
-      if (!folder.name.startsWith("draft-")) continue;
-      if (options?.excludeFolders?.has(folder.name)) continue;
+      const isLegacyDraft = folder.name.startsWith("draft-");
+      const isPerUserDedup = folder.name.startsWith("u-");
+      if (!isLegacyDraft && !isPerUserDedup) continue;
+      if (isLegacyDraft && options?.excludeFolders?.has(folder.name)) continue;
       const { data: files } = await client.storage
         .from(sb.bucket)
-        .list(`exams/${folder.name}`, { limit: 50 });
+        .list(`exams/${folder.name}`, { limit: 200 });
       for (const f of files || []) {
         if (!f.name || f.id === null) continue;
+        const fileKey = `supabase://${sb.bucket}/exams/${folder.name}/${f.name}`;
+        if (options?.excludeKeys?.has(fileKey)) continue;
         const tsFromName = Number(f.name.split("-")[0]);
         const updatedAtMs =
           f.updated_at && !Number.isNaN(Date.parse(f.updated_at))
@@ -374,10 +486,7 @@ export async function listDraftStorageEntries(options?: {
             : Number.isFinite(tsFromName) && tsFromName > 1_000_000_000_000
             ? tsFromName
             : Date.now();
-        out.push({
-          fileKey: `supabase://${sb.bucket}/exams/${folder.name}/${f.name}`,
-          updatedAtMs,
-        });
+        out.push({ fileKey, updatedAtMs });
       }
     }
     return out;
@@ -392,21 +501,35 @@ export async function listDraftStorageEntries(options?: {
     return [];
   }
   for (const entry of dirEntries) {
-    if (!entry.isDirectory() || !entry.name.startsWith("draft-")) continue;
-    if (options?.excludeFolders?.has(entry.name)) continue;
+    if (!entry.isDirectory()) continue;
+    const isLegacyDraft = entry.name.startsWith("draft-");
+    const isPerUserDedup = entry.name.startsWith("u-");
+    if (!isLegacyDraft && !isPerUserDedup) continue;
+    if (isLegacyDraft && options?.excludeFolders?.has(entry.name)) continue;
     const draftDir = path.join(examsDir, entry.name);
     const files = await fs.readdir(draftDir).catch(() => [] as string[]);
     for (const fileName of files) {
+      const fileKey = `local://exams/${entry.name}/${fileName}`;
+      if (options?.excludeKeys?.has(fileKey)) continue;
       const fullPath = path.join(draftDir, fileName);
       const stat = await fs.stat(fullPath).catch(() => null);
       if (!stat || !stat.isFile()) continue;
-      out.push({
-        fileKey: `local://exams/${entry.name}/${fileName}`,
-        updatedAtMs: stat.mtimeMs,
-      });
+      out.push({ fileKey, updatedAtMs: stat.mtimeMs });
     }
   }
   return out;
+}
+
+function maybeDecompressSourceBuffer(
+  parsed: ParsedStorageKey,
+  buffer: Buffer
+): Buffer {
+  if (parsed.partition === "exams" && parsed.objectKey.endsWith(".gz")) {
+    return zlib.gunzipSync(buffer, {
+      maxOutputLength: MAX_GUNZIP_SOURCE_BYTES,
+    });
+  }
+  return buffer;
 }
 
 export async function readUploadedSourceFile(fileKey: string): Promise<Buffer> {
@@ -430,7 +553,7 @@ export async function readUploadedSourceFile(fileKey: string): Promise<Buffer> {
       throw new Error(`Không thể tải file từ Cloud Storage: ${error?.message ?? "Không rõ lỗi"}`);
     }
     const arrayBuffer = await data.arrayBuffer();
-    return Buffer.from(arrayBuffer);
+    return maybeDecompressSourceBuffer(parsed, Buffer.from(arrayBuffer));
   }
 
   const resolved = path.resolve(LOCAL_UPLOAD_DIR, parsed.objectKey);
@@ -438,7 +561,8 @@ export async function readUploadedSourceFile(fileKey: string): Promise<Buffer> {
   if (!resolved.startsWith(rootResolved + path.sep)) {
     throw new Error("Đường dẫn file không hợp lệ.");
   }
-  return fs.readFile(resolved);
+  const raw = await fs.readFile(resolved);
+  return maybeDecompressSourceBuffer(parsed, raw);
 }
 
 /**

@@ -1337,7 +1337,7 @@ export function TeacherUploadWizard({
                             </span>
                           </div>
                           <p className="mt-3 text-xs text-slate-500">
-                            Kéo thả file đề thi (.docx, .pdf, .pptx, .xlsx, .csv) vào đây hoặc bấm Chọn tệp
+                            Kéo thả file đề thi (.docx, .pdf, .pptx, .xlsx, .csv — tối đa 4 MB/tệp) vào đây hoặc bấm Chọn tệp. File trùng của cùng giáo viên sẽ tự dùng lại bản cũ, file nén được sẽ tự nén gọn để tiết kiệm dung lượng.
                           </p>
                         </>
                       )}

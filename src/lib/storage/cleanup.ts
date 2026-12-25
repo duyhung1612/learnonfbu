@@ -39,7 +39,10 @@ export async function sweepExpiredDraftFiles(
   const referencedSet = new Set(referencedKeys);
   const excludeFolders = extractReferencedDraftFolders(referencedKeys);
 
-  const entries = await listDraftStorageEntries({ excludeFolders });
+  const entries = await listDraftStorageEntries({
+    excludeFolders,
+    excludeKeys: referencedSet,
+  });
   if (entries.length === 0) {
     return { checkedCount: 0, deletedCount: 0 };
   }
