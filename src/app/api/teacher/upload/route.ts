@@ -90,17 +90,24 @@ export async function POST(request: Request) {
     if (ext === "pptx" || ext === "ppt") {
       return NextResponse.json(
         {
-          error:
-            "File PowerPoint (.pptx) chỉ dùng để tải lên Bài giảng PowerPoint (cho học sinh xem slide), không dùng để tạo bộ câu hỏi. Vui lòng chọn loại nội dung 'Bài giảng PowerPoint'.",
+          error: `File PowerPoint (.${ext}) không dùng cho Bộ câu hỏi Word/PDF. Vui lòng chuyển sang mục "Bài giảng PowerPoint" (cho học sinh xem slide).`,
         },
         { status: 400 }
       );
     }
-    if (ext === "xlsx" || ext === "xls" || ext === "csv") {
+    if (ext === "xlsx" || ext === "xls") {
+      return NextResponse.json(
+        {
+          error: `File Excel (.${ext}) không dùng cho Bộ câu hỏi Word/PDF. Vui lòng chuyển sang mục "Bài thực hành Excel" (cho học sinh xem bảng tính).`,
+        },
+        { status: 400 }
+      );
+    }
+    if (ext === "csv") {
       return NextResponse.json(
         {
           error:
-            "File Excel (.xlsx) chỉ dùng để tải lên Bài thực hành Excel (cho học sinh xem bảng tính), không dùng để tạo bộ câu hỏi. Vui lòng chọn loại nội dung 'Bài thực hành Excel'.",
+            'File .csv không dùng cho Bộ câu hỏi Word/PDF. Nếu là bảng tính thực hành, hãy lưu sang .xlsx và chuyển sang mục "Bài thực hành Excel"; nếu là bài giảng slide, chuyển sang mục "Bài giảng PowerPoint".',
         },
         { status: 400 }
       );

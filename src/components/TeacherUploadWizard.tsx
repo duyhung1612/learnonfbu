@@ -835,17 +835,26 @@ export function TeacherUploadWizard({
     if (file) {
       const lower = file.name.trim().toLowerCase();
       if (lower.endsWith(".pptx") || lower.endsWith(".ppt")) {
-        const msg =
-          "File PowerPoint (.pptx) chỉ dùng để tải lên Bài giảng PowerPoint (cho học sinh xem slide), không dùng để tạo bộ câu hỏi. Vui lòng chọn thẻ 'Bài giảng PowerPoint' ở phía trên.";
+        const extLabel = lower.endsWith(".ppt") ? ".ppt" : ".pptx";
+        const msg = `File PowerPoint (${extLabel}) không dùng cho Bộ câu hỏi Word/PDF. Vui lòng chuyển sang thẻ "Bài giảng PowerPoint" ở phía trên.`;
         setSelectedFile(null);
         setUploadFieldError(msg);
         showToast(msg, "err", "Sai loại nội dung");
         if (fileInputRef.current) fileInputRef.current.value = "";
         return;
       }
-      if (lower.endsWith(".xlsx") || lower.endsWith(".xls") || lower.endsWith(".csv")) {
+      if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) {
+        const extLabel = lower.endsWith(".xls") ? ".xls" : ".xlsx";
+        const msg = `File Excel (${extLabel}) không dùng cho Bộ câu hỏi Word/PDF. Vui lòng chuyển sang thẻ "Bài thực hành Excel" ở phía trên.`;
+        setSelectedFile(null);
+        setUploadFieldError(msg);
+        showToast(msg, "err", "Sai loại nội dung");
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+      if (lower.endsWith(".csv")) {
         const msg =
-          "File Excel (.xlsx) chỉ dùng để tải lên Bài thực hành Excel (cho học sinh xem bảng tính), không dùng để tạo bộ câu hỏi. Vui lòng chọn thẻ 'Bài thực hành Excel' ở phía trên.";
+          'File .csv không dùng cho Bộ câu hỏi Word/PDF. Nếu là bảng tính thực hành, hãy lưu sang .xlsx và chuyển sang thẻ "Bài thực hành Excel"; nếu là bài giảng slide, chuyển sang thẻ "Bài giảng PowerPoint".';
         setSelectedFile(null);
         setUploadFieldError(msg);
         showToast(msg, "err", "Sai loại nội dung");
@@ -1777,13 +1786,15 @@ export function TeacherUploadWizard({
                 </h2>
               </div>
               <p className="mt-2 text-sm text-slate-600">
-                Mục này chỉ nhận{" "}
-                <strong>Word (.docx)</strong> và{" "}
-                <strong>PDF (.pdf có chữ thật)</strong> để tạo bộ câu hỏi làm bài (không nhận PowerPoint/Excel — vui lòng chọn đúng loại ở phía trên). Giới hạn:{" "}
-                <strong>tối đa 4 MB</strong> và{" "}
-                <strong>{MAX_QUESTIONS_PER_FILE} câu hỏi/file</strong>. Sau khi
-                upload xong, bạn sẽ duyệt &amp; phân loại rõ ràng cả 5 phần
-                (Trắc nghiệm, Bài đọc, Nghe, Tự luận, Nối) ở Bước 2.
+                Chỉ nhận <strong>.docx</strong> và <strong>.pdf</strong> có chữ
+                thật. File phải có câu hỏi và đáp án{" "}
+                <strong>A, B, C, D</strong>; đáp án đúng{" "}
+                <strong>in đậm</strong> hoặc <strong>gạch chân</strong>. Tải
+                xong học sinh vào làm bài, web tự chấm điểm. Chọn nhầm{" "}
+                <span className="font-mono text-xs">.pptx / .xlsx / .csv</span>{" "}
+                hãy chuyển sang thẻ Bài giảng PowerPoint hoặc Bài thực hành
+                Excel ở phía trên. Giới hạn: <strong>tối đa 4 MB</strong> và{" "}
+                <strong>{MAX_QUESTIONS_PER_FILE} câu hỏi/file</strong>.
               </p>
 
               <form onSubmit={handleFileUpload} noValidate className="mt-6 space-y-4">
@@ -1842,7 +1853,7 @@ export function TeacherUploadWizard({
                             </span>
                           </div>
                           <p className="mt-3 text-xs text-slate-500">
-                            Kéo thả file bộ câu hỏi Word (.docx) hoặc PDF (.pdf — tối đa 4 MB/tệp) vào đây hoặc bấm Chọn tệp.
+                            Chỉ nhận .docx, .pdf (câu hỏi + đáp án A, B, C, D; đáp án đúng in đậm hoặc gạch chân; tối đa 4 MB). VD: De-thi-TA1.docx.
                           </p>
                         </>
                       )}

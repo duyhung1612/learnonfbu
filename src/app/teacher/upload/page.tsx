@@ -95,7 +95,7 @@ export default async function TeacherUploadPage({
             Tải lên nội dung học tập &amp; bộ câu hỏi
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Chọn rõ loại nội dung trước khi tải lên: <strong>Bộ câu hỏi Word/PDF</strong> (tạo đề làm bài), <strong>Bài giảng PowerPoint (.pptx)</strong> (học sinh xem slide) hoặc <strong>Bài thực hành Excel (.xlsx)</strong> (học sinh xem bảng tính).
+            Chọn đúng 1 trong 3 loại nội dung bên dưới — mỗi thẻ ghi rõ định dạng file, nội dung cần có và kết quả sau khi tải lên.
           </p>
         </div>
 

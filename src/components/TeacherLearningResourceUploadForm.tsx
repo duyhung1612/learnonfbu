@@ -51,8 +51,8 @@ export function TeacherLearningResourceUploadForm({
   const acceptAttr = isPptx ? ".pptx" : ".xlsx";
   const kindTitle = isPptx ? "Bài giảng PowerPoint (.pptx)" : "Bài thực hành Excel (.xlsx)";
   const kindDesc = isPptx
-    ? "Học sinh trong lớp xem trực tiếp từng slide, chuyển slide và phóng to ngay trên web. Không phải bộ câu hỏi, không làm bài trên file này."
-    : "Học sinh trong lớp xem trực tiếp từng sheet bảng tính, cuộn và phóng to ngay trên web. Không phải bộ câu hỏi, không làm bài trên file này.";
+    ? "File là slide bài giảng, không cần câu hỏi, không cần đáp án. Sau khi đăng, học sinh chỉ xem slide trên web, không làm bài và không tải xuống."
+    : "File là bài thực hành mẫu, không cần câu hỏi, không cần đáp án. Sau khi đăng, học sinh chỉ xem sheet trên web, không làm bài và không tải xuống.";
 
   const [classId, setClassId] = useState(
     (defaultClassId && classes.some((c) => c.id === defaultClassId)
@@ -339,7 +339,11 @@ export function TeacherLearningResourceUploadForm({
                 <span>Chọn file {isPptx ? "PowerPoint (.pptx)" : "Excel (.xlsx)"}</span>
               </button>
               <p className="text-xs text-slate-500">
-                Chỉ chấp nhận <strong>{acceptAttr}</strong> (tối đa 15 MB). Hệ thống sẽ chuyển đổi 1 lần khi tải lên để học sinh xem nhanh trên web.
+                Chỉ chấp nhận <strong>{acceptAttr}</strong> (tối đa 15 MB).{" "}
+                {isPptx
+                  ? "File slide bài giảng — không cần câu hỏi/đáp án. VD: Bai-giang-Chuong1.pptx."
+                  : "File bài thực hành mẫu — không cần câu hỏi/đáp án. VD: Thuc-hanh-VLOOKUP.xlsx."}{" "}
+                Hệ thống chuyển đổi 1 lần để học sinh xem nhanh, không tải xuống.
               </p>
             </div>
           ) : (
