@@ -245,7 +245,7 @@ export function TeacherUploadWizard({
     fileName: string;
     fileType: string;
     fileSize: number;
-    sourceFileKey: string;
+    sourceFileKey: string | null;
   } | null>(null);
 
   const [questions, setQuestions] = useState<ParsedQuestion[]>([]);
@@ -600,7 +600,7 @@ export function TeacherUploadWizard({
         fileName: data.fileName,
         fileType: data.fileType,
         fileSize: data.fileSize,
-        sourceFileKey: data.sourceFileKey,
+        sourceFileKey: data.sourceFileKey ?? null,
       });
       setLastParsedSig(getFileSignature(selectedFile));
       setTitle(data.defaultTitle || "Bài kiểm tra mới");
@@ -617,11 +617,19 @@ export function TeacherUploadWizard({
       setStep4Confirmed(false);
       setPublishedExam(null);
       goToStep(2);
-      showToast(
-        `Đã tải lên ${parsedList.length} câu từ ${data.fileName}. Hãy duyệt phân loại từng phần/khoảng câu ở Bước 2 rồi chạy AI chuẩn hóa.`,
-        "ok",
-        "Bước 1 hoàn tất — Sang Bước 2"
-      );
+      if (data.storageWarning) {
+        showToast(
+          `Đã đọc ${parsedList.length} câu từ ${data.fileName}. ${data.storageWarning}`,
+          "warn",
+          "Đã sang Bước 2 (chưa lưu file gốc)"
+        );
+      } else {
+        showToast(
+          `Đã tải lên ${parsedList.length} câu từ ${data.fileName}. Hãy duyệt phân loại từng phần/khoảng câu ở Bước 2 rồi chạy AI chuẩn hóa.`,
+          "ok",
+          "Bước 1 hoàn tất — Sang Bước 2"
+        );
+      }
     } catch {
       const msg = "Lỗi kết nối máy chủ khi tải file lên.";
       setUploadFieldError(msg);

@@ -881,14 +881,14 @@ export async function normalizeClassifiedQuestions(params: {
       const reconValidCount = reconstructed.questions.filter(
         (q) => q.errors.length === 0
       ).length;
+      const reconBrokenCount = reconstructed.questions.length - reconValidCount;
 
       const shouldAdoptFullDoc =
-        reconstructed.questions.length > params.items.length &&
-          reconValidCount > inputValidCount ||
         reconValidCount > inputValidCount ||
         (inputBrokenCount > 0 &&
           reconstructed.questions.length >= params.items.length &&
-          reconValidCount >= inputValidCount);
+          reconValidCount >= inputValidCount &&
+          reconBrokenCount < inputBrokenCount);
 
       if (shouldAdoptFullDoc) {
         adoptedFullDocReconstruction = true;

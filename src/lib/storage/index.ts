@@ -134,6 +134,27 @@ function sanitizeFilename(filename: string): string {
   return filename.replace(/[^a-zA-Z0-9._-]/g, "_");
 }
 
+export class StorageUploadError extends Error {
+  statusCode?: number;
+  constructor(message: string, statusCode?: number) {
+    super(message);
+    this.name = "StorageUploadError";
+    this.statusCode = statusCode;
+  }
+}
+
+function extractStorageErrorStatus(err: unknown): number | undefined {
+  if (!err || typeof err !== "object") return undefined;
+  const obj = err as { statusCode?: unknown; status?: unknown };
+  for (const raw of [obj.statusCode, obj.status]) {
+    if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+    if (typeof raw === "string" && /^\d{3}$/.test(raw.trim())) {
+      return Number(raw.trim());
+    }
+  }
+  return undefined;
+}
+
 async function saveUploadedObjectFile(params: {
   objectKey: string;
   buffer: Buffer;
@@ -160,7 +181,13 @@ async function saveUploadedObjectFile(params: {
       });
 
     if (error) {
-      throw new Error(`${params.cloudErrorPrefix}: ${error.message}`);
+      const statusCode = extractStorageErrorStatus(error);
+      throw new StorageUploadError(
+        `${params.cloudErrorPrefix}${
+          statusCode ? ` (HTTP ${statusCode})` : ""
+        }: ${error.message}`,
+        statusCode
+      );
     }
     return `supabase://${sb.bucket}/${params.objectKey}`;
   }
@@ -320,9 +347,9 @@ export async function deleteUploadedStorageFile(fileKey: string): Promise<void> 
   await fs.unlink(resolved).catch(() => {});
 }
 
-export async function listDraftStorageEntries(): Promise<
-  Array<{ fileKey: string; updatedAtMs: number }>
-> {
+export async function listDraftStorageEntries(options?: {
+  excludeFolders?: ReadonlySet<string>;
+}): Promise<Array<{ fileKey: string; updatedAtMs: number }>> {
   const sb = getSupabaseConfig();
   if (sb) {
     const client = getSupabaseClient(sb.url, sb.key);
@@ -334,6 +361,7 @@ export async function listDraftStorageEntries(): Promise<
     const out: Array<{ fileKey: string; updatedAtMs: number }> = [];
     for (const folder of folders) {
       if (!folder.name.startsWith("draft-")) continue;
+      if (options?.excludeFolders?.has(folder.name)) continue;
       const { data: files } = await client.storage
         .from(sb.bucket)
         .list(`exams/${folder.name}`, { limit: 50 });
@@ -365,6 +393,7 @@ export async function listDraftStorageEntries(): Promise<
   }
   for (const entry of dirEntries) {
     if (!entry.isDirectory() || !entry.name.startsWith("draft-")) continue;
+    if (options?.excludeFolders?.has(entry.name)) continue;
     const draftDir = path.join(examsDir, entry.name);
     const files = await fs.readdir(draftDir).catch(() => [] as string[]);
     for (const fileName of files) {

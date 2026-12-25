@@ -4,6 +4,7 @@ import {
   detectSectionDirective,
   EXPLANATION_LINE_RE,
   HINT_LINE_RE,
+  isEmbeddedToeicSubQuestionNumber,
   isReadingClusterHeader,
   matchAnswerLine,
   PLAIN_NUMBER_LINE_RE,
@@ -270,6 +271,8 @@ export function preprocessMessyLines(
 
   let currentSection: QuestionKind = "MULTIPLE_CHOICE";
   let currentQNum = 0;
+  let currentQExplicitNum: number | null = null;
+  let currentQHasChoiceOrAnswer = false;
   let matchingBlockCreated = false;
   let matchingSawInlineAnswer = false;
   let detectedRawQuestionLines = 0;
@@ -325,6 +328,8 @@ export function preprocessMessyLines(
     changesForCurrentQ.clear();
     currentRawSnippet = [];
     inEmptyMetaHeaderBlock = false;
+    currentQExplicitNum = null;
+    currentQHasChoiceOrAnswer = false;
   };
 
   const pushChoiceOrTextLines = (rawText: string) => {
@@ -374,6 +379,9 @@ export function preprocessMessyLines(
       const cMatch = sub.match(/^\(?([A-Da-d])\)?\s*[.)]\s+(.+)$/);
       if (cMatch) {
         const upper = cMatch[1].toUpperCase() as ChoiceLabel;
+        if (currentQNum > 0 && !inEmptyMetaHeaderBlock && currentSection !== "ESSAY" && currentSection !== "MATCHING") {
+          currentQHasChoiceOrAnswer = true;
+        }
         if (sub !== `${upper}. ${cMatch[2]}` && currentQNum > 0) {
           changesForCurrentQ.add(`Chuẩn hóa ký hiệu lựa chọn → "${upper}."`);
         }
@@ -582,6 +590,7 @@ export function preprocessMessyLines(
         : null;
     if (ansMeta || otherMeta) {
       const metaVal = ansMeta ? ansMeta.rawValue : (otherMeta?.[1] || "").trim();
+      if (ansMeta && currentQNum > 0) currentQHasChoiceOrAnswer = true;
       inEmptyMetaHeaderBlock = metaVal.length === 0;
       pushChoiceOrTextLines(line);
       continue;
@@ -606,31 +615,54 @@ export function preprocessMessyLines(
         ? line.match(QUESTION_HEADER_RE)
         : null;
     const blockSubBulletsInMeta = inEmptyMetaHeaderBlock && !justSawBlankLine;
-    const plainNumCandidate =
+    const plainNumCandidate: RegExpMatchArray | null =
       !stdMatch && !blockSubBulletsInMeta
         ? line.match(PLAIN_NUMBER_LINE_RE)
         : null;
-    const plainNumValid =
-      plainNumCandidate &&
+    // Khi một khối "Câu N:" (vd: "Câu 1: PART 7 - TEST 01 - Questions 147-148", kể cả Câu 100–108)
+    // chưa có lựa chọn/đáp án và bên trong chứa câu gốc đánh số TOEIC (147., 148., ...)
+    // nằm trong phạm vi Questions X-Y hoặc lớn hơn số câu hiện tại đáng kể (>= 100),
+    // giữ nguyên trong thân Câu N thay vì tách thành 1 câu rỗng + 1 câu trùng.
+    const plainNumVal: number = plainNumCandidate
+      ? Number(plainNumCandidate[1])
+      : 0;
+    const isEmbeddedToeicSubNumber: boolean =
+      plainNumCandidate !== null &&
+      isEmbeddedToeicSubQuestionNumber({
+        explicitHeaderNum: currentQExplicitNum,
+        candidateNum: plainNumVal,
+        hasChoiceOrAnswer: currentQHasChoiceOrAnswer,
+        questionType: currentSection,
+        headerScopeText: currentRawSnippet.join(" "),
+      });
+    const plainNumValid: boolean =
+      Boolean(plainNumCandidate) &&
+      !isEmbeddedToeicSubNumber &&
       (hasUpcomingChoices ||
         hasUpcomingAnswer ||
-        (Boolean(plainNumCandidate[2]?.trim()) &&
+        (Boolean(plainNumCandidate?.[2]?.trim()) &&
           (currentSection === "LISTENING" || /___|…|\.\.\./.test(line))));
 
-    const looseQMatch =
+    // Tránh bắt nhầm số điện thoại kiểu "(02) 5550 8899" thành câu hỏi mới
+    const looksLikePhoneNumberLine: boolean =
+      /^\(\d{2,4}\)\s*\d[\d\s\-]{5,}$/.test(line);
+
+    const looseQMatch: RegExpMatchArray | null =
       !stdMatch && !blockSubBulletsInMeta
         ? (!isReadingClusterHeader(line)
             ? line.match(/^(?:bài|sentence|item)\s*(\d+)\s*[:.)\-–]\s*(.+)$/i)
             : null) ||
           line.match(/^#(\d+)\s*[.):\-–]\s*(.+)$/) ||
-          line.match(/^[\[(](\d+)[\])]\s*(.+)$/) ||
+          (!looksLikePhoneNumberLine && (hasUpcomingChoices || hasUpcomingAnswer)
+            ? line.match(/^[\[(](\d+)[\])]\s*(.+)$/)
+            : null) ||
           (plainNumValid ? plainNumCandidate : null) ||
           (hasUpcomingChoices || hasUpcomingAnswer
             ? line.match(/^(\d{1,3})\s*,\s+(.+)$/)
             : null)
         : null;
 
-    const qMatch = stdMatch || looseQMatch;
+    const qMatch: RegExpMatchArray | null = stdMatch || looseQMatch;
     if (
       qMatch &&
       !/^\d+\s*[–\-]\s*[A-Z]\b/.test(line)
@@ -642,7 +674,10 @@ export function preprocessMessyLines(
       currentQNum++;
       detectedRawQuestionLines++;
       sectionCounters[currentSection]++;
-      const rawNum = Number(qMatch[1]);
+      const rawNum: number = Number(qMatch[1]);
+      currentQExplicitNum =
+        stdMatch && Number.isFinite(rawNum) && rawNum > 0 ? rawNum : null;
+      currentQHasChoiceOrAnswer = false;
       metaByOrder.set(currentQNum, {
         rawNum: Number.isFinite(rawNum) && rawNum > 0 ? rawNum : null,
         section: currentSection,

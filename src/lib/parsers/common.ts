@@ -1039,6 +1039,42 @@ function matchesParentheticalToChoice(
   return a === b || b.includes(a) || a.includes(b);
 }
 
+export function isEmbeddedToeicSubQuestionNumber(params: {
+  explicitHeaderNum: number | null | undefined;
+  candidateNum: number;
+  hasChoiceOrAnswer: boolean;
+  questionType: QuestionKind;
+  headerScopeText: string;
+}): boolean {
+  if (
+    params.explicitHeaderNum === null ||
+    params.explicitHeaderNum === undefined ||
+    params.hasChoiceOrAnswer
+  ) {
+    return false;
+  }
+  if (params.questionType === "ESSAY" || params.questionType === "MATCHING") {
+    return false;
+  }
+  if (!Number.isFinite(params.candidateNum) || params.candidateNum <= 0) {
+    return false;
+  }
+  const rangeMatch = params.headerScopeText.match(
+    /questions?\s*(\d{1,3})\s*[-–—]\s*(\d{1,3})/i
+  );
+  if (rangeMatch) {
+    const rStart = Number(rangeMatch[1]);
+    const rEnd = Number(rangeMatch[2]);
+    if (params.candidateNum >= rStart && params.candidateNum <= rEnd) {
+      return true;
+    }
+  }
+  return (
+    params.candidateNum >= 100 &&
+    params.candidateNum > params.explicitHeaderNum + 20
+  );
+}
+
 /**
  * Parse mảng dòng văn bản hỗ trợ 5 phần: Trắc nghiệm, Bài đọc, Tự luận (EN→VI / VI→EN / Viết lại câu),
  * Nghe (Listening) và Matching (Nối từ với định nghĩa). Hoàn toàn tương thích ngược với đề chuẩn truyền thống.
@@ -1075,6 +1111,7 @@ export function parseQuestionTextLines(
   type RawBlock = {
     sourceLabel: string;
     rawNumber?: number;
+    openedByExplicitHeader?: boolean;
     initialContent: string;
     questionType: QuestionKind;
     essaySubtype?: EssaySubtypeKind;
@@ -1199,18 +1236,33 @@ export function parseQuestionTextLines(
       continue;
     }
 
-    const qMatch = line.match(QUESTION_HEADER_RE);
-    const plainNumMatch = !qMatch
+    const qMatch: RegExpMatchArray | null = line.match(QUESTION_HEADER_RE);
+    const rawPlainNumMatch: { num: string; rest: string } | null = !qMatch
       ? looksLikePlainNumberQuestionStart(lines, i, activeType)
       : null;
+    const isEmbeddedPlainNumInsideExplicitBlock: boolean =
+      rawPlainNumMatch !== null &&
+      current !== null &&
+      Boolean(current.openedByExplicitHeader) &&
+      isEmbeddedToeicSubQuestionNumber({
+        explicitHeaderNum: current.rawNumber,
+        candidateNum: Number(rawPlainNumMatch.num),
+        hasChoiceOrAnswer: current.bodyLines.some(
+          (b) => isChoiceLineCandidate(b) || Boolean(matchAnswerLine(b))
+        ),
+        questionType: current.questionType,
+        headerScopeText: `${current.initialContent} ${current.bodyLines.join(" ")}`,
+      });
+    const plainNumMatch: { num: string; rest: string } | null =
+      isEmbeddedPlainNumInsideExplicitBlock ? null : rawPlainNumMatch;
 
     if (qMatch || plainNumMatch) {
       skippingTrailingSummarySection = false;
       capturingPassageHeader = false;
       flushCurrentBlock();
 
-      const num = qMatch ? qMatch[1] : plainNumMatch!.num;
-      const rawAfterNum = qMatch ? qMatch[2] || "" : plainNumMatch!.rest;
+      const num: string = qMatch ? qMatch[1] : plainNumMatch!.num;
+      const rawAfterNum: string = qMatch ? qMatch[2] || "" : plainNumMatch!.rest;
       const { cleaned, tagType, tagSubtype } =
         stripInlineQuestionTags(rawAfterNum);
       const qType = tagType || activeType;
@@ -1252,6 +1304,7 @@ export function parseQuestionTextLines(
       current = {
         sourceLabel: options?.sourceLabelOverride || `Câu ${num}`,
         rawNumber: Number(num) || undefined,
+        openedByExplicitHeader: Boolean(qMatch),
         initialContent,
         questionType: qType,
         essaySubtype: eSubtype,

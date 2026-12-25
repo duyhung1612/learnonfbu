@@ -98,11 +98,19 @@ export async function extractRawTextLines(params: {
     }
     const htmlRes = await mammoth.convertToHtml({ buffer: params.buffer });
     const html = htmlRes.value || "";
-    // Đánh dấu nhẹ các đáp án được giáo viên in đậm/gạch chân (chỉ dùng làm gợi ý, không tự ý bịa nếu mơ hồ)
+    // Đánh dấu nhẹ các đáp án được giáo viên in đậm/gạch chân (chỉ dùng làm gợi ý, không tự ý bịa nếu mơ hồ).
+    // Hỗ trợ câu dài (>120 ký tự), thẻ lồng bên trong (<em>, <i>, <span>) và kiểu "B. <strong>toàn bộ đáp án</strong>".
     const annotated = html
       .replace(
-        /<(?:strong|b|u)\b[^>]*>\s*([A-D]\s*[.)][^<]{0,120})\s*<\/(?:strong|b|u)>/gi,
-        (_, inner) => ` ${inner} ${AI_CHOICE_HINT_TOKEN} `
+        /<(strong|b|u)\b[^>]*>(\s*[A-D]\s*[.)](?:(?!<\/?(?:p|li|tr|td|th|h[1-6]|div|br)\b)[\s\S]){0,500}?)<\/\1>/gi,
+        (_, _tag, inner: string) => ` ${inner} ${AI_CHOICE_HINT_TOKEN} `
+      )
+      .replace(
+        /(<(?:p|li|td|th|h[1-6]|div)\b[^>]*>\s*[A-D]\s*[.)]\s*)<(strong|b|u)\b[^>]*>((?:(?!<\/?(?:p|li|tr|td|th|h[1-6]|div|br)\b)[\s\S]){1,500}?)<\/\2>(\s*(?:<\/(?:p|li|td|th|h[1-6]|div)>))/gi,
+        (full, prefix: string, _tag: string, inner: string, suffix: string) =>
+          full.includes(AI_CHOICE_HINT_TOKEN)
+            ? full
+            : `${prefix}${inner} ${AI_CHOICE_HINT_TOKEN}${suffix}`
       )
       .replace(/<\/(p|li|tr|h[1-6]|div)>/gi, "\n")
       .replace(/<br\s*\/?>/gi, "\n")

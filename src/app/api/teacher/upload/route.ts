@@ -9,7 +9,7 @@ import {
   parseUploadedExamFile,
   validateExamFileMagicBytes,
 } from "@/lib/parsers";
-import { saveUploadedSourceFile } from "@/lib/storage";
+import { saveUploadedSourceFile, StorageUploadError } from "@/lib/storage";
 import { validateZipBufferSafety } from "@/lib/parsers/zip-safety";
 import { sweepExpiredDraftFilesThrottled } from "@/lib/storage/cleanup";
 import {
@@ -127,16 +127,30 @@ export async function POST(request: Request) {
       );
     }
 
+    let sourceFileKey: string | null = null;
+    let storageWarning: string | null = null;
     const draftKeyId = `draft-${guard.user.id}-${crypto.randomUUID()}`;
-    const sourceFileKey = await saveUploadedSourceFile({
-      examId: draftKeyId,
-      originalName: file.name,
-      buffer,
-      contentType: file.type || "application/octet-stream",
-    });
-    after(async () => {
-      await sweepExpiredDraftFilesThrottled().catch(() => {});
-    });
+    try {
+      sourceFileKey = await saveUploadedSourceFile({
+        examId: draftKeyId,
+        originalName: file.name,
+        buffer,
+        contentType: file.type || "application/octet-stream",
+      });
+      after(async () => {
+        await sweepExpiredDraftFilesThrottled().catch(() => {});
+      });
+    } catch (storageErr) {
+      const statusCode =
+        storageErr instanceof StorageUploadError
+          ? storageErr.statusCode
+          : undefined;
+      console.error("Teacher upload storage error:", storageErr);
+      storageWarning =
+        statusCode === 402
+          ? "Đã đọc câu hỏi thành công, nhưng kho lưu trữ file gốc (Supabase Storage) đang tạm bị giới hạn HTTP 402 (cần quản trị viên kiểm tra hạn mức/gói Supabase). Bạn vẫn có thể duyệt, chuẩn hóa AI và xuất bản bài kiểm tra; riêng nút tải lại file gốc sẽ tạm không khả dụng."
+          : "Đã đọc câu hỏi thành công, nhưng tạm thời chưa lưu được bản sao file gốc lên Cloud Storage. Bạn vẫn có thể duyệt, chuẩn hóa AI và xuất bản bài kiểm tra; riêng nút tải lại file gốc sẽ tạm không khả dụng.";
+    }
 
     // Giữ nguyên dấu gạch ngang (-) trong tên file, nhưng tự bỏ hậu tố "Learn on FBU" nếu tên file nguồn chứa tên web
     const baseTitle = file.name
@@ -146,14 +160,19 @@ export async function POST(request: Request) {
       .replace(/\s{2,}/g, " ")
       .trim();
 
+    const warnings = storageWarning
+      ? [...parseResult.warnings, storageWarning]
+      : parseResult.warnings;
+
     return NextResponse.json({
       fileName: file.name,
       fileType: parseResult.fileType,
       fileSize: file.size,
       sourceFileKey,
+      storageWarning,
       defaultTitle: baseTitle || "Bài kiểm tra mới",
       questions: parseResult.questions,
-      warnings: parseResult.warnings,
+      warnings,
       aiReport: parseResult.aiReport ?? null,
     });
   } catch (err) {
