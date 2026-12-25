@@ -852,6 +852,9 @@ model AppSetting {
   googleFormAutoCreateEnabled Boolean  @default(true)
   googleFormAutoPausedAt      DateTime?
   googleFormAutoPauseReason   String?
+  promoToeicAutoEnabled       Boolean   @default(true)
+  promoToeicAutoPausedAt      DateTime?
+  promoToeicAutoPauseReason   String?
   classCardThemeGlobal        Json?
   leaderboardTheme            Json?
   profileCheckEnabled         Boolean   @default(true)

@@ -1,0 +1,4 @@
+ALTER TABLE "AppSetting"
+  ADD COLUMN IF NOT EXISTS "promoToeicAutoEnabled" BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS "promoToeicAutoPausedAt" TIMESTAMP(3),
+  ADD COLUMN IF NOT EXISTS "promoToeicAutoPauseReason" TEXT;

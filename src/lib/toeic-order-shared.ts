@@ -10,6 +10,21 @@ export const TOEIC_PROMO_BANNER_TEXT =
   "TOEIC Chủ nhật thi rồi — ôn cấp tốc Part 5, Part 6, Part 7 chỉ 30.000đ, đăng ký Form, quét QR là tự vào lớp";
 export const TOEIC_PROMO_SLOGAN_TEXT =
   "Chủ nhật thi TOEIC — ôn đúng Part 5, 6, 7, vào lớp trong vài phút";
+export const TOEIC_PROMO_DEDUP_PREFIX = "promo_toeic_k12_202612:";
+export const TOEIC_PROMO_SUBJECT =
+  "Ôn cấp tốc TOEIC Part 5, 6, 7 trước kỳ thi Chủ nhật — Learn on FBU";
+export const TOEIC_PROMO_EMAIL_TITLE =
+  "Lớp ôn cấp tốc TOEIC 30.000đ — Chủ nhật thi";
+export const TOEIC_PROMO_EMAIL_PARAGRAPHS = [
+  "Chủ nhật này thi TOEIC rồi — nếu bạn cần ôn cấp tốc, lớp TOEIC trên Learn on FBU hiện mở với học phí 30.000đ.",
+  "Trong lớp đã có sẵn bộ luyện tập TOEIC Part 5, Part 6 (64 câu) và Part 7 (108 câu) để bạn ôn trực tiếp, chấm điểm tức thì và xem lời giải chi tiết.",
+  "Cách vào lớp tự động: (1) Điền Google Form TOEIC bên dưới trước -> (2) Web gửi Gmail kèm mã QR riêng đúng 30.000đ -> (3) Quét QR chuyển khoản và giữ nguyên nội dung chuyển khoản (không sửa mã đơn) -> (4) SePay khớp mã đơn sẽ tự tạo/kích hoạt tài khoản, tự duyệt vào lớp TOEIC và gửi thông tin đăng nhập qua Gmail.",
+  "Lưu ý: Hãy điền đúng Gmail đang dùng và không tự chuyển khoản khi chưa nhận Gmail QR riêng.",
+] as const;
+export const TOEIC_PROMO_EMAIL_CTA_LABEL =
+  "Link Google Form đăng ký lớp TOEIC (30.000đ)";
+export const TOEIC_PROMO_EMAIL_FOOTER =
+  "Cần hỗ trợ nhanh, bạn nhắn Zalo CSKH Learn on FBU: 0356458178.";
 
 export type ToeicOrderStatus =
   | "WAITING_PAYMENT"

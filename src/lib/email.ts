@@ -22,6 +22,7 @@ import {
   evaluateGmailBudget,
   formatQueuedErrorDetail,
   getEmailPriority,
+  isGmailAuthOrLockError,
   isNotificationEmailEvent,
   parseQueuedErrorDetail,
   redactPotentialSecrets,
@@ -29,6 +30,15 @@ import {
   selectPrioritizedQueueRows,
   type GmailWarningLevel,
 } from "@/lib/email-queue-policy";
+import {
+  TOEIC_FORM_URL,
+  TOEIC_PROMO_DEDUP_PREFIX,
+  TOEIC_PROMO_EMAIL_CTA_LABEL,
+  TOEIC_PROMO_EMAIL_FOOTER,
+  TOEIC_PROMO_EMAIL_PARAGRAPHS,
+  TOEIC_PROMO_EMAIL_TITLE,
+  TOEIC_PROMO_SUBJECT,
+} from "@/lib/toeic-order-shared";
 
 const DEFAULT_BATCH_DAYS = 20;
 const SENDING_LOCK_STALE_MS = 2 * 60 * 1000;
@@ -4606,4 +4616,586 @@ export async function sendToeicAlreadyEnrolledEmail(params: {
     html: built.html,
     text: built.text,
   });
+}
+
+/* ============================================================================
+ * HÀNG ĐỢI GỬI NGẦM QUẢNG BÁ LỚP TOEIC (AN TOÀN, CHỐNG TRÙNG, TỰ DỪNG KHI LỖI)
+ * ============================================================================ */
+
+const TOEIC_PROMO_TYPO_DOMAIN_RE =
+  /^(?:gmail\.con|gmai\.com|gmial\.com|gamil\.com|gnail\.com|gmal\.com|gmaill\.com|gmil\.com|gmail\.co|yaho\.com|yahoo\.con|hotmai\.com|outlook\.con|iclod\.com)$/i;
+const TOEIC_PROMO_MAX_PERMANENT_BOUNCES = 5;
+
+export interface ToeicPromoQueueStats {
+  autoEnabled: boolean;
+  autoPausedAt: string | null;
+  autoPauseReason: string | null;
+  sentCount: number;
+  queuedCount: number;
+  sendingCount: number;
+  permanentFailedCount: number;
+  skippedCount: number;
+  failedCount: number;
+  sentEmails: string[];
+  permanentFailedEmails: string[];
+  sent1h: number;
+  sent24h: number;
+  pendingHighCount: number;
+  dailyLimit: number;
+  hourlyLimit: number;
+  budgetReason: string | null;
+}
+
+export async function getToeicPromoAutoState(): Promise<{
+  enabled: boolean;
+  pausedAt: string | null;
+  pauseReason: string | null;
+}> {
+  try {
+    const row = await prisma.appSetting.findUnique({
+      where: { id: "default" },
+      select: {
+        promoToeicAutoEnabled: true,
+        promoToeicAutoPausedAt: true,
+        promoToeicAutoPauseReason: true,
+      },
+    });
+    if (!row) {
+      return { enabled: true, pausedAt: null, pauseReason: null };
+    }
+    return {
+      enabled: row.promoToeicAutoEnabled,
+      pausedAt: row.promoToeicAutoPausedAt
+        ? row.promoToeicAutoPausedAt.toISOString()
+        : null,
+      pauseReason: row.promoToeicAutoPauseReason?.trim() || null,
+    };
+  } catch {
+    return { enabled: false, pausedAt: null, pauseReason: "Chưa đồng bộ cột promoToeicAutoEnabled trên DB." };
+  }
+}
+
+export async function setToeicPromoAutoState(params: {
+  enabled: boolean;
+  reason?: string | null;
+}): Promise<void> {
+  const cleanReason = params.reason ? redactPotentialSecrets(params.reason).slice(0, 500) : null;
+  await prisma.appSetting.upsert({
+    where: { id: "default" },
+    create: {
+      id: "default",
+      promoToeicAutoEnabled: params.enabled,
+      promoToeicAutoPausedAt: params.enabled ? null : new Date(),
+      promoToeicAutoPauseReason: params.enabled ? null : cleanReason,
+    },
+    update: {
+      promoToeicAutoEnabled: params.enabled,
+      promoToeicAutoPausedAt: params.enabled ? null : new Date(),
+      promoToeicAutoPauseReason: params.enabled ? null : cleanReason,
+    },
+  });
+}
+
+export async function getToeicPromoQueueStats(): Promise<ToeicPromoQueueStats> {
+  const [autoState, budget, rows] = await Promise.all([
+    getToeicPromoAutoState(),
+    getGmailUsageBudget(),
+    prisma.emailNotificationLog
+      .findMany({
+        where: {
+          eventType: "PROMO_TOEIC",
+          dedupKey: { startsWith: TOEIC_PROMO_DEDUP_PREFIX },
+        },
+        select: { toEmail: true, status: true },
+      })
+      .catch(() => []),
+  ]);
+
+  let sentCount = 0;
+  let queuedCount = 0;
+  let sendingCount = 0;
+  let permanentFailedCount = 0;
+  let skippedCount = 0;
+  let failedCount = 0;
+  const sentEmails: string[] = [];
+  const permanentFailedEmails: string[] = [];
+
+  for (const r of rows) {
+    const email = r.toEmail.trim().toLowerCase();
+    switch (r.status) {
+      case "SENT":
+        sentCount += 1;
+        sentEmails.push(email);
+        break;
+      case "QUEUED":
+        queuedCount += 1;
+        break;
+      case "SENDING":
+        sendingCount += 1;
+        break;
+      case "PERMANENT_FAILURE":
+        permanentFailedCount += 1;
+        permanentFailedEmails.push(email);
+        break;
+      case "SKIPPED":
+        skippedCount += 1;
+        break;
+      default:
+        failedCount += 1;
+        break;
+    }
+  }
+
+  return {
+    autoEnabled: autoState.enabled,
+    autoPausedAt: autoState.pausedAt,
+    autoPauseReason: autoState.pauseReason,
+    sentCount,
+    queuedCount,
+    sendingCount,
+    permanentFailedCount,
+    skippedCount,
+    failedCount,
+    sentEmails,
+    permanentFailedEmails,
+    sent1h: budget.sent1h,
+    sent24h: budget.sent24h,
+    pendingHighCount: budget.pendingHighCount,
+    dailyLimit: budget.dailyLimit,
+    hourlyLimit: budget.hourlyLimit,
+    budgetReason: budget.reason ?? null,
+  };
+}
+
+export async function enqueueToeicPromoRecipients(
+  recipients: Array<{ email: string; userId?: string | null }>
+): Promise<{
+  enqueued: number;
+  skippedInvalid: number;
+  skippedDuplicate: number;
+}> {
+  const seen = new Set<string>();
+  const toInsert: Array<{
+    dedupKey: string;
+    eventType: string;
+    userId: string | null;
+    toEmail: string;
+    subject: string;
+    status: string;
+  }> = [];
+  let skippedInvalid = 0;
+  let skippedDuplicate = 0;
+
+  for (const item of recipients) {
+    const cleanEmail = normalizeOptionalEmail(item.email);
+    if (!cleanEmail) {
+      skippedInvalid += 1;
+      continue;
+    }
+    const domain = cleanEmail.split("@")[1] || "";
+    if (TOEIC_PROMO_TYPO_DOMAIN_RE.test(domain)) {
+      skippedInvalid += 1;
+      continue;
+    }
+    if (seen.has(cleanEmail)) {
+      skippedDuplicate += 1;
+      continue;
+    }
+    seen.add(cleanEmail);
+    toInsert.push({
+      dedupKey: `${TOEIC_PROMO_DEDUP_PREFIX}${cleanEmail}`,
+      eventType: "PROMO_TOEIC",
+      userId: item.userId?.trim() || null,
+      toEmail: cleanEmail,
+      subject: TOEIC_PROMO_SUBJECT,
+      status: "QUEUED",
+    });
+  }
+
+  if (toInsert.length === 0) {
+    return { enqueued: 0, skippedInvalid, skippedDuplicate };
+  }
+
+  const res = await prisma.emailNotificationLog.createMany({
+    data: toInsert,
+    skipDuplicates: true,
+  });
+
+  return {
+    enqueued: res.count,
+    skippedInvalid,
+    skippedDuplicate: skippedDuplicate + (toInsert.length - res.count),
+  };
+}
+
+export async function processToeicPromoQueueBatch(options?: {
+  maxItems?: number;
+  delayMs?: number;
+}): Promise<{
+  checked: number;
+  sent: number;
+  skipped: number;
+  permanentFailed: number;
+  failed: number;
+  deferredByBudget: boolean;
+  budgetReason?: string;
+  paused: boolean;
+  autoPaused: boolean;
+  pauseReason?: string;
+  lastRawError?: string;
+  remainingQueued: number;
+}> {
+  const maxItems = Math.min(6, Math.max(1, Math.floor(options?.maxItems ?? 4)));
+  const delayMs = Math.max(0, Math.min(10_000, Math.floor(options?.delayMs ?? 3000)));
+
+  const autoState = await getToeicPromoAutoState();
+  if (!autoState.enabled) {
+    const remainingQueued = await prisma.emailNotificationLog
+      .count({
+        where: {
+          eventType: "PROMO_TOEIC",
+          dedupKey: { startsWith: TOEIC_PROMO_DEDUP_PREFIX },
+          status: "QUEUED",
+        },
+      })
+      .catch(() => 0);
+    return {
+      checked: 0,
+      sent: 0,
+      skipped: 0,
+      permanentFailed: 0,
+      failed: 0,
+      deferredByBudget: false,
+      paused: true,
+      autoPaused: false,
+      pauseReason: autoState.pauseReason || "Chiến dịch gửi ngầm đang tạm dừng.",
+      remainingQueued,
+    };
+  }
+
+  if (!isEmailTransportConfigured()) {
+    return {
+      checked: 0,
+      sent: 0,
+      skipped: 0,
+      permanentFailed: 0,
+      failed: 0,
+      deferredByBudget: false,
+      paused: true,
+      autoPaused: false,
+      pauseReason: "Chưa cấu hình GMAIL_USER / GMAIL_APP_PASSWORD trên máy chủ.",
+      remainingQueued: 0,
+    };
+  }
+
+  // Không tự gửi lại các dòng SENDING để đảm bảo tuyệt đối 0% nguy cơ gửi trùng nếu SMTP đã đi trước khi timeout
+  const rows = await prisma.emailNotificationLog.findMany({
+    where: {
+      eventType: "PROMO_TOEIC",
+      dedupKey: { startsWith: TOEIC_PROMO_DEDUP_PREFIX },
+      status: "QUEUED",
+    },
+    orderBy: { createdAt: "asc" },
+    take: maxItems,
+    select: {
+      id: true,
+      dedupKey: true,
+      userId: true,
+      toEmail: true,
+      subject: true,
+    },
+  });
+
+  if (rows.length === 0) {
+    return {
+      checked: 0,
+      sent: 0,
+      skipped: 0,
+      permanentFailed: 0,
+      failed: 0,
+      deferredByBudget: false,
+      paused: false,
+      autoPaused: false,
+      remainingQueued: 0,
+    };
+  }
+
+  let totalPermanentFailures = await prisma.emailNotificationLog
+    .count({
+      where: {
+        eventType: "PROMO_TOEIC",
+        dedupKey: { startsWith: TOEIC_PROMO_DEDUP_PREFIX },
+        status: "PERMANENT_FAILURE",
+      },
+    })
+    .catch(() => 0);
+
+  if (totalPermanentFailures >= TOEIC_PROMO_MAX_PERMANENT_BOUNCES) {
+    const reason = `Tự tạm dừng: chiến dịch đã có ${totalPermanentFailures} email sai/trả về vĩnh viễn (>= ${TOEIC_PROMO_MAX_PERMANENT_BOUNCES}).`;
+    await setToeicPromoAutoState({ enabled: false, reason });
+    const remainingQueued = await prisma.emailNotificationLog
+      .count({
+        where: {
+          eventType: "PROMO_TOEIC",
+          dedupKey: { startsWith: TOEIC_PROMO_DEDUP_PREFIX },
+          status: "QUEUED",
+        },
+      })
+      .catch(() => rows.length);
+    return {
+      checked: 0,
+      sent: 0,
+      skipped: 0,
+      permanentFailed: 0,
+      failed: 0,
+      deferredByBudget: false,
+      paused: true,
+      autoPaused: true,
+      pauseReason: reason,
+      remainingQueued,
+    };
+  }
+
+  const initialBudget = await getGmailUsageBudget();
+  if (!initialBudget.allowLow) {
+    const remainingQueued = await prisma.emailNotificationLog
+      .count({
+        where: {
+          eventType: "PROMO_TOEIC",
+          dedupKey: { startsWith: TOEIC_PROMO_DEDUP_PREFIX },
+          status: "QUEUED",
+        },
+      })
+      .catch(() => rows.length);
+    return {
+      checked: 0,
+      sent: 0,
+      skipped: 0,
+      permanentFailed: 0,
+      failed: 0,
+      deferredByBudget: true,
+      budgetReason: initialBudget.reason,
+      paused: false,
+      autoPaused: false,
+      remainingQueued,
+    };
+  }
+
+  const support = await getSupportContactLine();
+  const pooledGmail = createGmailTransporter({ pooled: true });
+
+  let trackedSent1m = initialBudget.sent1m;
+  let trackedSent1h = initialBudget.sent1h;
+  let trackedSent24h = initialBudget.sent24h;
+  const trackedPendingHigh = initialBudget.pendingHighCount;
+
+  let checked = 0;
+  let sent = 0;
+  let skipped = 0;
+  let permanentFailed = 0;
+  let failed = 0;
+  let deferredByBudget = false;
+  let budgetReason: string | undefined;
+  let autoPaused = false;
+  let pauseReason: string | undefined;
+  let lastRawError: string | undefined;
+
+  try {
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const budget = evaluateGmailBudget({
+        sent1m: trackedSent1m,
+        sent1h: trackedSent1h,
+        sent24h: trackedSent24h,
+        pendingHighCount: trackedPendingHigh,
+      });
+      if (!budget.allowLow) {
+        deferredByBudget = true;
+        budgetReason = budget.reason;
+        break;
+      }
+
+      const cleanEmail = normalizeOptionalEmail(row.toEmail);
+      const domain = cleanEmail?.split("@")[1] || "";
+      if (
+        !cleanEmail ||
+        TOEIC_PROMO_TYPO_DOMAIN_RE.test(domain) ||
+        (await hasPermanentBounce(cleanEmail))
+      ) {
+        const reason = !cleanEmail || TOEIC_PROMO_TYPO_DOMAIN_RE.test(domain)
+          ? "Địa chỉ Gmail sai định dạng hoặc gõ nhầm đuôi."
+          : "Địa chỉ Gmail đã lỗi vĩnh viễn trước đó, bỏ qua để bảo vệ Gmail.";
+        await prisma.emailNotificationLog.updateMany({
+          where: { id: row.id, status: "QUEUED" },
+          data: { status: "PERMANENT_FAILURE", errorDetail: reason },
+        });
+        permanentFailed += 1;
+        totalPermanentFailures += 1;
+        checked += 1;
+        if (totalPermanentFailures >= TOEIC_PROMO_MAX_PERMANENT_BOUNCES) {
+          pauseReason = `Tự tạm dừng: đã gặp ${totalPermanentFailures} email sai/trả về vĩnh viễn (>= ${TOEIC_PROMO_MAX_PERMANENT_BOUNCES}).`;
+          await setToeicPromoAutoState({ enabled: false, reason: pauseReason });
+          autoPaused = true;
+          break;
+        }
+        continue;
+      }
+
+      // Khóa nguyên tử chống 2 lượt lịch nền gửi trùng cùng 1 địa chỉ
+      const claimed = await prisma.emailNotificationLog.updateMany({
+        where: { id: row.id, status: "QUEUED" },
+        data: { status: "SENDING", createdAt: new Date() },
+      });
+      if (claimed.count !== 1) {
+        continue;
+      }
+
+      checked += 1;
+
+      let greetingName = "";
+      let unsubscribeUrl: string | undefined;
+      if (row.userId) {
+        const user = await prisma.user.findUnique({
+          where: { id: row.userId },
+          select: {
+            fullName: true,
+            emailNotificationsEnabled: true,
+            enrollments: {
+              where: {
+                approvalStatus: "APPROVED",
+                class: { code: "TOEIC" },
+              },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        });
+        if (user && !user.emailNotificationsEnabled) {
+          await prisma.emailNotificationLog.update({
+            where: { id: row.id },
+            data: {
+              status: "SKIPPED",
+              errorDetail: "Sinh viên đã ngừng nhận email thông báo.",
+            },
+          });
+          skipped += 1;
+          continue;
+        }
+        if (user && user.enrollments.length > 0) {
+          await prisma.emailNotificationLog.update({
+            where: { id: row.id },
+            data: {
+              status: "SKIPPED",
+              errorDetail: "Sinh viên đã ở trong lớp TOEIC rồi.",
+            },
+          });
+          skipped += 1;
+          continue;
+        }
+        greetingName = user?.fullName?.trim() || "";
+        unsubscribeUrl = buildNotificationUnsubscribeUrl(row.userId, cleanEmail);
+      }
+
+      const built = buildSupportEmailPair({
+        subject: TOEIC_PROMO_SUBJECT,
+        greeting: greetingName ? `Chào ${greetingName},` : "Chào bạn,",
+        paragraphs: [TOEIC_PROMO_EMAIL_TITLE, ...TOEIC_PROMO_EMAIL_PARAGRAPHS],
+        linkLabel: TOEIC_PROMO_EMAIL_CTA_LABEL,
+        linkUrl: TOEIC_FORM_URL,
+        footerNote: TOEIC_PROMO_EMAIL_FOOTER,
+        supportZaloPhone: support.zaloPhone,
+        senderEmail: support.senderEmail,
+        unsubscribeUrl,
+      });
+
+      const delivery = await deliverRawEmail({
+        to: cleanEmail,
+        subject: built.subject,
+        html: built.html,
+        text: built.text,
+        unsubscribeUrl,
+        sharedGmail: pooledGmail,
+      });
+
+      if (delivery.ok) {
+        await prisma.emailNotificationLog.update({
+          where: { id: row.id },
+          data: { status: "SENT", errorDetail: null },
+        });
+        sent += 1;
+        trackedSent1m += 1;
+        trackedSent1h += 1;
+        trackedSent24h += 1;
+        if (i < rows.length - 1 && delayMs > 0) {
+          await sleep(delayMs);
+        }
+        continue;
+      }
+
+      const rawError = redactPotentialSecrets(delivery.error || delivery.status).slice(0, 500);
+      lastRawError = rawError;
+
+      if (delivery.isPermanentFailure) {
+        await prisma.emailNotificationLog.update({
+          where: { id: row.id },
+          data: { status: "PERMANENT_FAILURE", errorDetail: rawError },
+        });
+        permanentFailed += 1;
+        totalPermanentFailures += 1;
+        if (totalPermanentFailures >= TOEIC_PROMO_MAX_PERMANENT_BOUNCES) {
+          pauseReason = `Tự tạm dừng: quá nhiều email sai/trả về vĩnh viễn (${totalPermanentFailures}). Lỗi gần nhất: ${rawError}`;
+          await setToeicPromoAutoState({ enabled: false, reason: pauseReason });
+          autoPaused = true;
+          break;
+        }
+        if (i < rows.length - 1 && delayMs > 0) {
+          await sleep(delayMs);
+        }
+        continue;
+      }
+
+      // Dừng NGAY khi Gmail báo khóa, xác minh, sai đăng nhập, chạm hạn mức hoặc bất kỳ lỗi SMTP nào
+      failed += 1;
+      await prisma.emailNotificationLog.update({
+        where: { id: row.id },
+        data: { status: "QUEUED", errorDetail: rawError },
+      });
+      const prefix = isGmailAuthOrLockError(rawError)
+        ? "Gmail báo lỗi khóa/xác minh/đăng nhập"
+        : delivery.isQuotaExceeded
+        ? "Gmail báo chạm giới hạn (quota/429)"
+        : "Lỗi Gmail SMTP";
+      pauseReason = `${prefix}: ${rawError}`;
+      await setToeicPromoAutoState({ enabled: false, reason: pauseReason });
+      autoPaused = true;
+      break;
+    }
+  } finally {
+    pooledGmail?.transporter.close();
+  }
+
+  const remainingQueued = await prisma.emailNotificationLog
+    .count({
+      where: {
+        eventType: "PROMO_TOEIC",
+        dedupKey: { startsWith: TOEIC_PROMO_DEDUP_PREFIX },
+        status: "QUEUED",
+      },
+    })
+    .catch(() => 0);
+
+  return {
+    checked,
+    sent,
+    skipped,
+    permanentFailed,
+    failed,
+    deferredByBudget,
+    budgetReason,
+    paused: autoPaused,
+    autoPaused,
+    pauseReason,
+    lastRawError,
+    remainingQueued,
+  };
 }

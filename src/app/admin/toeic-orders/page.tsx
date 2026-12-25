@@ -1,5 +1,5 @@
-import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
+import { getToeicPromoQueueStats } from "@/lib/email";
 import { buildPageMetadata } from "@/lib/seo";
 import { AdminToeicOrdersClient } from "@/components/AdminToeicOrdersClient";
 import { AdminToeicPromoEmailCard } from "@/components/AdminToeicPromoEmailCard";
@@ -17,22 +17,7 @@ export const metadata = buildPageMetadata({
 export default async function AdminToeicOrdersPage() {
   await requireRole(["ADMIN"]);
 
-  const promoLogs = await prisma.emailNotificationLog
-    .findMany({
-      where: {
-        dedupKey: { startsWith: "promo_toeic_k12_202612:" },
-        status: { in: ["SENT", "PERMANENT_FAILURE"] },
-      },
-      select: { toEmail: true, status: true },
-    })
-    .catch(() => []);
-
-  const initialSentEmails = promoLogs
-    .filter((r) => r.status === "SENT")
-    .map((r) => r.toEmail);
-  const initialPermanentFailedEmails = promoLogs
-    .filter((r) => r.status === "PERMANENT_FAILURE")
-    .map((r) => r.toEmail);
+  const initialQueueStats = await getToeicPromoQueueStats();
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
@@ -49,8 +34,9 @@ export default async function AdminToeicOrdersPage() {
         <AdminToeicOrdersClient />
 
         <AdminToeicPromoEmailCard
-          initialSentEmails={initialSentEmails}
-          initialPermanentFailedEmails={initialPermanentFailedEmails}
+          initialSentEmails={initialQueueStats.sentEmails}
+          initialPermanentFailedEmails={initialQueueStats.permanentFailedEmails}
+          initialQueueStats={initialQueueStats}
         />
       </main>
     </div>

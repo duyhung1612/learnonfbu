@@ -6,12 +6,32 @@ import {
   CheckCircle2,
   Loader2,
   Mail,
+  PauseCircle,
   Play,
+  RefreshCw,
   ShieldAlert,
   Square,
   Upload,
 } from "lucide-react";
 import { TOEIC_FORM_URL } from "@/lib/toeic-order-shared";
+
+interface QueueStatsSummary {
+  autoEnabled: boolean;
+  autoPausedAt: string | null;
+  autoPauseReason: string | null;
+  sentCount: number;
+  queuedCount: number;
+  sendingCount: number;
+  permanentFailedCount: number;
+  skippedCount: number;
+  failedCount: number;
+  sent1h: number;
+  sent24h: number;
+  pendingHighCount: number;
+  dailyLimit: number;
+  hourlyLimit: number;
+  budgetReason: string | null;
+}
 
 interface PromoRecipient {
   fullName: string;
@@ -161,10 +181,20 @@ async function waitWithStop(
 export function AdminToeicPromoEmailCard({
   initialSentEmails = [],
   initialPermanentFailedEmails = [],
+  initialQueueStats = null,
 }: {
   initialSentEmails?: string[];
   initialPermanentFailedEmails?: string[];
+  initialQueueStats?: QueueStatsSummary | null;
 }) {
+  const [queueStats, setQueueStats] = useState<QueueStatsSummary | null>(
+    initialQueueStats
+  );
+  const [queueBusy, setQueueBusy] = useState<
+    "refresh" | "enqueue" | "toggle" | "run_now" | null
+  >(null);
+  const [queueNotice, setQueueNotice] = useState<string | null>(null);
+  const [queueError, setQueueError] = useState<string | null>(null);
   const [rawInput, setRawInput] = useState("");
   const [recipients, setRecipients] = useState<PromoRecipient[]>([]);
   const [skippedInvalid, setSkippedInvalid] = useState<SkippedRecipient[]>([]);
@@ -242,6 +272,92 @@ export function AdminToeicPromoEmailCard({
     const text = await file.text();
     setRawInput(text);
     applyParsedInput(text, `File: ${file.name}`);
+  }
+
+  function applyServerStats(stats: QueueStatsSummary & { sentEmails?: string[]; permanentFailedEmails?: string[] }) {
+    setQueueStats(stats);
+    if (Array.isArray(stats.sentEmails)) {
+      setSentEmails(
+        Array.from(
+          new Set(stats.sentEmails.map((e) => e.trim().toLowerCase()).filter(Boolean))
+        )
+      );
+    }
+    if (Array.isArray(stats.permanentFailedEmails)) {
+      setPermFailedEmails(
+        Array.from(
+          new Set(
+            stats.permanentFailedEmails
+              .map((e) => e.trim().toLowerCase())
+              .filter(Boolean)
+          )
+        )
+      );
+    }
+  }
+
+  async function handleRefreshQueueStats() {
+    if (queueBusy) return;
+    setQueueBusy("refresh");
+    setQueueError(null);
+    try {
+      const res = await fetch("/api/admin/toeic-orders/promo-queue", {
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data) {
+        setQueueError(data?.error || "Không tải được trạng thái hàng đợi gửi ngầm.");
+        return;
+      }
+      applyServerStats(data);
+    } catch (err) {
+      setQueueError(err instanceof Error ? err.message : "Lỗi mạng.");
+    } finally {
+      setQueueBusy(null);
+    }
+  }
+
+  async function handleQueueAction(
+    action: "enqueue" | "pause" | "resume" | "run_now"
+  ) {
+    if (queueBusy || dripRunning) return;
+    if (action === "enqueue" && remainingQueue.length === 0) return;
+    setQueueBusy(action === "pause" || action === "resume" ? "toggle" : action);
+    setQueueError(null);
+    setQueueNotice(null);
+    try {
+      const res = await fetch("/api/admin/toeic-orders/promo-queue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(
+          action === "enqueue"
+            ? {
+                action: "enqueue",
+                recipients: remainingQueue.map((r) => ({
+                  email: r.email,
+                  userId: r.userId || null,
+                })),
+              }
+            : { action }
+        ),
+      });
+      const data = await res.json().catch(() => null);
+      if (data?.stats) applyServerStats(data.stats);
+      if (!res.ok) {
+        setQueueError(data?.error || "Thao tác hàng đợi không thành công.");
+        return;
+      }
+      if (data?.message) {
+        setQueueNotice(data.message);
+        appendLog(`[NGẦM] ${data.message}`);
+      }
+    } catch (err) {
+      setQueueError(err instanceof Error ? err.message : "Lỗi mạng.");
+    } finally {
+      setQueueBusy(null);
+    }
   }
 
   async function handleSendTest() {
@@ -512,6 +628,129 @@ export function AdminToeicPromoEmailCard({
         </div>
       </div>
 
+      {/* Hàng đợi gửi ngầm tự động mỗi 15 phút */}
+      {queueStats && (
+        <div
+          data-testid="toeic-promo-auto-panel"
+          className={`rounded-xl border p-4 space-y-3 ${
+            queueStats.autoEnabled
+              ? "border-emerald-200 bg-emerald-50/50"
+              : "border-rose-300 bg-rose-50/60"
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold text-slate-900">
+                <span>Chế độ tự động gửi ngầm định kỳ (mỗi 15 phút · tối đa 4 thư/lượt)</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
+                    queueStats.autoEnabled
+                      ? "bg-emerald-600 text-white"
+                      : "bg-rose-600 text-white"
+                  }`}
+                >
+                  {queueStats.autoEnabled ? "Đang bật" : "Đã tạm dừng"}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-600">
+                Không cần giữ tab Chrome mở. Tự nhường thư QR/mật khẩu, tự chống gửi trùng bằng khóa DB và tự dừng ngay khi Gmail lỗi.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={queueBusy !== null}
+                onClick={() => void handleRefreshQueueStats()}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${
+                    queueBusy === "refresh" ? "animate-spin" : ""
+                  }`}
+                />
+                <span>Làm mới</span>
+              </button>
+              <button
+                type="button"
+                disabled={queueBusy !== null || dripRunning}
+                onClick={() =>
+                  void handleQueueAction(
+                    queueStats.autoEnabled ? "pause" : "resume"
+                  )
+                }
+                className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50 ${
+                  queueStats.autoEnabled
+                    ? "bg-rose-600 hover:bg-rose-700"
+                    : "bg-emerald-600 hover:bg-emerald-700"
+                }`}
+              >
+                {queueStats.autoEnabled ? (
+                  <PauseCircle className="h-3.5 w-3.5" />
+                ) : (
+                  <Play className="h-3.5 w-3.5" />
+                )}
+                <span>
+                  {queueStats.autoEnabled ? "Tạm dừng gửi ngầm" : "Bật chạy lại"}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={
+                  queueBusy !== null ||
+                  dripRunning ||
+                  !queueStats.autoEnabled ||
+                  queueStats.queuedCount === 0
+                }
+                onClick={() => void handleQueueAction("run_now")}
+                className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+              >
+                {queueBusy === "run_now" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Play className="h-3.5 w-3.5" />
+                )}
+                <span>Chạy ngay 1 lượt (4 thư)</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-700">
+            <span>
+              Đã gửi (DB): <strong className="text-emerald-800">{queueStats.sentCount}</strong>
+            </span>
+            <span>
+              Đang chờ gửi ngầm: <strong className="text-blue-800">{queueStats.queuedCount}</strong>
+            </span>
+            <span>
+              Đã bỏ qua: <strong>{queueStats.skippedCount}</strong>
+            </span>
+            <span>
+              Lỗi vĩnh viễn: <strong className="text-rose-700">{queueStats.permanentFailedCount}</strong>
+            </span>
+            <span>
+              Nhịp Gmail: <strong>{queueStats.sent1h}/{queueStats.hourlyLimit}</strong> thư/giờ ·{" "}
+              <strong>{queueStats.sent24h}/{queueStats.dailyLimit}</strong> thư/24h
+            </span>
+          </div>
+
+          {!queueStats.autoEnabled && queueStats.autoPauseReason && (
+            <div className="rounded-lg border border-rose-300 bg-white px-3 py-2 text-[11px] text-rose-900 break-words">
+              <strong>Lý do dừng:</strong> {queueStats.autoPauseReason}
+            </div>
+          )}
+          {queueNotice && (
+            <div className="rounded-lg border border-emerald-300 bg-white px-3 py-2 text-[11px] font-semibold text-emerald-800">
+              {queueNotice}
+            </div>
+          )}
+          {queueError && (
+            <div className="rounded-lg border border-rose-300 bg-white px-3 py-2 text-[11px] font-semibold text-rose-800 break-words">
+              {queueError}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Bước 1: Nạp danh sách */}
       <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -539,15 +778,31 @@ export function AdminToeicPromoEmailCard({
           className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-mono text-slate-800 outline-none focus:border-blue-600"
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            data-testid="toeic-promo-load-btn"
-            disabled={dripRunning || !rawInput.trim()}
-            onClick={() => applyParsedInput(rawInput, "Danh sách dán tay")}
-            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
-          >
-            Nạp &amp; lọc danh sách
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="toeic-promo-load-btn"
+              disabled={dripRunning || !rawInput.trim()}
+              onClick={() => applyParsedInput(rawInput, "Danh sách dán tay")}
+              className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+            >
+              Nạp &amp; lọc danh sách
+            </button>
+            <button
+              type="button"
+              data-testid="toeic-promo-enqueue-btn"
+              disabled={
+                dripRunning || queueBusy !== null || remainingQueue.length === 0
+              }
+              onClick={() => void handleQueueAction("enqueue")}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-50"
+            >
+              {queueBusy === "enqueue" && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              )}
+              <span>Đưa {remainingQueue.length} email vào hàng đợi ngầm</span>
+            </button>
+          </div>
           {loadedSource && (
             <div className="text-xs text-slate-600">
               {loadedSource}: <strong>{recipients.length}</strong> hợp lệ ·{" "}

@@ -116,6 +116,9 @@ const ACTION_LABELS: Record<string, string> = {
   TOEIC_ADMIN_MANUAL_APPROVE: "Admin duyệt tay đơn TOEIC",
   TOEIC_ADMIN_RESEND_EMAIL: "Admin gửi lại Gmail đơn TOEIC",
   TOEIC_ADMIN_UPDATE_EMAIL: "Admin sửa Gmail đơn TOEIC",
+  CRON_TOEIC_PROMO: "Gửi ngầm quảng bá TOEIC",
+  TOEIC_PROMO_QUEUE_ENQUEUE: "Nạp hàng đợi gửi ngầm TOEIC",
+  TOEIC_PROMO_QUEUE_CONTROL: "Bật/tắt gửi ngầm TOEIC",
 };
 
 export function formatAccessLogActionLabel(action: string): string {
