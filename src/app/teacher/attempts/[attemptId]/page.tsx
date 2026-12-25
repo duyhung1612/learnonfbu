@@ -363,7 +363,7 @@ export default async function TeacherAttemptDetailPage({
           </div>
         </div>
 
-        {/* Cảnh báo giám sát chuyển tab / làm quá nhanh */}
+        {/* Lịch sử phiên làm bài: bắt đầu, các lần out/quay lại/vắng, nộp bài & hình thức nộp */}
         {(() => {
           const tabSummary = summarizeTabSwitchLogs(
             full.tabSwitchLogs,
@@ -371,7 +371,12 @@ export default async function TeacherAttemptDetailPage({
           );
           const hasFlags =
             Array.isArray(full.antiCheatFlags) && full.antiCheatFlags.length > 0;
-          if (tabSummary.count === 0 && !hasFlags) return null;
+          const submitModeLabel =
+            full.status === "AUTO_SUBMITTED"
+              ? "Tự nộp do hết giờ"
+              : full.status === "SUBMITTED"
+              ? "Học sinh bấm nộp"
+              : "Đang làm bài";
           return (
             <div
               data-testid="teacher-attempt-tab-switch-card"
@@ -379,14 +384,25 @@ export default async function TeacherAttemptDetailPage({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-sm font-bold text-amber-950">
-                  Theo dõi chuyển tab / rời trang &amp; giám sát làm bài
+                  Lịch sử phiên làm bài &amp; Theo dõi out / rời trang
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`rounded-full px-3 py-0.5 text-xs font-bold ${
+                      full.status === "AUTO_SUBMITTED"
+                        ? "bg-rose-100 text-rose-800"
+                        : full.status === "SUBMITTED"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-blue-100 text-blue-800"
+                    }`}
+                  >
+                    {submitModeLabel}
+                  </span>
                   <span className="rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-900">
-                    Chuyển tab: {tabSummary.count} lần
+                    Số lần out / chuyển tab: {tabSummary.count} lần
                   </span>
                   <span className="rounded-full bg-white px-3 py-0.5 font-mono text-xs font-bold text-slate-800 border border-amber-200">
-                    Tổng thời gian rời:{" "}
+                    Tổng thời gian vắng:{" "}
                     {formatTabSummaryDuration({
                       totalDurationSeconds: tabSummary.totalDurationSeconds,
                       count: tabSummary.count,
@@ -394,6 +410,27 @@ export default async function TeacherAttemptDetailPage({
                       unreturnedCount: tabSummary.unreturnedCount,
                     })}
                   </span>
+                </div>
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-3 rounded-xl border border-amber-200/80 bg-white px-3.5 py-2.5 text-xs">
+                <div>
+                  <span className="text-slate-500 font-semibold">Bắt đầu lúc: </span>
+                  <span className="font-mono font-bold text-slate-900">
+                    {formatTabEventTimestamp(full.startedAt.toISOString())}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500 font-semibold">Nộp lúc: </span>
+                  <span className="font-mono font-bold text-slate-900">
+                    {full.submittedAt
+                      ? formatTabEventTimestamp(full.submittedAt.toISOString())
+                      : "Chưa nộp (đang làm)"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500 font-semibold">Hình thức nộp: </span>
+                  <span className="font-bold text-slate-900">{submitModeLabel}</span>
                 </div>
               </div>
 

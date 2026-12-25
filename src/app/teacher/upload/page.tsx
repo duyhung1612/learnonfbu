@@ -1,23 +1,53 @@
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
-import { getCachedClassesLite } from "@/lib/shared-cached-queries";
-import { TeacherUploadWizard } from "@/components/TeacherUploadWizard";
+import {
+  TeacherUploadHub,
+  type UploadContentType,
+} from "@/components/TeacherUploadHub";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = buildPageMetadata({
-  title: "Tải lên Đề kiểm tra",
-  description: "Upload file Word/PDF để AI phân tích và tạo đề kiểm tra tự động.",
+  title: "Tải lên Nội dung",
+  description:
+    "Tải lên bộ câu hỏi Word/PDF, bài giảng PowerPoint (.pptx) hoặc bài thực hành Excel (.xlsx).",
   canonicalPath: "/teacher/upload",
   noIndex: true,
 });
 
-export default async function TeacherUploadPage() {
-  const user = await requireRole(["TEACHER", "ADMIN"]);
+export default async function TeacherUploadPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ type?: string; classId?: string }>;
+}) {
+  const [user, sp] = await Promise.all([
+    requireRole(["TEACHER", "ADMIN"]),
+    searchParams ?? Promise.resolve({} as { type?: string; classId?: string }),
+  ]);
 
-  const [classes, existingExams] = await Promise.all([
-    getCachedClassesLite(),
+  const [managedClasses, existingExams, drafts] = await Promise.all([
+    prisma.class.findMany({
+      where: user.role === "ADMIN" ? {} : { teacherId: user.id },
+      orderBy: { code: "asc" },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        maxCapacity: true,
+        isOpen: true,
+        _count: {
+          select: {
+            enrollments: {
+              where: {
+                approvalStatus: "APPROVED",
+                student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+              },
+            },
+          },
+        },
+      },
+    }),
     prisma.exam.findMany({
       where:
         user.role === "ADMIN"
@@ -25,33 +55,66 @@ export default async function TeacherUploadPage() {
           : { creatorId: user.id, deletedAt: null },
       select: { title: true },
     }),
+    prisma.examUploadDraft.findMany({
+      where: { teacherId: user.id, publishedExamId: null },
+      orderBy: { updatedAt: "desc" },
+      take: 10,
+      select: {
+        id: true,
+        title: true,
+        currentStep: true,
+        sourceFileName: true,
+        sourceFileType: true,
+        questionCount: true,
+        updatedAt: true,
+      },
+    }),
   ]);
 
-  const formattedClasses = classes.map((c) => ({
+  const formattedClasses = managedClasses.map((c) => ({
     id: c.id,
     code: c.code,
     name: c.name,
-    studentCount: c.studentCount,
+    studentCount: c._count.enrollments,
     maxCapacity: c.maxCapacity,
     isOpen: c.isOpen,
   }));
+
+  const initialMode: UploadContentType =
+    sp.type === "pptx"
+      ? "PPTX_LECTURE"
+      : sp.type === "xlsx"
+      ? "XLSX_PRACTICE"
+      : "EXAM_WORD_PDF";
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-8 pb-24 sm:px-6">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900">
-            Upload tài liệu thành bài kiểm tra
+            Tải lên nội dung học tập &amp; bộ câu hỏi
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Hỗ trợ Word (.docx), PDF (.pdf), PowerPoint (.pptx), Excel (.xlsx / .csv) → Duyệt phần &amp; AI chuẩn hóa → Xem trước &amp; Media → Cài đặt → Xuất bản.
+            Chọn rõ loại nội dung trước khi tải lên: <strong>Bộ câu hỏi Word/PDF</strong> (tạo đề làm bài), <strong>Bài giảng PowerPoint (.pptx)</strong> (học sinh xem slide) hoặc <strong>Bài thực hành Excel (.xlsx)</strong> (học sinh xem bảng tính).
           </p>
         </div>
 
-        <TeacherUploadWizard
+        <TeacherUploadHub
           classes={formattedClasses}
-          lazyLoadStudents={true}
+          resourceClasses={formattedClasses}
           existingExamTitles={existingExams.map((e) => e.title)}
+          initialDrafts={drafts.map((d) => ({
+            id: d.id,
+            title: d.title,
+            currentStep: d.currentStep,
+            sourceFileName: d.sourceFileName,
+            sourceFileType: d.sourceFileType,
+            questionCount: d.questionCount,
+            updatedAt: d.updatedAt.toISOString(),
+          }))}
+          currentUserId={user.id}
+          initialMode={initialMode}
+          initialClassId={typeof sp.classId === "string" ? sp.classId : undefined}
         />
       </main>
     </div>

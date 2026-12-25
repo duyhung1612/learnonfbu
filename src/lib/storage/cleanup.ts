@@ -29,13 +29,20 @@ function extractReferencedDraftFolders(
 export async function sweepExpiredDraftFiles(
   maxAgeMs = 24 * 60 * 60 * 1000
 ): Promise<{ checkedCount: number; deletedCount: number }> {
-  const referencedExams = await prisma.exam.findMany({
-    where: { sourceFileKey: { not: null } },
-    select: { sourceFileKey: true },
-  });
-  const referencedKeys = referencedExams
-    .map((r) => r.sourceFileKey)
-    .filter((k): k is string => Boolean(k));
+  const [referencedExams, referencedDrafts] = await Promise.all([
+    prisma.exam.findMany({
+      where: { sourceFileKey: { not: null } },
+      select: { sourceFileKey: true },
+    }),
+    prisma.examUploadDraft.findMany({
+      where: { publishedExamId: null, sourceFileKey: { not: null } },
+      select: { sourceFileKey: true },
+    }),
+  ]);
+  const referencedKeys = [
+    ...referencedExams.map((r) => r.sourceFileKey),
+    ...referencedDrafts.map((r) => r.sourceFileKey),
+  ].filter((k): k is string => Boolean(k));
   const referencedSet = new Set(referencedKeys);
   const excludeFolders = extractReferencedDraftFolders(referencedKeys);
 

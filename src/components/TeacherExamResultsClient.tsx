@@ -822,6 +822,14 @@ export function TeacherExamResultsClient(props: {
                                   subtitle: `Lượt làm thứ ${a.attemptNumber}`,
                                   count: a.tabSwitchCount ?? 0,
                                   totalDurationSeconds: a.tabSwitchTotalSeconds ?? 0,
+                                  startedAt: a.startedAt,
+                                  submittedAt: a.submittedAt,
+                                  submitModeLabel:
+                                    a.status === "AUTO_SUBMITTED"
+                                      ? "Tự nộp do hết giờ"
+                                      : a.status === "SUBMITTED"
+                                      ? "Học sinh bấm nộp"
+                                      : "Đang làm",
                                   events: a.tabSwitchLogs ?? [],
                                 })
                               }
@@ -853,11 +861,30 @@ export function TeacherExamResultsClient(props: {
                       })}
                     </td>
                     <td className="py-3 pr-4 text-xs text-slate-600 whitespace-nowrap">
-                      {a.submittedAt
-                        ? new Date(a.submittedAt).toLocaleString("vi-VN", {
-                            timeZone: "Asia/Ho_Chi_Minh",
-                          })
-                        : "Đang làm"}
+                      {a.submittedAt ? (
+                        <div className="space-y-0.5">
+                          <div>
+                            {new Date(a.submittedAt).toLocaleString("vi-VN", {
+                              timeZone: "Asia/Ho_Chi_Minh",
+                            })}
+                          </div>
+                          <span
+                            className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              a.status === "AUTO_SUBMITTED"
+                                ? "bg-rose-100 text-rose-800"
+                                : "bg-emerald-100 text-emerald-800"
+                            }`}
+                          >
+                            {a.status === "AUTO_SUBMITTED"
+                              ? "Tự nộp do hết giờ"
+                              : "Học sinh bấm nộp"}
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          Đang làm
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 pr-4 font-mono text-xs whitespace-nowrap">
                       {a.durationSeconds !== null ? (

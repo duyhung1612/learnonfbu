@@ -1,7 +1,5 @@
 import { parseDocxBuffer } from "./docx";
 import { parsePdfBuffer } from "./pdf";
-import { parsePptxBuffer } from "./pptx";
-import { parseSpreadsheetBuffer } from "./xlsx";
 import { stripUnsafeMarkup } from "./common";
 import { stripDocumentHeaderFooterNoise } from "../question-text-sanitizer";
 import {
@@ -117,14 +115,26 @@ export async function parseUploadedExamFile(params: {
       strictResult = await parsePdfBuffer(params.buffer);
       break;
     case "pptx":
-      strictResult = await parsePptxBuffer(params.buffer);
-      break;
+    case "ppt":
+      return {
+        success: false,
+        fileType: "pptx",
+        questions: [],
+        warnings: [],
+        fatalError:
+          "File PowerPoint (.pptx) chỉ dùng để tải lên Bài giảng PowerPoint (cho học sinh xem slide), không dùng để tạo bộ câu hỏi. Vui lòng chọn loại nội dung 'Bài giảng PowerPoint'.",
+      };
     case "xlsx":
-      strictResult = await parseSpreadsheetBuffer(params.buffer, "xlsx");
-      break;
+    case "xls":
     case "csv":
-      strictResult = await parseSpreadsheetBuffer(params.buffer, "csv");
-      break;
+      return {
+        success: false,
+        fileType: "xlsx",
+        questions: [],
+        warnings: [],
+        fatalError:
+          "File Excel (.xlsx) chỉ dùng để tải lên Bài thực hành Excel (cho học sinh xem bảng tính), không dùng để tạo bộ câu hỏi. Vui lòng chọn loại nội dung 'Bài thực hành Excel'.",
+      };
     case "doc":
       return {
         success: false,
@@ -134,29 +144,20 @@ export async function parseUploadedExamFile(params: {
         fatalError:
           'Định dạng .doc cũ chưa được hỗ trợ. Vui lòng mở file bằng Word và chọn "Save As" sang .docx.',
       };
-    case "ppt":
-      return {
-        success: false,
-        fileType: "pptx",
-        questions: [],
-        warnings: [],
-        fatalError:
-          'Định dạng .ppt cũ chưa được hỗ trợ. Vui lòng mở file bằng PowerPoint và chọn "Save As" sang .pptx.',
-      };
     default:
       return {
         success: false,
         fileType: "docx",
         questions: [],
         warnings: [],
-        fatalError: `Định dạng ".${ext || "không rõ"}" không được hỗ trợ. Hệ thống hỗ trợ Word (.docx), PDF (.pdf), PowerPoint (.pptx), Excel (.xlsx) và CSV (.csv).`,
+        fatalError: `Định dạng ".${ext || "không rõ"}" không được hỗ trợ cho Bộ câu hỏi. Hệ thống chỉ nhận Word (.docx) và PDF (.pdf).`,
       };
   }
 
   if (params.mode === "extract") {
     return sanitizeParseResult(
       await extractInitialExamPreview({
-        ext: ext as "docx" | "pdf" | "pptx" | "xlsx" | "csv",
+        ext: ext as "docx" | "pdf",
         buffer: params.buffer,
         strictResult,
       })
@@ -176,7 +177,7 @@ export async function parseUploadedExamFile(params: {
 
   return sanitizeParseResult(
     await runAiExamImportNormalizer({
-      ext: ext as "docx" | "pdf" | "pptx" | "xlsx" | "csv",
+      ext: ext as "docx" | "pdf",
       buffer: params.buffer,
       strictResult,
     })

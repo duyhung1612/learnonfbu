@@ -4,9 +4,8 @@ import { guardApiLite } from "@/lib/auth/api-guard";
 import { canStudentAccessExam } from "@/lib/exam-access";
 import {
   buildActiveAttemptRunnerData,
-  finalizeAttempt,
+  reconcileAttemptOnStudentReturn,
 } from "@/lib/attempt-service";
-import { isAttemptHardExpired } from "@/lib/grading";
 
 export async function GET(
   _request: Request,
@@ -69,12 +68,11 @@ export async function GET(
     }
   }
 
-  const now = new Date();
-  if (isAttemptHardExpired(attempt, now)) {
-    const finalized = await finalizeAttempt(attempt.id, "AUTO_SUBMITTED");
+  const reconciled = await reconcileAttemptOnStudentReturn(attempt.id, new Date());
+  if (reconciled.finalized) {
     return NextResponse.json({
       finished: true,
-      attemptId: finalized?.id ?? attempt.id,
+      attemptId: attempt.id,
     });
   }
 

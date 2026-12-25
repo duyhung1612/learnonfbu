@@ -490,7 +490,8 @@ export function NavbarClient({
                 label: "Tổng hợp lớp",
                 icon: "layers",
               },
-              { href: "/teacher/upload", label: "Upload đề", icon: "upload" },
+              { href: "/teacher/upload", label: "Upload", icon: "upload" },
+              { href: "/teacher/resources", label: "Bài giảng", icon: "study" },
               { href: "/teacher/exams", label: "Bài của tôi", icon: "exams" },
             ]
           : [
@@ -888,10 +889,17 @@ export function NavbarClient({
         },
         {
           key: "upload",
-          label: "Upload đề",
+          label: "Upload",
           href: "/teacher/upload",
           icon: "upload",
           iconTone: "blue",
+        },
+        {
+          key: "resources",
+          label: "Bài giảng & Excel",
+          href: "/teacher/resources",
+          icon: "study",
+          iconTone: "amber",
         },
         {
           key: "summary",

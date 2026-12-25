@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
@@ -7,16 +8,41 @@ import {
   BookOpenCheck,
   CheckCircle2,
   Clock,
+  Eye,
+  FileSpreadsheet,
   GraduationCap,
   Hash,
   Layers,
   Lock,
+  Presentation,
   Search,
   ShieldCheck,
   Sparkles,
   Users,
   X,
 } from "lucide-react";
+import {
+  formatWatchDuration,
+  type LearningResourceKindValue,
+} from "@/lib/learning-resources/types";
+
+export interface StudentClassLearningResourceItem {
+  id: string;
+  classId: string;
+  kind: LearningResourceKindValue;
+  title: string;
+  chapter: string | null;
+  description: string | null;
+  sortOrder: number;
+  isOpen: boolean;
+  maxViews: number | null;
+  maxViewDurationMinutes: number | null;
+  renderedItemCount: number;
+  myViewCount: number;
+  myTotalDurationSeconds: number;
+  myLastItemLabel: string | null;
+  myLastViewedAt: string | null;
+}
 import type { RevealModeKey } from "@/lib/exam-meta";
 import type {
   NormalizedStudentExamItem,
@@ -61,6 +87,7 @@ const REVEAL_MENU_TABS: Array<{
 export function StudentClassesClient({
   classes,
   exams,
+  learningResources = [],
   enrollmentRequests = [],
   initialClassId,
   headerSection,
@@ -69,6 +96,7 @@ export function StudentClassesClient({
 }: {
   classes: StudentEnrolledClassInfo[];
   exams: NormalizedStudentExamItem[];
+  learningResources?: StudentClassLearningResourceItem[];
   enrollmentRequests?: StudentEnrollmentRequestInfo[];
   initialClassId?: string;
   headerSection?: React.ReactNode;
@@ -86,6 +114,11 @@ export function StudentClassesClient({
 
   const activeClass =
     classes.find((c) => c.classId === selectedClassId) ?? classes[0] ?? null;
+
+  const classLearningResources = useMemo(() => {
+    if (!activeClass) return [];
+    return learningResources.filter((r) => r.classId === activeClass.classId);
+  }, [activeClass, learningResources]);
 
   const classExams = useMemo(() => {
     if (!activeClass) return [];
@@ -638,6 +671,135 @@ export function StudentClassesClient({
           </button>
         </div>
       </section>
+
+      {/* Bài giảng PowerPoint & Bài thực hành Excel của lớp */}
+      {classLearningResources.length > 0 && (
+        <section
+          data-testid="student-class-learning-resources"
+          className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 sm:text-base">
+              <Presentation className="h-4 w-4 text-amber-600" />
+              <span>
+                Bài giảng PowerPoint &amp; Bài thực hành Excel ({classLearningResources.length})
+              </span>
+            </h3>
+            <span className="text-[11px] text-slate-500">
+              Xem trực tiếp trên web — không cần tải về
+            </span>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            {classLearningResources.map((res) => {
+              const isPptx = res.kind === "PPTX_LECTURE";
+              const unit = isPptx ? "slide" : "sheet";
+              const reachedLimit =
+                res.maxViews !== null && res.myViewCount >= res.maxViews;
+              return (
+                <div
+                  key={res.id}
+                  data-testid={`student-resource-card-${res.id}`}
+                  className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-bold ${
+                          isPptx
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-emerald-100 text-emerald-800"
+                        }`}
+                      >
+                        {isPptx ? (
+                          <Presentation className="h-3 w-3" />
+                        ) : (
+                          <FileSpreadsheet className="h-3 w-3" />
+                        )}
+                        <span>{isPptx ? "Bài giảng PPTX" : "Thực hành Excel"}</span>
+                      </span>
+                      {res.chapter && (
+                        <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-slate-600 border border-slate-200">
+                          {res.chapter}
+                        </span>
+                      )}
+                      {!res.isOpen && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 font-semibold text-slate-700">
+                          <Lock className="h-3 w-3" />
+                          Đang đóng
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-sm font-bold text-slate-900">
+                      {res.title}
+                    </div>
+                    {res.description && (
+                      <p className="text-xs text-slate-600">{res.description}</p>
+                    )}
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-600 pt-0.5">
+                      <span>
+                        {res.renderedItemCount} {unit}
+                      </span>
+                      <span>
+                        Lượt xem: <strong>{res.myViewCount}</strong>
+                        {res.maxViews !== null ? `/${res.maxViews}` : ""}
+                      </span>
+                      {res.myTotalDurationSeconds > 0 && (
+                        <span>
+                          Đã xem: {formatWatchDuration(res.myTotalDurationSeconds)}
+                        </span>
+                      )}
+                      {res.maxViewDurationMinutes !== null && (
+                        <span>Tối đa {res.maxViewDurationMinutes}p/lần</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    {res.myLastItemLabel ? (
+                      <span className="truncate text-[11px] text-slate-500">
+                        Gần nhất: {res.myLastItemLabel}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-slate-400">Chưa xem</span>
+                    )}
+
+                    {!res.isOpen ? (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600">
+                        <Lock className="h-3.5 w-3.5" />
+                        Đang đóng
+                      </span>
+                    ) : reachedLimit ? (
+                      <Link
+                        href={`/student/resources/${res.id}`}
+                        prefetch={false}
+                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700"
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                        Hết lượt xem
+                      </Link>
+                    ) : (
+                      <Link
+                        href={`/student/resources/${res.id}`}
+                        prefetch={false}
+                        data-testid={`open-resource-${res.id}`}
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold text-white transition ${
+                          isPptx
+                            ? "bg-amber-600 hover:bg-amber-700"
+                            : "bg-emerald-700 hover:bg-emerald-800"
+                        }`}
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>{res.myViewCount > 0 ? "Xem tiếp" : "Mở xem"}</span>
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Bên dưới của Lớp: Menu bar phân loại theo Chế độ hiện đáp án */}
       <section className="space-y-4">

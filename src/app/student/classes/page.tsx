@@ -1,15 +1,19 @@
 import Link from "next/link";
+import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
-import { StudentClassesClient } from "@/components/StudentClassesClient";
+import {
+  StudentClassesClient,
+  type StudentClassLearningResourceItem,
+} from "@/components/StudentClassesClient";
 import { PremiumBadge } from "@/components/PremiumBadge";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = buildPageMetadata({
   title: "Lớp học của tôi",
-  description: "Xem lớp học phần đã tham gia, tài liệu và khóa học mở trên Learn on FBU.",
+  description: "Xem lớp học phần đã tham gia, bài giảng PowerPoint, bài thực hành Excel và bộ đề trên Learn on FBU.",
   canonicalPath: "/student/classes",
   noIndex: true,
 });
@@ -28,6 +32,61 @@ export default async function StudentClassesPage({
     isPremium: user.isPremium,
   });
 
+  const activeClassIds = classes.filter((c) => !c.isExpired).map((c) => c.classId);
+  const rawResources =
+    activeClassIds.length > 0
+      ? await prisma.learningResource.findMany({
+          where: {
+            classId: { in: activeClassIds },
+            deletedAt: null,
+          },
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+          select: {
+            id: true,
+            classId: true,
+            kind: true,
+            title: true,
+            chapter: true,
+            description: true,
+            sortOrder: true,
+            isOpen: true,
+            maxViews: true,
+            maxViewDurationMinutes: true,
+            renderedItemCount: true,
+            views: {
+              where: { studentId: user.id },
+              select: {
+                viewCount: true,
+                totalDurationSeconds: true,
+                lastItemLabel: true,
+                lastViewedAt: true,
+              },
+            },
+          },
+        })
+      : [];
+
+  const learningResources: StudentClassLearningResourceItem[] = rawResources.map((r) => {
+    const v = r.views[0];
+    return {
+      id: r.id,
+      classId: r.classId,
+      kind: r.kind,
+      title: r.title,
+      chapter: r.chapter,
+      description: r.description,
+      sortOrder: r.sortOrder,
+      isOpen: r.isOpen,
+      maxViews: r.maxViews,
+      maxViewDurationMinutes: r.maxViewDurationMinutes,
+      renderedItemCount: r.renderedItemCount,
+      myViewCount: v?.viewCount ?? 0,
+      myTotalDurationSeconds: v?.totalDurationSeconds ?? 0,
+      myLastItemLabel: v?.lastItemLabel ?? null,
+      myLastViewedAt: v?.lastViewedAt ? v.lastViewedAt.toISOString() : null,
+    };
+  });
+
   return (
     <div
       className={`flex-1 flex flex-col ${
@@ -37,6 +96,7 @@ export default async function StudentClassesPage({
       <StudentClassesClient
         classes={classes}
         exams={exams}
+        learningResources={learningResources}
         enrollmentRequests={enrollmentRequests}
         initialClassId={typeof sp.classId === "string" ? sp.classId : undefined}
         isPremium={Boolean(user.isPremium)}

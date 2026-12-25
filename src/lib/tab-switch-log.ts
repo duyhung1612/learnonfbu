@@ -9,6 +9,9 @@ export const ALLOWED_TAB_SWITCH_REASONS = new Set([
   "Rời khỏi cửa sổ trình duyệt",
   "Cố mở công cụ kiểm tra (F12 / xem mã nguồn)",
   "Cố in / xuất PDF đề thi",
+  "Thoát trang / đóng tab",
+  "Mất kết nối mạng",
+  "Rời trang làm bài",
   "Rời tab / cửa sổ",
 ]);
 
@@ -276,6 +279,47 @@ export function mergeTabSwitchLogs(params: {
     count: nextCount,
     totalDurationSeconds,
     changed: changed || nextCount !== params.existingCount,
+  };
+}
+
+/**
+ * Chốt toàn bộ các mốc thoát trang/rời tab đang mở (`returnedAt === null`) khi học sinh quay lại làm bài.
+ */
+export function closeOpenTabLeaveEvents(params: {
+  existingRaw: unknown;
+  existingCount: number;
+  returnedAtMs: number;
+  minMs?: number;
+}): {
+  logs: TabSwitchEventEntry[];
+  count: number;
+  changed: boolean;
+  closedCount: number;
+} {
+  const existing = normalizeTabSwitchLogs(params.existingRaw);
+  const safeReturnMs = Math.max(params.minMs ?? 0, params.returnedAtMs);
+  let closedCount = 0;
+
+  const updated = existing.map((ev) => {
+    if (ev.returnedAt !== null) return ev;
+    const leftMs = parseIsoMs(ev.leftAt);
+    if (leftMs === null) return ev;
+    const actualReturnMs = Math.max(leftMs, safeReturnMs);
+    const durationSeconds = Math.max(0, Math.round((actualReturnMs - leftMs) / 1000));
+    closedCount += 1;
+    return {
+      ...ev,
+      returnedAt: new Date(actualReturnMs).toISOString(),
+      durationSeconds,
+    };
+  });
+
+  const nextCount = Math.max(params.existingCount, updated.length);
+  return {
+    logs: updated,
+    count: nextCount,
+    changed: closedCount > 0,
+    closedCount,
   };
 }
 

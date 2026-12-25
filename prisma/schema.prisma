@@ -151,6 +151,11 @@ enum PaymentProvider {
   MOMO
 }
 
+enum LearningResourceKind {
+  PPTX_LECTURE
+  XLSX_PRACTICE
+}
+
 model SaleBatch {
   id                  String    @id @default(cuid())
   code                String    @unique
@@ -270,6 +275,9 @@ model User {
   createdAnnouncements   Announcement[]            @relation("AnnouncementCreator")
   announcementReceipts   AnnouncementReceipt[]
   sloganTemplate         SloganTemplate?           @relation("UserSelectedSlogan", fields: [sloganTemplateId], references: [id], onDelete: SetNull)
+  createdLearningResources LearningResource[]      @relation("LearningResourceCreator")
+  learningResourceViews    LearningResourceView[]
+  examUploadDrafts         ExamUploadDraft[]       @relation("TeacherExamUploadDrafts")
 
   @@index([role, status, isTestAccount])
   @@index([role, status, lastActiveAt])
@@ -306,6 +314,7 @@ model Class {
   bundleExtraOrders  ClassMaterialOrder[] @relation("ExtraOrderClass")
   supportMessages    SupportMessage[]
   targetAnnouncements Announcement[]      @relation("AnnouncementTargetClass")
+  learningResources  LearningResource[]
 
   @@index([teacherId])
 }
@@ -679,6 +688,7 @@ model Attempt {
   tabSwitchCount        Int                 @default(0)
   tabSwitchLogs      Json?
   antiCheatFlags     Json?
+  lastQuestionId     String?
   deletedAt          DateTime?
   deletedById        String?
 
@@ -1229,4 +1239,79 @@ model SePayPaymentInbox {
   @@index([orderCodeToken])
   @@index([studentCodeHint])
   @@index([bankReferenceCode])
+}
+
+model LearningResource {
+  id                     String               @id @default(cuid())
+  classId                String
+  creatorId              String
+  kind                   LearningResourceKind
+  title                  String
+  chapter                String?
+  description            String?
+  sortOrder              Int                  @default(0)
+  isOpen                 Boolean              @default(true)
+  maxViews               Int?
+  maxViewDurationMinutes Int?
+  sourceFileName         String
+  sourceFileKey          String
+  sourceFileSize         Int
+  sourceMimeType         String?
+  renderedContent        Json
+  renderedItemCount      Int                  @default(0)
+  deletedAt              DateTime?
+  createdAt              DateTime             @default(now())
+  updatedAt              DateTime             @updatedAt
+
+  class   Class                  @relation(fields: [classId], references: [id], onDelete: Cascade)
+  creator User                   @relation("LearningResourceCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  views   LearningResourceView[]
+
+  @@index([classId, deletedAt, isOpen, sortOrder])
+  @@index([creatorId, deletedAt])
+}
+
+model LearningResourceView {
+  id                      String    @id @default(cuid())
+  resourceId              String
+  studentId               String
+  viewCount               Int       @default(0)
+  totalDurationSeconds    Int       @default(0)
+  lastItemIndex           Int       @default(0)
+  lastItemLabel           String?
+  maxItemReached          Int       @default(0)
+  currentSessionId        String?
+  currentSessionStartedAt DateTime?
+  currentSessionSeconds   Int       @default(0)
+  lastViewedAt            DateTime  @default(now())
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  resource LearningResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+  student  User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([resourceId, studentId])
+  @@index([resourceId, lastViewedAt])
+  @@index([studentId, lastViewedAt])
+}
+
+model ExamUploadDraft {
+  id              String   @id @default(cuid())
+  teacherId       String
+  title           String   @default("")
+  currentStep     Int      @default(2)
+  sourceFileName  String?
+  sourceFileType  String?
+  sourceFileKey   String?
+  sourceFileSize  Int?
+  questionCount   Int      @default(0)
+  payload         Json
+  publishedExamId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  teacher User @relation("TeacherExamUploadDrafts", fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId, updatedAt])
+  @@index([publishedExamId])
 }

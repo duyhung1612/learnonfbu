@@ -72,7 +72,17 @@ import { ExamCoverPicker } from "./ExamCoverPicker";
 
 type WizardStep = 1 | 2 | 3 | 4 | 5 | 6;
 
-const WIZARD_DRAFT_STORAGE_KEY = "fbu_upload_wizard_draft_v2";
+export interface ExamUploadDraftSummary {
+  id: string;
+  title: string;
+  currentStep: number;
+  sourceFileName: string | null;
+  sourceFileType: string | null;
+  questionCount: number;
+  updatedAt: string;
+}
+
+const WIZARD_DRAFT_STORAGE_PREFIX = "fbu_upload_wizard_draft_v3_";
 
 const SAMPLE_TEMPLATES = [
   {
@@ -91,33 +101,11 @@ const SAMPLE_TEMPLATES = [
     label: "PDF (.pdf)",
     fileName: "mau-de-pdf.pdf",
     href: "/templates/mau-de-pdf.pdf",
-    desc: "PDF có lớp chữ thật (không scan)",
+    desc: "Bộ câu hỏi PDF có lớp chữ thật",
     tone: "border-red-200 bg-red-50/60",
     btnTone: "border-red-200 bg-white text-red-700 hover:bg-red-50",
     iconColor: "text-red-600",
     kind: "pdf" as const,
-  },
-  {
-    id: "pptx",
-    label: "PowerPoint (.pptx)",
-    fileName: "mau-de-powerpoint.pptx",
-    href: "/templates/mau-de-powerpoint.pptx",
-    desc: "Mỗi slide 1 câu hỏi + Notes",
-    tone: "border-amber-200 bg-amber-50/60",
-    btnTone: "border-amber-200 bg-white text-amber-800 hover:bg-amber-50",
-    iconColor: "text-amber-600",
-    kind: "ppt" as const,
-  },
-  {
-    id: "xlsx",
-    label: "Excel (.xlsx)",
-    fileName: "mau-de-excel.xlsx",
-    href: "/templates/mau-de-excel.xlsx",
-    desc: "7 cột chuẩn (Câu hỏi → Giải thích)",
-    tone: "border-emerald-200 bg-emerald-50/60",
-    btnTone: "border-emerald-200 bg-white text-emerald-700 hover:bg-emerald-50",
-    iconColor: "text-emerald-700",
-    kind: "excel" as const,
   },
 ];
 
@@ -199,17 +187,43 @@ export function TeacherUploadWizard({
   allStudents = [],
   existingExamTitles = [],
   lazyLoadStudents = false,
+  initialDrafts = [],
+  currentUserId = "me",
 }: {
   classes: AudienceClassOption[];
   allStudents?: AudienceStudentOption[];
   existingExamTitles?: string[];
   lazyLoadStudents?: boolean;
+  initialDrafts?: ExamUploadDraftSummary[];
+  currentUserId?: string;
 }) {
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const localDraftStorageKey = `${WIZARD_DRAFT_STORAGE_PREFIX}${currentUserId}`;
 
   const [step, setStep] = useState<WizardStep>(1);
   const [slideDir, setSlideDir] = useState<1 | -1>(1);
+  const [draftList, setDraftList] = useState<ExamUploadDraftSummary[]>(initialDrafts);
+  const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
+  const activeDraftIdRef = useRef<string | null>(null);
+  const [draftSaveState, setDraftSaveState] = useState<
+    "idle" | "saving" | "saved" | "local_only"
+  >("idle");
+  const [draftLastSavedAt, setDraftLastSavedAt] = useState<string | null>(null);
+  const [loadingDraftId, setLoadingDraftId] = useState<string | null>(null);
+  const [deletingDraftId, setDeletingDraftId] = useState<string | null>(null);
+  const [localFallbackDraft, setLocalFallbackDraft] = useState<{
+    savedAt: string;
+    step: number;
+    title: string;
+    fileName: string;
+    questionCount: number;
+    raw: Record<string, unknown>;
+  } | null>(null);
+  const lastSavedDraftJsonRef = useRef<string>("");
+  const lastDraftStepRef = useRef<number>(1);
+  const draftSaveTimerRef = useRef<number | null>(null);
+  const draftSaveInFlightRef = useRef(false);
   const [step2Validated, setStep2Validated] = useState(false);
   const [normalizing, setNormalizing] = useState(false);
   const [validationReport, setValidationReport] =
@@ -294,153 +308,425 @@ export function TeacherUploadWizard({
   );
   const validQuestionsCount = questions.length - errorQuestions.length;
   const draftHydratedRef = useRef(false);
+  const latestDraftSnapshotRef = useRef<{
+    draftId: string | null;
+    title: string;
+    currentStep: number;
+    fileMeta: typeof fileMeta;
+    questionCount: number;
+    payload: Record<string, unknown>;
+    serialized: string;
+  } | null>(null);
+
+  useEffect(() => {
+    activeDraftIdRef.current = activeDraftId;
+  }, [activeDraftId]);
+
+  function applyHydratedDraftData(saved: Record<string, unknown>, draftId: string | null) {
+    const meta = saved.fileMeta as typeof fileMeta;
+    const qs = saved.questions as ParsedQuestion[];
+    if (!meta || !Array.isArray(qs)) return false;
+
+    setFileMeta(meta);
+    setQuestions(qs);
+    setSections(Array.isArray(saved.sections) ? (saved.sections as ExamSectionConfig[]) : []);
+    setWarnings(Array.isArray(saved.warnings) ? (saved.warnings as string[]) : []);
+    const nextAiReport = (saved.aiReport as AiImportReport | null) || null;
+    setAiReport(nextAiReport);
+    setAiReviewConfirmed(
+      typeof saved.aiReviewConfirmed === "boolean"
+        ? saved.aiReviewConfirmed
+        : !nextAiReport?.aiAssisted
+    );
+    setTitle(typeof saved.title === "string" ? saved.title : "");
+    setSubject(typeof saved.subject === "string" ? saved.subject : "Tiếng Anh");
+    setLanguage(typeof saved.language === "string" ? saved.language : "Tiếng Anh");
+    setDescription(typeof saved.description === "string" ? saved.description : "");
+    if (typeof saved.coverImageUrl === "string" || saved.coverImageUrl === null) {
+      setCoverImageUrl(saved.coverImageUrl as string | null);
+    }
+    if (Array.isArray(saved.selectedClassIds)) {
+      setSelectedClassIds(saved.selectedClassIds as string[]);
+    }
+    if (Array.isArray(saved.selectedStudentIds)) {
+      setSelectedStudentIds(saved.selectedStudentIds as string[]);
+    }
+    if (typeof saved.durationMinutes === "number") {
+      setDurationMinutes(saved.durationMinutes);
+    }
+    if (typeof saved.maxAttempts === "number") {
+      setMaxAttempts(saved.maxAttempts);
+    }
+    if (typeof saved.isMiniTest === "boolean") {
+      setIsMiniTest(saved.isMiniTest);
+    }
+    if (saved.displayMode === "ALL_IN_ONE" || saved.displayMode === "ONE_BY_ONE") {
+      setDisplayMode(saved.displayMode);
+    }
+    if (
+      saved.revealMode === "PRACTICE_IMMEDIATE" ||
+      saved.revealMode === "EXAM_AFTER_SUBMIT" ||
+      saved.revealMode === "EXAM_AFTER_CLOSE"
+    ) {
+      setRevealMode(saved.revealMode);
+      revealModeTouchedRef.current = true;
+    }
+    if (typeof saved.shuffleQuestions === "boolean") {
+      setShuffleQuestions(saved.shuffleQuestions);
+    }
+    if (typeof saved.shuffleChoices === "boolean") {
+      setShuffleChoices(saved.shuffleChoices);
+    }
+    if (typeof saved.allowPremiumShuffle === "boolean") {
+      setAllowPremiumShuffle(saved.allowPremiumShuffle);
+    }
+    if (
+      saved.antiCheatMode === "WARN_ONLY" ||
+      saved.antiCheatMode === "AUTO_SUBMIT_3" ||
+      saved.antiCheatMode === "OFF"
+    ) {
+      setAntiCheatMode(saved.antiCheatMode);
+      antiCheatTouchedRef.current = true;
+    }
+    if (typeof saved.blockCopyPaste === "boolean") {
+      setBlockCopyPaste(saved.blockCopyPaste);
+    }
+    if (typeof saved.openAt === "string") setOpenAt(saved.openAt);
+    if (typeof saved.closeAt === "string") setCloseAt(saved.closeAt);
+    if (typeof saved.step2Validated === "boolean") {
+      setStep2Validated(saved.step2Validated);
+    }
+    if (saved.validationReport) {
+      setValidationReport(saved.validationReport as WebValidationReport);
+    }
+    if (typeof saved.step3Confirmed === "boolean") {
+      setStep3Confirmed(saved.step3Confirmed);
+    }
+    if (typeof saved.step4Confirmed === "boolean") {
+      setStep4Confirmed(saved.step4Confirmed);
+    }
+    const targetStep =
+      typeof saved.step === "number" && [1, 2, 3, 4, 5].includes(saved.step)
+        ? (saved.step as WizardStep)
+        : 2;
+    setStep(targetStep);
+    setActiveDraftId(draftId);
+    activeDraftIdRef.current = draftId;
+    setPublishedExam(null);
+    return true;
+  }
+
+  async function saveDraftToServerNow(options?: { keepalive?: boolean }) {
+    const snap = latestDraftSnapshotRef.current;
+    if (!snap || publishedExam) return;
+    if (snap.serialized === lastSavedDraftJsonRef.current && !options?.keepalive) {
+      return;
+    }
+    if (draftSaveInFlightRef.current && !options?.keepalive) return;
+
+    const bodyStr = JSON.stringify({
+      draftId: activeDraftIdRef.current || snap.draftId,
+      title: snap.title,
+      currentStep: snap.currentStep,
+      sourceFileName: snap.fileMeta?.fileName ?? null,
+      sourceFileType: snap.fileMeta?.fileType ?? null,
+      sourceFileKey: snap.fileMeta?.sourceFileKey ?? null,
+      sourceFileSize: snap.fileMeta?.fileSize ?? null,
+      questionCount: snap.questionCount,
+      payload: snap.payload,
+    });
+
+    if (options?.keepalive) {
+      try {
+        if (bodyStr.length < 55_000) {
+          void fetch("/api/teacher/upload/drafts", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: bodyStr,
+            keepalive: true,
+          }).catch(() => {});
+        }
+      } catch {
+        // localStorage already saved
+      }
+      return;
+    }
+
+    draftSaveInFlightRef.current = true;
+    setDraftSaveState("saving");
+    try {
+      const res = await fetch("/api/teacher/upload/drafts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: bodyStr,
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.id) {
+        lastSavedDraftJsonRef.current = snap.serialized;
+        const nowIso = data.updatedAt || new Date().toISOString();
+        setDraftLastSavedAt(nowIso);
+        setDraftSaveState("saved");
+        if (!activeDraftIdRef.current) {
+          setActiveDraftId(data.id);
+          activeDraftIdRef.current = data.id;
+        }
+        setDraftList((prev) => {
+          const item: ExamUploadDraftSummary = {
+            id: data.id,
+            title: snap.title,
+            currentStep: snap.currentStep,
+            sourceFileName: snap.fileMeta?.fileName ?? null,
+            sourceFileType: snap.fileMeta?.fileType ?? null,
+            questionCount: snap.questionCount,
+            updatedAt: nowIso,
+          };
+          const others = prev.filter((d) => d.id !== data.id);
+          return [item, ...others];
+        });
+      } else {
+        setDraftSaveState("local_only");
+      }
+    } catch {
+      setDraftSaveState("local_only");
+    } finally {
+      draftSaveInFlightRef.current = false;
+    }
+  }
+
+  async function handleResumeServerDraft(draftId: string) {
+    if (loadingDraftId) return;
+    setLoadingDraftId(draftId);
+    setErrorBanner("");
+    try {
+      const res = await fetch(`/api/teacher/upload/drafts/${encodeURIComponent(draftId)}`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.draft?.payload) {
+        showToast(data?.error || "Không thể mở bản nháp này.", "err");
+        return;
+      }
+      const payload = data.draft.payload as Record<string, unknown>;
+      let chosenPayload = payload;
+      try {
+        const localRaw = window.localStorage.getItem(localDraftStorageKey);
+        if (localRaw) {
+          const parsedLocal = JSON.parse(localRaw) as Record<string, unknown>;
+          if (
+            parsedLocal.draftId === draftId &&
+            typeof parsedLocal.savedAt === "string" &&
+            Date.parse(parsedLocal.savedAt) > Date.parse(data.draft.updatedAt)
+          ) {
+            chosenPayload = parsedLocal;
+          }
+        }
+      } catch {
+        // ignore
+      }
+      const ok = applyHydratedDraftData(chosenPayload, draftId);
+      if (ok) {
+        setDraftLastSavedAt(data.draft.updatedAt);
+        setDraftSaveState("saved");
+        setLocalFallbackDraft(null);
+        showToast(
+          `Đã khôi phục bản nháp ở Bước ${chosenPayload.step || data.draft.currentStep} (${
+            Array.isArray(chosenPayload.questions) ? chosenPayload.questions.length : 0
+          } câu hỏi).`,
+          "ok",
+          "Tiếp tục bản nháp"
+        );
+      }
+    } catch {
+      showToast("Lỗi kết nối khi tải bản nháp.", "err");
+    } finally {
+      setLoadingDraftId(null);
+    }
+  }
+
+  function handleResumeLocalFallbackDraft() {
+    if (!localFallbackDraft) return;
+    const draftId =
+      typeof localFallbackDraft.raw.draftId === "string"
+        ? localFallbackDraft.raw.draftId
+        : null;
+    const ok = applyHydratedDraftData(localFallbackDraft.raw, draftId);
+    if (ok) {
+      setDraftSaveState("local_only");
+      setLocalFallbackDraft(null);
+      showToast(
+        `Đã khôi phục bản nháp lưu trên máy ở Bước ${localFallbackDraft.step}.`,
+        "ok",
+        "Tiếp tục bản nháp"
+      );
+    }
+  }
+
+  async function handleDeleteDraft(draftId: string) {
+    if (deletingDraftId) return;
+    setDeletingDraftId(draftId);
+    try {
+      await fetch(`/api/teacher/upload/drafts/${encodeURIComponent(draftId)}`, {
+        method: "DELETE",
+      });
+      setDraftList((prev) => prev.filter((d) => d.id !== draftId));
+      if (activeDraftIdRef.current === draftId) {
+        setActiveDraftId(null);
+        activeDraftIdRef.current = null;
+      }
+      try {
+        const localRaw = window.localStorage.getItem(localDraftStorageKey);
+        if (localRaw) {
+          const parsedLocal = JSON.parse(localRaw) as Record<string, unknown>;
+          if (parsedLocal.draftId === draftId) {
+            window.localStorage.removeItem(localDraftStorageKey);
+            setLocalFallbackDraft(null);
+          }
+        }
+      } catch {
+        // ignore
+      }
+      showToast("Đã xóa bản nháp upload.", "ok");
+    } catch {
+      showToast("Không thể xóa bản nháp lúc này.", "err");
+    } finally {
+      setDeletingDraftId(null);
+    }
+  }
+
+  function handleDeleteLocalFallbackDraft() {
+    try {
+      window.localStorage.removeItem(localDraftStorageKey);
+    } catch {
+      // ignore
+    }
+    setLocalFallbackDraft(null);
+    showToast("Đã xóa bản nháp lưu tạm trên trình duyệt.", "ok");
+  }
 
   useEffect(() => {
     if (draftHydratedRef.current) return;
     const timer = window.setTimeout(() => {
       draftHydratedRef.current = true;
       try {
-        const raw = window.sessionStorage.getItem(WIZARD_DRAFT_STORAGE_KEY);
+        const raw = window.localStorage.getItem(localDraftStorageKey);
         if (!raw) return;
-        const saved = JSON.parse(raw);
+        const saved = JSON.parse(raw) as Record<string, unknown>;
         if (!saved || !saved.fileMeta || !Array.isArray(saved.questions)) return;
-        setFileMeta(saved.fileMeta);
-        setQuestions(saved.questions);
-        setSections(Array.isArray(saved.sections) ? saved.sections : []);
-        setWarnings(Array.isArray(saved.warnings) ? saved.warnings : []);
-        setAiReport(saved.aiReport || null);
-        setAiReviewConfirmed(
-          typeof saved.aiReviewConfirmed === "boolean"
-            ? saved.aiReviewConfirmed
-            : !saved.aiReport?.aiAssisted
-        );
-        setTitle(typeof saved.title === "string" ? saved.title : "");
-        setSubject(typeof saved.subject === "string" ? saved.subject : "Tiếng Anh");
-        setLanguage(typeof saved.language === "string" ? saved.language : "Tiếng Anh");
-        setDescription(
-          typeof saved.description === "string" ? saved.description : ""
-        );
-        if (typeof saved.coverImageUrl === "string" || saved.coverImageUrl === null) {
-          setCoverImageUrl(saved.coverImageUrl);
-        }
-        if (Array.isArray(saved.selectedClassIds)) {
-          setSelectedClassIds(saved.selectedClassIds);
-        }
-        if (Array.isArray(saved.selectedStudentIds)) {
-          setSelectedStudentIds(saved.selectedStudentIds);
-        }
-        if (typeof saved.durationMinutes === "number") {
-          setDurationMinutes(saved.durationMinutes);
-        }
-        if (typeof saved.maxAttempts === "number") {
-          setMaxAttempts(saved.maxAttempts);
-        }
-        if (typeof saved.isMiniTest === "boolean") {
-          setIsMiniTest(saved.isMiniTest);
-        }
-        if (saved.displayMode === "ALL_IN_ONE" || saved.displayMode === "ONE_BY_ONE") {
-          setDisplayMode(saved.displayMode);
-        }
-        if (
-          saved.revealMode === "PRACTICE_IMMEDIATE" ||
-          saved.revealMode === "EXAM_AFTER_SUBMIT" ||
-          saved.revealMode === "EXAM_AFTER_CLOSE"
-        ) {
-          setRevealMode(saved.revealMode);
-          revealModeTouchedRef.current = true;
-        }
-        if (typeof saved.shuffleQuestions === "boolean") {
-          setShuffleQuestions(saved.shuffleQuestions);
-        }
-        if (typeof saved.shuffleChoices === "boolean") {
-          setShuffleChoices(saved.shuffleChoices);
-        }
-        if (typeof saved.allowPremiumShuffle === "boolean") {
-          setAllowPremiumShuffle(saved.allowPremiumShuffle);
-        }
-        if (
-          saved.antiCheatMode === "WARN_ONLY" ||
-          saved.antiCheatMode === "AUTO_SUBMIT_3" ||
-          saved.antiCheatMode === "OFF"
-        ) {
-          setAntiCheatMode(saved.antiCheatMode);
-          antiCheatTouchedRef.current = true;
-        }
-        if (typeof saved.blockCopyPaste === "boolean") {
-          setBlockCopyPaste(saved.blockCopyPaste);
-        }
-        if (typeof saved.openAt === "string") setOpenAt(saved.openAt);
-        if (typeof saved.closeAt === "string") setCloseAt(saved.closeAt);
-        if (typeof saved.step2Validated === "boolean") {
-          setStep2Validated(saved.step2Validated);
-        }
-        if (saved.validationReport) {
-          setValidationReport(saved.validationReport);
-        }
-        if (typeof saved.step3Confirmed === "boolean") {
-          setStep3Confirmed(saved.step3Confirmed);
-        }
-        if (typeof saved.step4Confirmed === "boolean") {
-          setStep4Confirmed(saved.step4Confirmed);
-        }
-        if ([1, 2, 3, 4, 5].includes(saved.step)) {
-          setStep(saved.step as WizardStep);
+        const matchingServer =
+          typeof saved.draftId === "string"
+            ? initialDrafts.some((d) => d.id === saved.draftId)
+            : false;
+        if (!matchingServer) {
+          setLocalFallbackDraft({
+            savedAt:
+              typeof saved.savedAt === "string"
+                ? saved.savedAt
+                : new Date().toISOString(),
+            step: typeof saved.step === "number" ? saved.step : 2,
+            title: typeof saved.title === "string" ? saved.title : "",
+            fileName:
+              (saved.fileMeta as { fileName?: string }).fileName || "Bản nháp trên máy",
+            questionCount: saved.questions.length,
+            raw: saved,
+          });
         }
       } catch {
-        // Ignore corrupt session draft
+        // Ignore corrupt local draft
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [initialDrafts, localDraftStorageKey]);
 
   useEffect(() => {
     if (!draftHydratedRef.current) return;
-    try {
-      if (publishedExam || !fileMeta || questions.length === 0) {
-        window.sessionStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
-        return;
+    if (publishedExam || !fileMeta || questions.length === 0) {
+      latestDraftSnapshotRef.current = null;
+      if (draftSaveTimerRef.current !== null) {
+        window.clearTimeout(draftSaveTimerRef.current);
+        draftSaveTimerRef.current = null;
       }
-      window.sessionStorage.setItem(
-        WIZARD_DRAFT_STORAGE_KEY,
+      if (publishedExam) {
+        try {
+          window.localStorage.removeItem(localDraftStorageKey);
+        } catch {
+          // ignore
+        }
+      }
+      return;
+    }
+
+    const effectiveStep = step === 6 ? 5 : step;
+    const payload: Record<string, unknown> = {
+      step: effectiveStep,
+      step2Validated,
+      validationReport,
+      step3Confirmed,
+      step4Confirmed,
+      fileMeta,
+      questions,
+      sections,
+      warnings,
+      aiReport,
+      aiReviewConfirmed,
+      title,
+      subject,
+      language,
+      description,
+      coverImageUrl:
+        coverImageUrl && coverImageUrl.length <= 550_000 ? coverImageUrl : null,
+      selectedClassIds,
+      selectedStudentIds,
+      durationMinutes,
+      maxAttempts,
+      isMiniTest,
+      displayMode,
+      revealMode,
+      shuffleQuestions,
+      shuffleChoices,
+      allowPremiumShuffle,
+      antiCheatMode,
+      blockCopyPaste,
+      openAt,
+      closeAt,
+    };
+
+    const serialized = JSON.stringify(payload);
+    latestDraftSnapshotRef.current = {
+      draftId: activeDraftIdRef.current,
+      title,
+      currentStep: effectiveStep,
+      fileMeta,
+      questionCount: questions.length,
+      payload,
+      serialized,
+    };
+
+    try {
+      window.localStorage.setItem(
+        localDraftStorageKey,
         JSON.stringify({
-          step: step === 6 ? 5 : step,
-          step2Validated,
-          validationReport,
-          step3Confirmed,
-          step4Confirmed,
-          fileMeta,
-          questions,
-          sections,
-          warnings,
-          aiReport,
-          aiReviewConfirmed,
-          title,
-          subject,
-          language,
-          description,
-          coverImageUrl:
-            coverImageUrl && coverImageUrl.length <= 550_000
-              ? coverImageUrl
-              : null,
-          selectedClassIds,
-          selectedStudentIds,
-          durationMinutes,
-          maxAttempts,
-          isMiniTest,
-          displayMode,
-          revealMode,
-          shuffleQuestions,
-          shuffleChoices,
-          allowPremiumShuffle,
-          antiCheatMode,
-          blockCopyPaste,
-          openAt,
-          closeAt,
+          ...payload,
+          draftId: activeDraftIdRef.current,
+          savedAt: new Date().toISOString(),
         })
       );
     } catch {
-      // Ignore storage quota issues
+      // Ignore quota errors
     }
+
+    if (serialized !== lastSavedDraftJsonRef.current) {
+      if (draftSaveTimerRef.current !== null) {
+        window.clearTimeout(draftSaveTimerRef.current);
+      }
+      const stepChanged = lastDraftStepRef.current !== effectiveStep;
+      lastDraftStepRef.current = effectiveStep;
+      draftSaveTimerRef.current = window.setTimeout(
+        () => {
+          draftSaveTimerRef.current = null;
+          void saveDraftToServerNow();
+        },
+        stepChanged ? 300 : 1200
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     step,
     step2Validated,
@@ -473,7 +759,30 @@ export function TeacherUploadWizard({
     openAt,
     closeAt,
     publishedExam,
+    localDraftStorageKey,
   ]);
+
+  useEffect(() => {
+    const flushOnLeave = () => {
+      if (latestDraftSnapshotRef.current && !publishedExam) {
+        void saveDraftToServerNow({ keepalive: true });
+      }
+    };
+    const onVis = () => {
+      if (document.hidden) flushOnLeave();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pagehide", flushOnLeave);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pagehide", flushOnLeave);
+      if (draftSaveTimerRef.current !== null) {
+        window.clearTimeout(draftSaveTimerRef.current);
+        draftSaveTimerRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [publishedExam]);
 
   function syncUntouchedExamModes(opts: {
     nextClassIds?: string[];
@@ -521,9 +830,39 @@ export function TeacherUploadWizard({
   }
 
   function applySelectedFile(file: File | null) {
-    setSelectedFile(file);
     setUploadFieldError("");
     setErrorBanner("");
+    if (file) {
+      const lower = file.name.trim().toLowerCase();
+      if (lower.endsWith(".pptx") || lower.endsWith(".ppt")) {
+        const msg =
+          "File PowerPoint (.pptx) chỉ dùng để tải lên Bài giảng PowerPoint (cho học sinh xem slide), không dùng để tạo bộ câu hỏi. Vui lòng chọn thẻ 'Bài giảng PowerPoint' ở phía trên.";
+        setSelectedFile(null);
+        setUploadFieldError(msg);
+        showToast(msg, "err", "Sai loại nội dung");
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+      if (lower.endsWith(".xlsx") || lower.endsWith(".xls") || lower.endsWith(".csv")) {
+        const msg =
+          "File Excel (.xlsx) chỉ dùng để tải lên Bài thực hành Excel (cho học sinh xem bảng tính), không dùng để tạo bộ câu hỏi. Vui lòng chọn thẻ 'Bài thực hành Excel' ở phía trên.";
+        setSelectedFile(null);
+        setUploadFieldError(msg);
+        showToast(msg, "err", "Sai loại nội dung");
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+      if (!lower.endsWith(".docx") && !lower.endsWith(".pdf")) {
+        const msg =
+          "Mục 'Bộ câu hỏi Word/PDF' chỉ chấp nhận file Word (.docx) hoặc PDF (.pdf).";
+        setSelectedFile(null);
+        setUploadFieldError(msg);
+        showToast(msg, "err", "Sai định dạng file");
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+    }
+    setSelectedFile(file);
     if (fileInputRef.current && typeof DataTransfer !== "undefined") {
       const dt = new DataTransfer();
       if (file) dt.items.add(file);
@@ -548,8 +887,13 @@ export function TeacherUploadWizard({
     setStep4Confirmed(false);
     setPublishedExam(null);
     setIsMiniTest(false);
+    setActiveDraftId(null);
+    activeDraftIdRef.current = null;
+    setDraftSaveState("idle");
+    setDraftLastSavedAt(null);
+    lastSavedDraftJsonRef.current = "";
     try {
-      window.sessionStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
+      window.localStorage.removeItem(localDraftStorageKey);
     } catch {
       // Ignore
     }
@@ -924,6 +1268,7 @@ export function TeacherUploadWizard({
         sourceFileType: fileMeta?.fileType || null,
         sourceFileKey: fileMeta?.sourceFileKey || null,
         sourceFileSize: fileMeta?.fileSize || null,
+        uploadDraftId: activeDraftIdRef.current || null,
         sections: sections.map((s) => ({
           type: s.type,
           title: s.title,
@@ -971,6 +1316,17 @@ export function TeacherUploadWizard({
         return;
       }
 
+      if (activeDraftIdRef.current) {
+        const consumedId = activeDraftIdRef.current;
+        setDraftList((prev) => prev.filter((d) => d.id !== consumedId));
+        setActiveDraftId(null);
+        activeDraftIdRef.current = null;
+      }
+      try {
+        window.localStorage.removeItem(localDraftStorageKey);
+      } catch {
+        // ignore
+      }
       setPublishedExam(data.exam);
       goToStep(6);
       showToast(
@@ -1201,7 +1557,7 @@ export function TeacherUploadWizard({
   return (
     <div className="space-y-6">
       {/* Thanh điều hướng 5 bước */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-sm">
+      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 sm:p-4 shadow-sm space-y-2.5">
         <div className="flex flex-wrap items-stretch gap-2 text-xs font-semibold">
           {stepConfigs.map((s) => {
             const active = step === s.num;
@@ -1239,6 +1595,52 @@ export function TeacherUploadWizard({
             );
           })}
         </div>
+        {fileMeta && !publishedExam && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 text-[11px] text-slate-600">
+            <span
+              data-testid="upload-draft-status"
+              className={`inline-flex items-center gap-1.5 font-semibold ${
+                draftSaveState === "saved"
+                  ? "text-emerald-700"
+                  : draftSaveState === "local_only"
+                  ? "text-amber-700"
+                  : "text-blue-700"
+              }`}
+            >
+              {draftSaveState === "saving" ? (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>Đang lưu bản nháp tự động...</span>
+                </>
+              ) : draftSaveState === "saved" ? (
+                <>
+                  <CheckCircle2 className="h-3 w-3" />
+                  <span>
+                    Đã lưu nháp tự động trên máy chủ
+                    {draftLastSavedAt
+                      ? ` lúc ${new Date(draftLastSavedAt).toLocaleTimeString("vi-VN", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                          timeZone: "Asia/Ho_Chi_Minh",
+                        })}`
+                      : ""}
+                  </span>
+                </>
+              ) : draftSaveState === "local_only" ? (
+                <span>Đã lưu tạm trên thiết bị (sẽ đồng bộ khi có mạng)</span>
+              ) : (
+                <span>Tự động lưu nháp khi bạn chỉnh sửa hoặc rời trang</span>
+              )}
+            </span>
+            <button
+              type="button"
+              onClick={() => void saveDraftToServerNow()}
+              className="font-semibold text-blue-700 hover:underline"
+            >
+              Lưu nháp ngay
+            </button>
+          </div>
+        )}
       </div>
 
       {errorBanner && (
@@ -1262,6 +1664,110 @@ export function TeacherUploadWizard({
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="space-y-6"
           >
+            {/* Hộp bản nháp đang dở (bền vững trên máy chủ + dự phòng localStorage) */}
+            {(draftList.length > 0 || localFallbackDraft) && (
+              <section
+                data-testid="upload-resumable-drafts"
+                className="rounded-2xl border border-amber-300 bg-amber-50/80 p-5 shadow-xs space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-sm font-bold text-amber-950">
+                    <Save className="h-4 w-4 text-amber-700" />
+                    <span>
+                      Bản nháp bộ câu hỏi đang dở ({draftList.length + (localFallbackDraft ? 1 : 0)})
+                    </span>
+                  </div>
+                  <span className="text-[11px] font-medium text-amber-800">
+                    Nháp cũ không tự xuất bản — bấm Tiếp tục để làm tiếp đúng bước đang dở
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  {localFallbackDraft && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white px-4 py-3 text-xs">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="font-bold text-slate-900">
+                          {localFallbackDraft.title || localFallbackDraft.fileName}
+                          <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                            Lưu trên trình duyệt · Bước {localFallbackDraft.step}
+                          </span>
+                        </div>
+                        <div className="text-slate-500">
+                          {localFallbackDraft.questionCount} câu hỏi · Lưu lúc{" "}
+                          {new Date(localFallbackDraft.savedAt).toLocaleString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                          })}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleResumeLocalFallbackDraft}
+                          className="rounded-lg bg-blue-700 px-3 py-1.5 font-bold text-white hover:bg-blue-800"
+                        >
+                          Tiếp tục ở Bước {localFallbackDraft.step}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDeleteLocalFallbackDraft}
+                          className="rounded-lg border border-red-200 bg-white px-3 py-1.5 font-semibold text-red-700 hover:bg-red-50"
+                        >
+                          Xóa nháp
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {draftList.map((d) => (
+                    <div
+                      key={d.id}
+                      data-testid={`upload-draft-row-${d.id}`}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-white px-4 py-3 text-xs"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="font-bold text-slate-900">
+                          {d.title || d.sourceFileName || "Bản nháp chưa đặt tên"}
+                          <span className="ml-2 rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">
+                            Đang dở ở Bước {d.currentStep}
+                          </span>
+                        </div>
+                        <div className="text-slate-500">
+                          {d.questionCount} câu hỏi · File: {d.sourceFileName || "Thủ công"} · Lưu lúc{" "}
+                          {new Date(d.updatedAt).toLocaleString("vi-VN", {
+                            timeZone: "Asia/Ho_Chi_Minh",
+                          })}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          data-testid="resume-upload-draft-btn"
+                          disabled={loadingDraftId === d.id}
+                          onClick={() => void handleResumeServerDraft(d.id)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-1.5 font-bold text-white hover:bg-blue-800 disabled:opacity-60"
+                        >
+                          {loadingDraftId === d.id && (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          )}
+                          <span>Tiếp tục ở Bước {d.currentStep}</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="delete-upload-draft-btn"
+                          disabled={deletingDraftId === d.id}
+                          onClick={() => void handleDeleteDraft(d.id)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          <span>Xóa nháp</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
             {/* Thẻ Upload */}
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
               <div className="flex items-center gap-2.5 text-slate-900">
@@ -1271,10 +1777,9 @@ export function TeacherUploadWizard({
                 </h2>
               </div>
               <p className="mt-2 text-sm text-slate-600">
-                Hỗ trợ đầy đủ 4 định dạng chuẩn: <strong>Word (.docx)</strong>,{" "}
-                <strong>PDF (.pdf có chữ thật)</strong>,{" "}
-                <strong>PowerPoint (.pptx)</strong>,{" "}
-                <strong>Excel (.xlsx / .csv)</strong>. Giới hạn:{" "}
+                Mục này chỉ nhận{" "}
+                <strong>Word (.docx)</strong> và{" "}
+                <strong>PDF (.pdf có chữ thật)</strong> để tạo bộ câu hỏi làm bài (không nhận PowerPoint/Excel — vui lòng chọn đúng loại ở phía trên). Giới hạn:{" "}
                 <strong>tối đa 4 MB</strong> và{" "}
                 <strong>{MAX_QUESTIONS_PER_FILE} câu hỏi/file</strong>. Sau khi
                 upload xong, bạn sẽ duyệt &amp; phân loại rõ ràng cả 5 phần
@@ -1286,7 +1791,7 @@ export function TeacherUploadWizard({
                   ref={fileInputRef}
                   name="examFile"
                   type="file"
-                  accept=".docx,.pdf,.pptx,.xlsx,.csv"
+                  accept=".docx,.pdf"
                   onChange={(ev) => {
                     const f = ev.target.files?.[0] || null;
                     if (f) applySelectedFile(f);
@@ -1337,7 +1842,7 @@ export function TeacherUploadWizard({
                             </span>
                           </div>
                           <p className="mt-3 text-xs text-slate-500">
-                            Kéo thả file đề thi (.docx, .pdf, .pptx, .xlsx, .csv — tối đa 4 MB/tệp) vào đây hoặc bấm Chọn tệp. File trùng của cùng giáo viên sẽ tự dùng lại bản cũ, file nén được sẽ tự nén gọn để tiết kiệm dung lượng.
+                            Kéo thả file bộ câu hỏi Word (.docx) hoặc PDF (.pdf — tối đa 4 MB/tệp) vào đây hoặc bấm Chọn tệp.
                           </p>
                         </>
                       )}
@@ -1491,7 +1996,7 @@ export function TeacherUploadWizard({
                 </Link>
               </div>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {SAMPLE_TEMPLATES.map((tpl) => {
                   const isDownloading = downloadingTpl === tpl.id;
                   const isDownloaded = downloadedTpl === tpl.id;

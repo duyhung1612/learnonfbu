@@ -87,29 +87,66 @@ export async function POST(request: Request) {
 
     const buffer = Buffer.from(await file.arrayBuffer());
     const ext = detectSupportedExtension(file.name);
-    if (
-      ext === "docx" ||
-      ext === "xlsx" ||
-      ext === "pptx" ||
-      ext === "pdf" ||
-      ext === "csv"
-    ) {
-      const magicCheck = validateExamFileMagicBytes(ext, buffer);
-      if (!magicCheck.valid) {
+    if (ext === "pptx" || ext === "ppt") {
+      return NextResponse.json(
+        {
+          error:
+            "File PowerPoint (.pptx) chỉ dùng để tải lên Bài giảng PowerPoint (cho học sinh xem slide), không dùng để tạo bộ câu hỏi. Vui lòng chọn loại nội dung 'Bài giảng PowerPoint'.",
+        },
+        { status: 400 }
+      );
+    }
+    if (ext === "xlsx" || ext === "xls" || ext === "csv") {
+      return NextResponse.json(
+        {
+          error:
+            "File Excel (.xlsx) chỉ dùng để tải lên Bài thực hành Excel (cho học sinh xem bảng tính), không dùng để tạo bộ câu hỏi. Vui lòng chọn loại nội dung 'Bài thực hành Excel'.",
+        },
+        { status: 400 }
+      );
+    }
+    if (ext === "doc") {
+      return NextResponse.json(
+        {
+          error:
+            'Định dạng .doc cũ chưa được hỗ trợ. Vui lòng mở bằng Word và lưu thành .docx rồi tải lên mục "Bộ câu hỏi Word/PDF".',
+        },
+        { status: 400 }
+      );
+    }
+    if (ext !== "docx" && ext !== "pdf") {
+      return NextResponse.json(
+        {
+          error: `Định dạng ".${ext || "không rõ"}" không hợp lệ cho Bộ câu hỏi. Mục này chỉ nhận file Word (.docx) hoặc PDF (.pdf).`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const magicCheck = validateExamFileMagicBytes(ext, buffer);
+    if (!magicCheck.valid) {
+      return NextResponse.json(
+        {
+          error:
+            magicCheck.error ||
+            "Nội dung tệp không khớp định dạng bộ câu hỏi Word/PDF hợp lệ.",
+        },
+        { status: 400 }
+      );
+    }
+    if (ext === "docx") {
+      const zipSafety = await validateZipBufferSafety(buffer);
+      if (!zipSafety.ok) {
+        return NextResponse.json({ error: zipSafety.error }, { status: 400 });
+      }
+      if (!zipSafety.zip.file("word/document.xml")) {
         return NextResponse.json(
           {
             error:
-              magicCheck.error ||
-              "Nội dung tệp không khớp định dạng đề thi hợp lệ.",
+              "Tệp .docx không chứa cấu trúc Word hợp lệ (thiếu word/document.xml). Vui lòng kiểm tra lại không đổi đuôi nhầm từ PPTX/XLSX sang DOCX.",
           },
           { status: 400 }
         );
-      }
-      if (ext === "docx" || ext === "xlsx" || ext === "pptx") {
-        const zipSafety = await validateZipBufferSafety(buffer);
-        if (!zipSafety.ok) {
-          return NextResponse.json({ error: zipSafety.error }, { status: 400 });
-        }
       }
     }
 

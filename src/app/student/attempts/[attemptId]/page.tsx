@@ -4,9 +4,8 @@ import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import {
   buildActiveAttemptRunnerData,
-  finalizeAttempt,
+  reconcileAttemptOnStudentReturn,
 } from "@/lib/attempt-service";
-import { isAttemptHardExpired } from "@/lib/grading";
 import { loadStudentCourseNavExams } from "@/lib/student-exams-data";
 import {
   parseQuestionKindParam,
@@ -55,9 +54,8 @@ export default async function StudentAttemptPage({
   if (base.studentId !== user.id) redirect("/forbidden");
   if (base.status === "IN_PROGRESS" && base.exam.deletedAt) redirect("/student");
 
-  const now = new Date();
-  if (isAttemptHardExpired(base, now)) {
-    await finalizeAttempt(base.id, "AUTO_SUBMITTED");
+  const reconciled = await reconcileAttemptOnStudentReturn(base.id, new Date());
+  if (reconciled.finalized) {
     redirect(`/student/attempts/${base.id}/result`);
   }
 

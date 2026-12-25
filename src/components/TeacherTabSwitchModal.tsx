@@ -17,6 +17,9 @@ export interface TeacherTabSwitchModalTarget {
   subtitle: string;
   count: number;
   totalDurationSeconds: number;
+  startedAt?: string | null;
+  submittedAt?: string | null;
+  submitModeLabel?: string | null;
   events: TabSwitchEventEntry[];
 }
 
@@ -93,7 +96,7 @@ export function TeacherTabSwitchModal({
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
               <div className="text-[11px] font-semibold uppercase text-amber-800">
-                Tổng số lần
+                Tổng số lần out / rời trang
               </div>
               <div className="mt-0.5 text-xl font-bold text-amber-950 tabular-nums">
                 {target.count} lần
@@ -102,7 +105,7 @@ export function TeacherTabSwitchModal({
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
               <div className="flex items-center gap-1 text-[11px] font-semibold uppercase text-slate-600">
                 <Clock3 className="h-3.5 w-3.5" />
-                <span>Tổng thời gian rời</span>
+                <span>Tổng thời gian vắng</span>
               </div>
               <div className="mt-0.5 font-mono text-xl font-bold text-slate-900 tabular-nums">
                 {formatTabSummaryDuration({
@@ -114,6 +117,31 @@ export function TeacherTabSwitchModal({
               </div>
             </div>
           </div>
+
+          {(target.startedAt || target.submittedAt || target.submitModeLabel) && (
+            <div className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs sm:grid-cols-3">
+              <div>
+                <span className="text-slate-500 font-semibold">Bắt đầu: </span>
+                <span className="font-mono font-bold text-slate-800">
+                  {target.startedAt ? formatTabEventTimestamp(target.startedAt) : "—"}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 font-semibold">Nộp lúc: </span>
+                <span className="font-mono font-bold text-slate-800">
+                  {target.submittedAt
+                    ? formatTabEventTimestamp(target.submittedAt)
+                    : "Đang làm"}
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-500 font-semibold">Hình thức: </span>
+                <span className="font-bold text-slate-900">
+                  {target.submitModeLabel || "—"}
+                </span>
+              </div>
+            </div>
+          )}
 
           <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
             Lưu ý bảo mật trình duyệt: web không biết học sinh chuyển sang tab,

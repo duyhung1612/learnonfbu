@@ -34,6 +34,7 @@ export const STORAGE_PARTITIONS = [
   "audio",
   "question-images",
   "order-bills",
+  "learning-resources",
 ] as const;
 
 export type StoragePartition = (typeof STORAGE_PARTITIONS)[number];
@@ -433,6 +434,25 @@ export async function saveUploadedOrderBillFile(params: {
     cloudErrorPrefix: "Không thể lưu ảnh bill chuyển khoản lên Cloud Storage",
     vercelMissingConfigMessage:
       "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu ảnh bill chuyển khoản.",
+  });
+}
+
+export async function saveUploadedLearningResourceFile(params: {
+  classId: string;
+  originalName: string;
+  buffer: Buffer;
+  contentType: string;
+}): Promise<string> {
+  const safeClassId = params.classId.replace(/[^A-Za-z0-9_-]/g, "");
+  const safeName = sanitizeFilename(params.originalName || "resource");
+  const objectKey = `learning-resources/${safeClassId}/${Date.now()}-${safeName}`;
+  return saveUploadedObjectFile({
+    objectKey,
+    buffer: params.buffer,
+    contentType: params.contentType,
+    cloudErrorPrefix: "Không thể lưu file bài giảng/thực hành lên Cloud Storage",
+    vercelMissingConfigMessage:
+      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu file bài giảng/thực hành trên môi trường deploy.",
   });
 }
 

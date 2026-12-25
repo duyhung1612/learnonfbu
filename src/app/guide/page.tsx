@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const metadata = buildPageMetadata({
   title: "Hướng dẫn định dạng file mẫu",
   description:
-    "Hướng dẫn chuẩn hóa file Word, Excel, PDF, PowerPoint và tải bộ mẫu đề thi tiếng Anh chuẩn 5 phần trên hệ thống Learn on FBU.",
+    "Hướng dẫn tách loại file trên Learn on FBU: Word/PDF dùng cho bộ câu hỏi tạo đề thi; PowerPoint (.pptx) dùng cho bài giảng xem slide; Excel (.xlsx) dùng cho bài thực hành xem bảng tính.",
   canonicalPath: "/guide",
   keywords: [
     "hướng dẫn tải đề Learn on FBU",
@@ -25,12 +25,13 @@ export default async function GuidePage() {
             Hướng dẫn định dạng file mẫu — Learn on FBU
           </h1>
           <p className="mt-2 text-sm text-slate-600">
-            Để hệ thống đọc chính xác toàn bộ câu hỏi, đáp án đúng và phần giải
-            thích ngay trong 1 lần upload, vui lòng trình bày tài liệu theo đúng
-            các mẫu chuẩn 5 phần bên dưới (hoặc dùng Bước 2 duyệt &amp; gán loại
-            nhanh theo khoảng số câu). Giới hạn hiện tại:{" "}
-            <strong className="text-slate-900">tối đa 4 MB/file</strong> và{" "}
-            <strong className="text-slate-900">500 câu hỏi/file</strong>.
+            Hệ thống tách rõ 3 loại file khi tải lên:{" "}
+            <strong className="text-slate-900">Word (.docx) &amp; PDF (.pdf có chữ thật)</strong>{" "}
+            chỉ dùng để tạo <strong>bộ câu hỏi / đề làm bài</strong> (tối đa 4 MB, 500 câu hỏi/file);{" "}
+            <strong className="text-slate-900">PowerPoint (.pptx)</strong> chỉ dùng đăng{" "}
+            <strong>bài giảng xem slide</strong>;{" "}
+            <strong className="text-slate-900">Excel (.xlsx)</strong> chỉ dùng đăng{" "}
+            <strong>bài thực hành xem bảng tính</strong> (học sinh không làm bài trên PowerPoint/Excel và không tải file gốc).
           </p>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -46,7 +47,7 @@ export default async function GuidePage() {
                     Tải file đề mẫu Word (.docx)
                   </div>
                   <div className="text-xs text-slate-600">
-                    Định dạng Câu 1:, A/B/C/D, Đáp án đúng, Giải thích
+                    Bộ câu hỏi: Câu 1:, A/B/C/D, Đáp án đúng, Giải thích
                   </div>
                 </div>
               </div>
@@ -65,49 +66,11 @@ export default async function GuidePage() {
                     Tải file đề mẫu PDF (.pdf)
                   </div>
                   <div className="text-xs text-slate-600">
-                    PDF có lớp chữ thật (không dùng bản scan ảnh)
+                    Bộ câu hỏi PDF có lớp chữ thật (không phải báo cáo mẫu)
                   </div>
                 </div>
               </div>
               <Download className="h-4 w-4 text-red-700" />
-            </a>
-
-            <a
-              href="/templates/mau-de-powerpoint.pptx"
-              download
-              className="flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 p-4 hover:bg-amber-100/70"
-            >
-              <div className="flex items-center gap-3">
-                <Presentation className="h-6 w-6 text-amber-700" />
-                <div>
-                  <div className="text-sm font-bold text-slate-900">
-                    Tải file đề mẫu PowerPoint (.pptx)
-                  </div>
-                  <div className="text-xs text-slate-600">
-                    Mỗi slide = 1 câu (đáp án trên slide hoặc Notes)
-                  </div>
-                </div>
-              </div>
-              <Download className="h-4 w-4 text-amber-700" />
-            </a>
-
-            <a
-              href="/templates/mau-de-excel.xlsx"
-              download
-              className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 hover:bg-emerald-100/70"
-            >
-              <div className="flex items-center gap-3">
-                <FileSpreadsheet className="h-6 w-6 text-emerald-700" />
-                <div>
-                  <div className="text-sm font-bold text-slate-900">
-                    Tải file đề mẫu Excel (.xlsx)
-                  </div>
-                  <div className="text-xs text-slate-600">
-                    7 cột: Câu hỏi, A, B, C, D, Đáp án đúng, Giải thích
-                  </div>
-                </div>
-              </div>
-              <Download className="h-4 w-4 text-emerald-700" />
             </a>
           </div>
 
@@ -210,55 +173,28 @@ Giải thích: Đoạn văn nêu rõ công cụ AI giúp học sinh luyện đ�
               </p>
             </section>
 
-            <section className="rounded-xl border border-slate-200 bg-slate-50 p-5">
-              <h2 className="text-base font-bold text-slate-900">
-                2. Mẫu dành cho PowerPoint (.pptx)
-              </h2>
-              <p className="mt-1 text-xs text-slate-600">
-                Hỗ trợ cả 2 cách: (1) Chia slide tiêu đề phần (vd <code>PART 1. MULTIPLE CHOICE</code>,{" "}
-                <code>PART 2. ESSAY</code>, <code>PART 3. LISTENING</code>,{" "}
-                <code>PART 4. MATCHING</code>, <code>PART 5. READING</code>) xen kẽ các slide nội dung và đặt{" "}
-                <code>Đáp án: ...</code> trên slide hoặc trong{" "}
-                <strong>Speaker Notes</strong>; (2) Mỗi slide 1 câu hỏi A/B/C/D truyền thống.
+            <section className="rounded-xl border border-amber-200 bg-amber-50/60 p-5">
+              <div className="flex items-center gap-2">
+                <Presentation className="h-5 w-5 text-amber-700" />
+                <h2 className="text-base font-bold text-slate-900">
+                  2. Bài giảng PowerPoint (.pptx) — chỉ dùng để xem slide
+                </h2>
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
+                Chọn mục <strong>Bài giảng PowerPoint</strong> trong trang Upload để đăng tải file <code>.pptx</code> (tối đa 15 MB, 150 slide). Hệ thống chuyển đổi một lần khi upload để học sinh xem từng slide, chuyển slide và phóng to trực tiếp trên web, có ghi nhận lượt xem &amp; thời lượng xem thực và chặn tải/copy/in.
               </p>
             </section>
 
-            <section className="rounded-xl border border-slate-200 bg-slate-50 p-5">
-              <h2 className="text-base font-bold text-slate-900">
-                3. Mẫu dành cho Excel (.xlsx / .csv)
-              </h2>
-              <p className="mt-1 text-xs text-slate-600">
-                Hỗ trợ đủ 5 phần trong cùng 1 file Excel: dùng cột <code>Phần</code>{" "}
-                (Trắc nghiệm / Bài đọc / Tự luận / Nghe / Matching) kèm cột <code>Đoạn văn</code> nếu là Bài đọc, chia thành các Sheet riêng (vd sheet{" "}
-                <code>Trắc nghiệm</code>, <code>Bài đọc</code>, <code>Tự luận</code>, <code>Nghe</code>,{" "}
-                <code>Matching</code> với cột <code>Từ</code> – <code>Định nghĩa</code>), hoặc đặt các dòng bảng 7 cột trắc nghiệm truyền thống:
-              </p>
-              <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-100 text-slate-700">
-                    <tr>
-                      <th className="px-3 py-2 font-semibold whitespace-nowrap">Câu hỏi *</th>
-                      <th className="px-3 py-2 font-semibold whitespace-nowrap">A *</th>
-                      <th className="px-3 py-2 font-semibold whitespace-nowrap">B *</th>
-                      <th className="px-3 py-2 font-semibold whitespace-nowrap">C</th>
-                      <th className="px-3 py-2 font-semibold whitespace-nowrap">D</th>
-                      <th className="px-3 py-2 font-semibold whitespace-nowrap">Đáp án đúng *</th>
-                      <th className="px-3 py-2 font-semibold whitespace-nowrap">Giải thích</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 text-slate-700">
-                    <tr>
-                      <td className="px-3 py-2">She ____ to school every day.</td>
-                      <td className="px-3 py-2">go</td>
-                      <td className="px-3 py-2">goes</td>
-                      <td className="px-3 py-2">going</td>
-                      <td className="px-3 py-2">gone</td>
-                      <td className="px-3 py-2 font-bold">B</td>
-                      <td className="px-3 py-2">Ngôi thứ 3 số ít dùng goes.</td>
-                    </tr>
-                  </tbody>
-                </table>
+            <section className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-5">
+              <div className="flex items-center gap-2">
+                <FileSpreadsheet className="h-5 w-5 text-emerald-700" />
+                <h2 className="text-base font-bold text-slate-900">
+                  3. Bài thực hành Excel (.xlsx) — chỉ dùng để xem bảng tính
+                </h2>
               </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
+                Chọn mục <strong>Bài thực hành Excel</strong> trong trang Upload để đăng tải file <code>.xlsx</code> (tối đa 15 MB, 30 sheet). Học sinh trong lớp xem từng sheet, cuộn bảng và phóng to trực tiếp trên web mà không tải file gốc; giáo viên/Admin vẫn tải file gốc và xuất Excel danh sách chưa xem.
+              </p>
             </section>
           </div>
         </div>

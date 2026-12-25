@@ -41,6 +41,7 @@ const createExamSchema = z
     sourceFileType: z.string().nullable().optional(),
     sourceFileKey: z.string().nullable().optional(),
     sourceFileSize: z.number().int().nullable().optional(),
+    uploadDraftId: z.string().trim().min(1).max(120).nullable().optional(),
     sections: z.array(sectionInputSchema).optional(),
     questions: z
       .array(questionInputSchema)
@@ -301,6 +302,39 @@ export async function POST(request: Request) {
     }
 
     const exam = await prisma.$transaction(async (tx) => {
+      // Chống xuất bản trùng khi giáo viên tiếp tục từ bản nháp Upload đề
+      if (d.uploadDraftId) {
+        const lockedDrafts = await tx.$queryRaw<
+          Array<{ id: string; teacherId: string; publishedExamId: string | null }>
+        >`
+          SELECT "id", "teacherId", "publishedExamId"
+          FROM "ExamUploadDraft"
+          WHERE "id" = ${d.uploadDraftId}
+          FOR UPDATE
+        `;
+        const draftRow = lockedDrafts[0];
+        if (draftRow) {
+          if (draftRow.teacherId !== guard.user.id && guard.user.role !== "ADMIN") {
+            throw new Error("UPLOAD_DRAFT_FORBIDDEN");
+          }
+          if (draftRow.publishedExamId) {
+            const alreadyExam = await tx.exam.findFirst({
+              where: { id: draftRow.publishedExamId, deletedAt: null },
+              include: {
+                allowedClasses: {
+                  include: { class: { select: { id: true, code: true, name: true } } },
+                },
+                sections: { orderBy: { orderIndex: "asc" } },
+                _count: { select: { questions: true } },
+              },
+            });
+            if (alreadyExam) {
+              return alreadyExam;
+            }
+          }
+        }
+      }
+
       const createdExam = await tx.exam.create({
         data: {
           title: d.title,
@@ -409,6 +443,16 @@ export async function POST(request: Request) {
         await tx.choice.createMany({ data: choiceRowsToCreate });
       }
 
+      if (d.uploadDraftId) {
+        await tx.examUploadDraft.updateMany({
+          where: {
+            id: d.uploadDraftId,
+            ...(guard.user.role === "ADMIN" ? {} : { teacherId: guard.user.id }),
+          },
+          data: { publishedExamId: createdExam.id },
+        });
+      }
+
       return tx.exam.findUniqueOrThrow({
         where: { id: createdExam.id },
         include: {
@@ -454,6 +498,12 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ exam }, { status: 201 });
   } catch (err) {
+    if (err instanceof Error && err.message === "UPLOAD_DRAFT_FORBIDDEN") {
+      return NextResponse.json(
+        { error: "Bạn không có quyền xuất bản từ bản nháp này." },
+        { status: 403 }
+      );
+    }
     console.error("Create exam error:", err);
     return NextResponse.json(
       { error: "Không thể lưu bài kiểm tra. Vui lòng thử lại." },

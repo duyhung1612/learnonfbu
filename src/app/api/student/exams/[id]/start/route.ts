@@ -10,9 +10,8 @@ import {
   getVietnamDayBoundsUtc,
   resolveStudentEffectiveMaxAttempts,
 } from "@/lib/daily-attempts";
-import { finalizeAttempt } from "@/lib/attempt-service";
+import { reconcileAttemptOnStudentReturn } from "@/lib/attempt-service";
 import {
-  isAttemptHardExpired,
   MAX_ACTIVE_ATTEMPT_MINUTES,
   MAX_ACTIVE_ATTEMPT_MS,
   shuffleArray,
@@ -92,9 +91,8 @@ export async function POST(
 
   for (const att of existingAttempts) {
     if (att.status === "IN_PROGRESS") {
-      if (isAttemptHardExpired(att, now)) {
-        await finalizeAttempt(att.id, "AUTO_SUBMITTED");
-      } else {
+      const reconciled = await reconcileAttemptOnStudentReturn(att.id, now);
+      if (!reconciled.finalized) {
         return NextResponse.json({
           attemptId: att.id,
           resumed: true,

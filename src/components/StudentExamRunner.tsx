@@ -170,6 +170,7 @@ export interface RunnerAttemptData {
   expiresAt: string;
   serverNow: string;
   tabSwitchCount?: number;
+  resumeQuestionId?: string | null;
   audioPlayMap: Record<string, number>;
   dailyAttempts?: {
     usedToday: number;
@@ -486,9 +487,17 @@ export function StudentExamRunner({
       ? initialUnit
       : null;
 
+  const resumeTargetQuestion = useMemo(() => {
+    const rId = initialAttempt.resumeQuestionId;
+    if (!rId) return null;
+    return initialAttempt.questions.find((q) => q.id === rId) ?? null;
+  }, [initialAttempt.questions, initialAttempt.resumeQuestionId]);
+
   const initialSectionCandidate =
     initialSection && presentTypesInAttempt.includes(initialSection)
       ? initialSection
+      : resumeTargetQuestion
+      ? resumeTargetQuestion.questionType
       : presentTypesInAttempt[0] ?? null;
 
   const resolvedInitialSection = (() => {
@@ -514,6 +523,12 @@ export function StudentExamRunner({
   );
   const [currentIdx, setCurrentIdx] = useState(() => {
     if (initialAttempt.exam.displayMode === "ONE_BY_ONE") {
+      if (!resolvedInitialSection && !resolvedInitialUnit && resumeTargetQuestion) {
+        const rIdx = initialAttempt.questions.findIndex(
+          (q) => q.id === resumeTargetQuestion.id
+        );
+        if (rIdx >= 0) return rIdx;
+      }
       if (resolvedInitialSection || resolvedInitialUnit) {
         const bothIdx = initialAttempt.questions.findIndex(
           (q) =>
@@ -532,6 +547,9 @@ export function StudentExamRunner({
     return 0;
   });
   const [activeQuestionId, setActiveQuestionId] = useState<string>(() => {
+    if (!initialSection && !resolvedInitialUnit && resumeTargetQuestion) {
+      return resumeTargetQuestion.id;
+    }
     if (resolvedInitialSection || resolvedInitialUnit) {
       const bothQ = initialAttempt.questions.find(
         (q) =>
@@ -610,6 +628,11 @@ export function StudentExamRunner({
   const attemptFinishedRef = useRef(false);
   const storageKey = `fbu_attempt_${initialAttempt.id}`;
   const tabSwitchStorageKey = `fbu_tab_events_${initialAttempt.id}`;
+  const lastQuestionStorageKey = `fbu_attempt_pos_${initialAttempt.id}`;
+  const activeQuestionIdRef = useRef<string>(activeQuestionId);
+  const lastLeaveBeaconAtRef = useRef<number>(0);
+  const sendLeaveBeaconRef = useRef<((reason: string) => void) | null>(null);
+  const resumeScrolledRef = useRef(false);
   const activeTabLeaveRef = useRef<{
     id: string;
     leftAtMs: number;
@@ -886,9 +909,9 @@ export function StudentExamRunner({
     try {
       const list = Array.from(pendingTabEventsRef.current.values()).slice(-100);
       if (list.length === 0) {
-        sessionStorage.removeItem(tabSwitchStorageKey);
+        localStorage.removeItem(tabSwitchStorageKey);
       } else {
-        sessionStorage.setItem(tabSwitchStorageKey, JSON.stringify(list));
+        localStorage.setItem(tabSwitchStorageKey, JSON.stringify(list));
       }
     } catch {
       // ignore storage quota errors
@@ -1143,6 +1166,8 @@ export function StudentExamRunner({
       offlineCacheRef.current = {};
       try {
         localStorage.removeItem(storageKey);
+        localStorage.removeItem(tabSwitchStorageKey);
+        localStorage.removeItem(lastQuestionStorageKey);
         sessionStorage.removeItem(tabSwitchStorageKey);
       } catch {
         // ignore
@@ -1157,7 +1182,14 @@ export function StudentExamRunner({
         });
       }
     },
-    [broadcastCrossTab, getServerNowMs, initialAttempt.id, storageKey, tabSwitchStorageKey]
+    [
+      broadcastCrossTab,
+      getServerNowMs,
+      initialAttempt.id,
+      lastQuestionStorageKey,
+      storageKey,
+      tabSwitchStorageKey,
+    ]
   );
 
   const applyLatestServerAnswers = useCallback(
@@ -1399,6 +1431,9 @@ export function StudentExamRunner({
         );
         const bodyStr = JSON.stringify({
           answers: payloadItems,
+          ...(activeQuestionIdRef.current
+            ? { lastQuestionId: activeQuestionIdRef.current }
+            : {}),
           ...(tabEventsPayload.length > 0
             ? { tabSwitchEvents: tabEventsPayload }
             : {}),
@@ -2364,8 +2399,6 @@ export function StudentExamRunner({
   ]);
 
   useEffect(() => {
-    const pendingBatch = pendingBatchRef.current;
-    const pendingTabEvents = pendingTabEventsRef.current;
     return () => {
       if (batchTimerRef.current !== null) {
         window.clearTimeout(batchTimerRef.current);
@@ -2376,17 +2409,9 @@ export function StudentExamRunner({
         retryTimerRef.current = null;
       }
       flushOfflineStorageNow();
-      // Khi chuyển trang nội bộ (SPA unmount / bấm Back), vẫn xả hết đáp án hoặc nhật ký chuyển tab còn chờ bằng keepalive để không mất dữ liệu
+      // Khi chuyển trang nội bộ (SPA unmount / bấm Back), vẫn ghi nhận rời trang kèm lastQuestionId và đáp án chờ qua sendBeacon/keepalive
       if (!attemptFinishedRef.current) {
-        if (pendingBatch.size > 0) {
-          void flushPendingBatchRef.current?.({
-            keepalive: true,
-            silent: true,
-            forceIgnoreBackoff: true,
-          });
-        } else if (pendingTabEvents.size > 0) {
-          void flushTabSwitchEventsOnlyRef.current?.({ keepalive: true });
-        }
+        sendLeaveBeaconRef.current?.("Thoát trang / đóng tab");
       }
     };
   }, [flushOfflineStorageNow]);
@@ -2571,8 +2596,52 @@ export function StudentExamRunner({
   ]);
 
   useEffect(() => {
+    if (activeQuestionId) {
+      activeQuestionIdRef.current = activeQuestionId;
+      try {
+        localStorage.setItem(lastQuestionStorageKey, activeQuestionId);
+      } catch {
+        // ignore
+      }
+    }
+  }, [activeQuestionId, lastQuestionStorageKey]);
+
+  useEffect(() => {
+    if (resumeScrolledRef.current) return;
+    const rId = initialAttempt.resumeQuestionId;
+    if (!rId) return;
+    const qIdx = initialAttempt.questions.findIndex((q) => q.id === rId);
+    if (qIdx <= 0) return;
+    resumeScrolledRef.current = true;
+    const targetDisplayNum = initialAttempt.questions[qIdx].displayNumber;
+    const timer = window.setTimeout(() => {
+      if (initialAttempt.exam.displayMode !== "ONE_BY_ONE") {
+        const node = document.querySelector<HTMLElement>(
+          `[data-question-id="${rId}"]`
+        );
+        if (node) {
+          glideWindowToElement(node, motionCtlRef.current, true);
+          setPulseQuestionId(rId);
+          window.setTimeout(() => {
+            setPulseQuestionId((cur) => (cur === rId ? null : cur));
+          }, 2200);
+        }
+      }
+      showToast(
+        `Đã khôi phục tại câu ${targetDisplayNum} (thời gian còn lại tính tiếp theo máy chủ).`,
+        "ok",
+        "Tiếp tục làm bài đang dở"
+      );
+    }, 300);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     try {
-      const savedRaw = sessionStorage.getItem(tabSwitchStorageKey);
+      const savedRaw =
+        localStorage.getItem(tabSwitchStorageKey) ||
+        sessionStorage.getItem(tabSwitchStorageKey);
       if (savedRaw) {
         const parsed = JSON.parse(savedRaw) as unknown;
         if (Array.isArray(parsed)) {
@@ -2730,32 +2799,119 @@ export function StudentExamRunner({
       void syncPendingAnswers();
     }, 0);
     const onOnline = () => {
+      closeTabLeaveEvent();
       void syncPendingAnswers();
     };
+    const onOffline = () => {
+      openTabLeaveEvent("Mất kết nối mạng");
+    };
     window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
     return () => {
       window.clearTimeout(syncTimer);
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
     };
-  }, [syncPendingAnswers]);
+  }, [closeTabLeaveEvent, openTabLeaveEvent, syncPendingAnswers]);
+
+  const sendLeaveBeacon = useCallback(
+    (reason: string) => {
+      if (attemptFinishedRef.current || submitting) return;
+      const nowMs = Date.now();
+      if (nowMs - lastLeaveBeaconAtRef.current < 1500) return;
+      lastLeaveBeaconAtRef.current = nowMs;
+
+      flushQuestionTiming(undefined, true);
+      const leftAtMs = getServerNowMs();
+      tabEventSeqRef.current += 1;
+      const leaveEventId = `leave_${leftAtMs}_${tabEventSeqRef.current}_${Math.random()
+        .toString(36)
+        .slice(2, 6)}`;
+      const leaveIso = new Date(leftAtMs).toISOString();
+
+      // Lưu vào localStorage để nếu mất mạng hoàn toàn thì lần quay lại vẫn đồng bộ được
+      activeTabLeaveRef.current = { id: leaveEventId, leftAtMs, reason };
+      pendingTabEventsRef.current.set(leaveEventId, {
+        id: leaveEventId,
+        leftAt: leaveIso,
+        returnedAt: null,
+        durationSeconds: null,
+        reason,
+      });
+      persistPendingTabEvents();
+
+      const pendingAnswers = buildPendingAnswersPayload();
+      const tabSwitchEvents = Array.from(pendingTabEventsRef.current.values()).slice(-50);
+      const lastQId = activeQuestionIdRef.current || questionsRef.current[currentIdx]?.id || null;
+
+      const payloadObj = {
+        lastQuestionId: lastQId,
+        leaveReason: reason,
+        leftAt: leaveIso,
+        leaveEventId,
+        ...(pendingAnswers.length > 0 ? { pendingAnswers } : {}),
+        ...(tabSwitchEvents.length > 0 ? { tabSwitchEvents } : {}),
+      };
+      const bodyStr = JSON.stringify(payloadObj);
+      const url = `/api/student/attempts/${initialAttempt.id}/leave`;
+
+      if (bodyStr.length < MAX_KEEPALIVE_BODY_BYTES) {
+        if (
+          typeof navigator !== "undefined" &&
+          typeof navigator.sendBeacon === "function"
+        ) {
+          const blob = new Blob([bodyStr], { type: "application/json" });
+          if (navigator.sendBeacon(url, blob)) {
+            return;
+          }
+        }
+        void fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: bodyStr,
+          keepalive: true,
+        }).catch(() => {});
+      } else {
+        // Nếu bài tự luận quá dài, vẫn tách keepalive đáp án và gửi riêng mốc thoát
+        void flushPendingBatch({
+          keepalive: true,
+          silent: true,
+          forceIgnoreBackoff: true,
+        });
+        const slimBody = JSON.stringify({
+          lastQuestionId: lastQId,
+          leaveReason: reason,
+          leftAt: leaveIso,
+          leaveEventId,
+        });
+        if (
+          typeof navigator !== "undefined" &&
+          typeof navigator.sendBeacon === "function"
+        ) {
+          navigator.sendBeacon(url, new Blob([slimBody], { type: "application/json" }));
+        }
+      }
+    },
+    [
+      buildPendingAnswersPayload,
+      currentIdx,
+      flushPendingBatch,
+      flushQuestionTiming,
+      getServerNowMs,
+      initialAttempt.id,
+      persistPendingTabEvents,
+      submitting,
+    ]
+  );
+
+  useEffect(() => {
+    sendLeaveBeaconRef.current = sendLeaveBeacon;
+  }, [sendLeaveBeacon]);
 
   useEffect(() => {
     const handlePageHide = () => {
       if (!autoSubmittedRef.current && !attemptFinishedRef.current) {
-        flushQuestionTiming(undefined, true);
-        // Không tạo thêm lần chuyển tab giả khi học sinh bấm Reload / Ctrl+F5 (beforeunload đã đánh dấu đang tải lại)
-        if (!isUnloadingRef.current) {
-          openTabLeaveEvent("Chuyển tab / thu nhỏ trình duyệt");
-        }
-        if (pendingBatchRef.current.size > 0) {
-          void flushPendingBatch({
-            keepalive: true,
-            silent: true,
-            forceIgnoreBackoff: true,
-          });
-        } else if (pendingTabEventsRef.current.size > 0) {
-          void flushTabSwitchEventsOnly({ keepalive: true });
-        }
+        sendLeaveBeacon("Thoát trang / đóng tab");
       }
     };
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -2770,17 +2926,9 @@ export function StudentExamRunner({
         }
       }, 2500);
       if (!autoSubmittedRef.current && !attemptFinishedRef.current && !submitting) {
-        flushQuestionTiming(undefined, true);
         if (pendingBatchRef.current.size > 0) {
-          void flushPendingBatch({
-            keepalive: true,
-            silent: true,
-            forceIgnoreBackoff: true,
-          });
           e.preventDefault();
           e.returnValue = "";
-        } else if (pendingTabEventsRef.current.size > 0) {
-          void flushTabSwitchEventsOnly({ keepalive: true });
         }
       }
     };
@@ -2794,13 +2942,7 @@ export function StudentExamRunner({
         unloadResetTimerRef.current = null;
       }
     };
-  }, [
-    flushPendingBatch,
-    flushQuestionTiming,
-    flushTabSwitchEventsOnly,
-    openTabLeaveEvent,
-    submitting,
-  ]);
+  }, [sendLeaveBeacon, submitting]);
 
   useEffect(() => {
     const serverOffsetMs =
@@ -2855,6 +2997,7 @@ export function StudentExamRunner({
       return;
     }
 
+    setActiveQuestionId(questionId);
     setQuestions((prev) =>
       prev.map((q) =>
         q.id === questionId ? { ...q, selectedChoiceId: choiceId } : q

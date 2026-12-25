@@ -39,6 +39,7 @@ import {
 } from "@/lib/daily-attempts";
 import { sendLowAttemptRemainingEmail } from "@/lib/email";
 import {
+  closeOpenTabLeaveEvents,
   mergeTabSwitchLogs,
   type IncomingTabSwitchEvent,
 } from "@/lib/tab-switch-log";
@@ -613,6 +614,7 @@ export async function buildActiveAttemptRunnerData(
       expiresAt: true,
       deletedAt: true,
       tabSwitchCount: true,
+      lastQuestionId: true,
       questionOrder: true,
       choiceOrders: true,
       shuffleQuestionsApplied: true,
@@ -962,6 +964,24 @@ export async function buildActiveAttemptRunnerData(
     };
   });
 
+  const orderedIdSet = new Set(orderedQuestions.map((q) => q.id));
+  let resumeQuestionId: string | null =
+    attempt.lastQuestionId && orderedIdSet.has(attempt.lastQuestionId)
+      ? attempt.lastQuestionId
+      : null;
+  if (!resumeQuestionId && attempt.answers.length > 0) {
+    const latestAns = [...attempt.answers]
+      .filter((a) => orderedIdSet.has(a.questionId))
+      .sort(
+        (a, b) =>
+          (b.answeredAt instanceof Date ? b.answeredAt.getTime() : 0) -
+          (a.answeredAt instanceof Date ? a.answeredAt.getTime() : 0)
+      )[0];
+    if (latestAns) {
+      resumeQuestionId = latestAns.questionId;
+    }
+  }
+
   return {
     id: attempt.id,
     attemptNumber: attempt.attemptNumber,
@@ -972,6 +992,7 @@ export async function buildActiveAttemptRunnerData(
     ).toISOString(),
     serverNow: new Date().toISOString(),
     tabSwitchCount: attempt.tabSwitchCount,
+    resumeQuestionId,
     audioPlayMap,
     dailyAttempts: {
       usedToday,
@@ -1009,6 +1030,75 @@ export async function buildActiveAttemptRunnerData(
     },
     questions: runnerQuestions,
   };
+}
+
+/**
+ * Đối soát trạng thái lượt làm khi học sinh quay lại:
+ * - Nếu đã hết giờ (theo hạn làm bài hoặc giờ đóng đề) → tự nộp ngay bằng đáp án đã lưu.
+ * - Nếu còn giờ → chốt mốc quay lại & thời gian vắng cho mọi sự kiện thoát trang/rời tab đang mở.
+ */
+export async function reconcileAttemptOnStudentReturn(
+  attemptId: string,
+  now = new Date()
+): Promise<{
+  notFound?: boolean;
+  finalized: boolean;
+  closedLeaveCount: number;
+}> {
+  const attempt = await prisma.attempt.findUnique({
+    where: { id: attemptId },
+    select: {
+      id: true,
+      status: true,
+      startedAt: true,
+      expiresAt: true,
+      deletedAt: true,
+      tabSwitchCount: true,
+      tabSwitchLogs: true,
+      exam: { select: { closeAt: true } },
+    },
+  });
+
+  if (!attempt || attempt.deletedAt) {
+    return { notFound: true, finalized: false, closedLeaveCount: 0 };
+  }
+
+  if (attempt.status !== AttemptStatus.IN_PROGRESS) {
+    return { finalized: true, closedLeaveCount: 0 };
+  }
+
+  const hardExpiry = getHardAttemptExpiry(attempt.startedAt, attempt.expiresAt);
+  const expiredByTime = now.getTime() >= hardExpiry.getTime();
+  const expiredByClose = Boolean(
+    attempt.exam.closeAt && now.getTime() >= attempt.exam.closeAt.getTime()
+  );
+  if (expiredByTime || expiredByClose) {
+    await finalizeAttempt(attempt.id, AttemptStatus.AUTO_SUBMITTED);
+    return { finalized: true, closedLeaveCount: 0 };
+  }
+
+  const closed = closeOpenTabLeaveEvents({
+    existingRaw: attempt.tabSwitchLogs,
+    existingCount: attempt.tabSwitchCount,
+    returnedAtMs: now.getTime(),
+    minMs: attempt.startedAt.getTime(),
+  });
+
+  if (closed.changed) {
+    await prisma.attempt.updateMany({
+      where: {
+        id: attempt.id,
+        deletedAt: null,
+        status: AttemptStatus.IN_PROGRESS,
+      },
+      data: {
+        tabSwitchCount: closed.count,
+        tabSwitchLogs: closed.logs as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
+
+  return { finalized: false, closedLeaveCount: closed.closedCount };
 }
 
 /**

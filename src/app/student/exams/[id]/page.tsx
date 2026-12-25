@@ -179,7 +179,8 @@ export default async function StudentExamDetailPage({
 
   const attempts = await Promise.all(
     rawAttempts.map(async (att) => {
-      if (att.status === "IN_PROGRESS" && now >= att.expiresAt) {
+      const isClosedExpired = Boolean(exam.closeAt && now >= exam.closeAt);
+      if (att.status === "IN_PROGRESS" && (now >= att.expiresAt || isClosedExpired)) {
         const fin = await finalizeAttempt(att.id, "AUTO_SUBMITTED");
         return fin ?? att;
       }

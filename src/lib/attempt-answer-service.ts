@@ -32,11 +32,13 @@ export const singleAnswerSchema = z.object({
   isDraft: z.boolean().optional(),
   timeSpentSeconds: z.number().int().min(0).max(86400).optional(),
   clientUpdatedAt: z.number().finite().positive().optional(),
+  lastQuestionId: z.string().min(1).max(120).optional(),
   tabSwitchEvents: z.array(tabSwitchEventSchema).max(100).optional(),
 });
 
 export const batchAnswerSchema = z.object({
   answers: z.array(singleAnswerSchema).min(1).max(200),
+  lastQuestionId: z.string().min(1).max(120).optional(),
   tabSwitchEvents: z.array(tabSwitchEventSchema).max(100).optional(),
 });
 
@@ -394,6 +396,7 @@ export async function saveAttemptAnswers(params: {
   isBatchMode: boolean;
   skipAccessCheck?: boolean;
   skipAutoFinalizeOnExpiry?: boolean;
+  lastQuestionId?: string;
   tabSwitchEvents?: IncomingTabSwitchEvent[];
   now?: Date;
 }): Promise<SaveAnswersOutcome> {
@@ -1087,6 +1090,24 @@ export async function saveAttemptAnswers(params: {
       tabEventsSaved = false;
       console.error("Merge tab-switch events error:", err);
     }
+  }
+
+  const effectiveLastQId =
+    params.lastQuestionId ||
+    items[items.length - 1]?.lastQuestionId ||
+    items[items.length - 1]?.questionId ||
+    null;
+  if (effectiveLastQId && questionById.get(effectiveLastQId)?.examId === attempt.examId) {
+    await prisma.attempt
+      .updateMany({
+        where: {
+          id: attempt.id,
+          deletedAt: null,
+          status: AttemptStatus.IN_PROGRESS,
+        },
+        data: { lastQuestionId: effectiveLastQId },
+      })
+      .catch(() => {});
   }
 
   const serverRemainingSeconds = Math.max(

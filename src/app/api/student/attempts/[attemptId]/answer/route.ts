@@ -57,6 +57,11 @@ export async function PATCH(
     studentId: guard.user.id,
     items,
     isBatchMode,
+    lastQuestionId: batchParsed.success
+      ? batchParsed.data.lastQuestionId
+      : singleParsed && singleParsed.success
+      ? singleParsed.data.lastQuestionId
+      : undefined,
     tabSwitchEvents: batchParsed.success
       ? batchParsed.data.tabSwitchEvents
       : singleParsed && singleParsed.success
