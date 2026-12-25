@@ -18,13 +18,10 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Crown,
   Flag,
   Layers,
   Loader2,
   PenLine,
-  RotateCcw,
-  Save,
   Send,
   Shuffle,
   WifiOff,
@@ -336,31 +333,11 @@ export function StudentExamRunner({
   const [premiumShuffleEnabled, setPremiumShuffleEnabled] = useState(
     Boolean(initialAttempt.premiumShuffle?.enabled)
   );
-  const [shuffleQuestionsApplied, setShuffleQuestionsApplied] = useState(
-    Boolean(initialAttempt.premiumShuffle?.shuffleQuestionsApplied)
-  );
-  const [shuffleChoicesApplied, setShuffleChoicesApplied] = useState(
-    Boolean(initialAttempt.premiumShuffle?.shuffleChoicesApplied)
-  );
-  const [prefShuffleQuestions, setPrefShuffleQuestions] = useState(
-    Boolean(initialAttempt.premiumShuffle?.preferredShuffleQuestions)
-  );
-  const [prefShuffleChoices, setPrefShuffleChoices] = useState(
-    Boolean(initialAttempt.premiumShuffle?.preferredShuffleChoices)
-  );
   const [unsureIds, setUnsureIds] = useState<string[]>(
     () => initialAttempt.premiumShuffle?.unsureQuestionIds ?? []
   );
   const [shuffleBusyMode, setShuffleBusyMode] = useState<string | null>(null);
-  const [savingShufflePref, setSavingShufflePref] = useState(false);
-  const [shufflePrefStatus, setShufflePrefStatus] = useState<
-    "idle" | "saved" | "error"
-  >("idle");
   const [unsureBusyId, setUnsureBusyId] = useState<string | null>(null);
-  const [shuffleNotice, setShuffleNotice] = useState<{
-    type: "ok" | "err";
-    text: string;
-  } | null>(null);
   const stickyHeaderRef = useRef<HTMLDivElement>(null);
   const correctStreakRef = useRef(0);
   const wrongStreakRef = useRef(0);
@@ -3722,11 +3699,10 @@ export function StudentExamRunner({
   );
 
   async function handlePremiumShuffle(
-    mode: "shuffle_questions" | "shuffle_choices" | "shuffle_both" | "restore"
+    mode: "shuffle_questions" | "shuffle_choices"
   ) {
     if (!premiumShuffleEnabled || shuffleBusyMode || submitting) return;
     setShuffleBusyMode(mode);
-    setShuffleNotice(null);
     try {
       // Đảm bảo đáp án đang gõ dở được lưu nền trước khi đổi vị trí
       if (pendingBatchRef.current.size > 0) {
@@ -3747,13 +3723,11 @@ export function StudentExamRunner({
         const msg =
           data?.error ||
           "Không còn quyền tráo câu hỏi. Bài đang làm và các đáp án đã chọn vẫn được giữ nguyên.";
-        setShuffleNotice({ type: "err", text: msg });
         showToast(msg, "warn");
         return;
       }
       if (!res.ok) {
         const msg = data?.error || "Không thể tráo câu hỏi lúc này.";
-        setShuffleNotice({ type: "err", text: msg });
         showToast(msg, "err");
         return;
       }
@@ -3826,62 +3800,16 @@ export function StudentExamRunner({
         return mapped;
       });
 
-      setShuffleQuestionsApplied(Boolean(data?.shuffleQuestionsApplied));
-      setShuffleChoicesApplied(Boolean(data?.shuffleChoicesApplied));
       const okMsg =
-        mode === "restore"
-          ? "Đã khôi phục về thứ tự gốc — đáp án & thời gian vẫn giữ nguyên."
-          : mode === "shuffle_choices"
-          ? "Đã tráo ngẫu nhiên đáp án A/B/C/D (chấm theo đáp án gốc)."
-          : mode === "shuffle_both"
-          ? "Đã tráo ngẫu nhiên cả câu hỏi và đáp án A/B/C/D."
-          : "Đã tráo ngẫu nhiên thứ tự câu hỏi — đáp án đi theo đúng câu.";
-      setShuffleNotice({ type: "ok", text: okMsg });
+        mode === "shuffle_choices"
+          ? "Đã tráo đáp án A/B/C/D."
+          : "Đã tráo thứ tự câu hỏi.";
       showToast(okMsg, "ok");
     } catch {
       const msg = "Lỗi kết nối khi tráo câu hỏi.";
-      setShuffleNotice({ type: "err", text: msg });
       showToast(msg, "err");
     } finally {
       setShuffleBusyMode(null);
-    }
-  }
-
-  async function handleSaveShufflePreference() {
-    if (!premiumShuffleEnabled || savingShufflePref) return;
-    setSavingShufflePref(true);
-    setShufflePrefStatus("idle");
-    try {
-      const res = await fetch("/api/student/shuffle-preference", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          preferredShuffleQuestions: prefShuffleQuestions,
-          preferredShuffleChoices: prefShuffleChoices,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.status === 403) {
-        setPremiumShuffleEnabled(false);
-        setShufflePrefStatus("error");
-        showToast(data?.error || "Bạn không còn quyền sử dụng tính năng này.", "warn");
-        return;
-      }
-      if (!res.ok) {
-        setShufflePrefStatus("error");
-        showToast(data?.error || "Không thể lưu chế độ tráo yêu thích.", "err");
-        return;
-      }
-      setShufflePrefStatus("saved");
-      showToast(
-        data?.message || "Đã lưu chế độ tráo yêu thích cho các lượt làm bài sau!",
-        "ok"
-      );
-    } catch {
-      setShufflePrefStatus("error");
-      showToast("Lỗi kết nối khi lưu chế độ tráo yêu thích.", "err");
-    } finally {
-      setSavingShufflePref(false);
     }
   }
 
@@ -4780,149 +4708,38 @@ export function StudentExamRunner({
               <section
                 data-testid="premium-shuffle-toolbar"
                 aria-label="Điều khiển tráo câu hỏi dành cho Premium"
-                className="fbu-premium-card rounded-2xl border border-amber-300 p-3.5 sm:p-4 shadow-xs space-y-2.5"
+                className="fbu-premium-card rounded-2xl border-2 border-amber-400/90 p-2.5 sm:p-3.5 shadow-sm"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="fbu-premium-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-extrabold">
-                      <Crown className="h-3 w-3 shrink-0" />
-                      Premium
-                    </span>
-                    <span
-                      data-testid="shuffle-questions-status"
-                      className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
-                        shuffleQuestionsApplied
-                          ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                          : "border-slate-200 bg-white/90 text-slate-600"
-                      }`}
-                    >
-                      Câu hỏi: {shuffleQuestionsApplied ? "Đang tráo" : "Thứ tự gốc"}
-                    </span>
-                    <span
-                      data-testid="shuffle-choices-status"
-                      className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
-                        shuffleChoicesApplied
-                          ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                          : "border-slate-200 bg-white/90 text-slate-600"
-                      }`}
-                    >
-                      A/B/C/D: {shuffleChoicesApplied ? "Đang tráo" : "Thứ tự gốc"}
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      data-testid="btn-shuffle-questions"
-                      disabled={Boolean(shuffleBusyMode)}
-                      onClick={() => void handlePremiumShuffle("shuffle_questions")}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-extrabold text-amber-950 shadow-2xs transition hover:bg-amber-400 disabled:opacity-60"
-                    >
-                      {shuffleBusyMode === "shuffle_questions" ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-                      ) : (
-                        <Shuffle className="h-3.5 w-3.5 shrink-0" />
-                      )}
-                      <span>Tráo câu hỏi</span>
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="btn-shuffle-choices"
-                      disabled={Boolean(shuffleBusyMode)}
-                      onClick={() => void handlePremiumShuffle("shuffle_choices")}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400 bg-white px-3 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-50 disabled:opacity-60"
-                    >
-                      {shuffleBusyMode === "shuffle_choices" ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-                      ) : (
-                        <Shuffle className="h-3.5 w-3.5 shrink-0" />
-                      )}
-                      <span>Tráo đáp án A/B/C/D</span>
-                    </button>
-                    <button
-                      type="button"
-                      data-testid="btn-restore-order"
-                      disabled={
-                        Boolean(shuffleBusyMode) ||
-                        (!shuffleQuestionsApplied && !shuffleChoicesApplied)
-                      }
-                      onClick={() => void handlePremiumShuffle("restore")}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100 disabled:opacity-45"
-                    >
-                      {shuffleBusyMode === "restore" ? (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0" />
-                      ) : (
-                        <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-                      )}
-                      <span>Về thứ tự gốc</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-amber-200/70 pt-2 text-[11px] text-slate-700">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <span className="font-bold text-amber-900">Mặc định yêu thích:</span>
-                    <label className="inline-flex cursor-pointer items-center gap-1.5">
-                      <input
-                        type="checkbox"
-                        checked={prefShuffleQuestions}
-                        onChange={(e) => {
-                          setPrefShuffleQuestions(e.target.checked);
-                          setShufflePrefStatus("idle");
-                        }}
-                        className="h-3.5 w-3.5 accent-amber-600"
-                      />
-                      <span>Tráo câu</span>
-                    </label>
-                    <label className="inline-flex cursor-pointer items-center gap-1.5">
-                      <input
-                        type="checkbox"
-                        checked={prefShuffleChoices}
-                        onChange={(e) => {
-                          setPrefShuffleChoices(e.target.checked);
-                          setShufflePrefStatus("idle");
-                        }}
-                        className="h-3.5 w-3.5 accent-amber-600"
-                      />
-                      <span>Tráo A/B/C/D</span>
-                    </label>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {shufflePrefStatus === "saved" && (
-                      <span className="font-bold text-emerald-700">Đã lưu</span>
-                    )}
-                    {shufflePrefStatus === "error" && (
-                      <span className="font-bold text-rose-700">Lưu thất bại</span>
-                    )}
-                    <button
-                      type="button"
-                      data-testid="btn-save-shuffle-pref"
-                      disabled={savingShufflePref}
-                      onClick={() => void handleSaveShufflePreference()}
-                      className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-60"
-                    >
-                      {savingShufflePref ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      ) : (
-                        <Save className="h-3 w-3" />
-                      )}
-                      <span>Lưu chế độ tráo yêu thích</span>
-                    </button>
-                  </div>
-                </div>
-
-                {shuffleNotice && (
-                  <p
-                    role="status"
-                    className={`text-[11px] font-semibold ${
-                      shuffleNotice.type === "ok"
-                        ? "text-emerald-800"
-                        : "text-rose-700"
-                    }`}
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-3">
+                  <button
+                    type="button"
+                    data-testid="btn-shuffle-questions"
+                    disabled={Boolean(shuffleBusyMode)}
+                    onClick={() => void handlePremiumShuffle("shuffle_questions")}
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 px-4 py-3 text-sm sm:text-[15px] font-extrabold tracking-tight text-amber-950 shadow-md shadow-amber-500/25 ring-1 ring-amber-300/80 transition hover:from-amber-400 hover:to-yellow-300 hover:shadow-lg active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {shuffleNotice.text}
-                  </p>
-                )}
+                    {shuffleBusyMode === "shuffle_questions" ? (
+                      <Loader2 className="h-5 w-5 animate-spin shrink-0" />
+                    ) : (
+                      <Shuffle className="h-5 w-5 shrink-0" />
+                    )}
+                    <span>Tráo câu hỏi</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="btn-shuffle-choices"
+                    disabled={Boolean(shuffleBusyMode)}
+                    onClick={() => void handlePremiumShuffle("shuffle_choices")}
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl bg-blue-600 bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-3 text-sm sm:text-[15px] font-extrabold tracking-tight text-white shadow-md shadow-blue-600/25 ring-1 ring-blue-400/50 transition hover:from-blue-500 hover:to-indigo-500 hover:shadow-lg active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {shuffleBusyMode === "shuffle_choices" ? (
+                      <Loader2 className="h-5 w-5 animate-spin shrink-0" />
+                    ) : (
+                      <Shuffle className="h-5 w-5 shrink-0" />
+                    )}
+                    <span>Tráo đáp án A/B/C/D</span>
+                  </button>
+                </div>
               </section>
             )}
 
