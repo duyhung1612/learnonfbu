@@ -8,9 +8,11 @@ import {
   CheckCircle2,
   Crown,
   Layers,
+  Sparkles,
   Trophy,
   UploadCloud,
 } from "lucide-react";
+import { TOEIC_PROMO_SLOGAN_TEXT } from "@/lib/toeic-order-shared";
 import type { PublicClassShowcaseItem } from "@/lib/class-materials";
 import type { ClassCardThemeConfig } from "@/lib/class-card-theme";
 import type { HomeActiveBatchSummary } from "@/lib/home-public-data";
@@ -410,6 +412,14 @@ export function HomeClient({
                 </span>
               </h1>
               <div className="mt-2 h-1 w-24 rounded-full bg-gradient-to-r from-amber-400 to-emerald-400" />
+            </div>
+
+            <div
+              data-testid="home-toeic-slogan"
+              className="mt-3 inline-flex max-w-xl items-center gap-2 rounded-full border border-amber-300/50 bg-amber-400/15 px-3 py-1 text-xs font-bold leading-snug text-amber-100 backdrop-blur-xs sm:text-[13px]"
+            >
+              <Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+              <span>{TOEIC_PROMO_SLOGAN_TEXT}</span>
             </div>
 
             <div className="mt-3.5">

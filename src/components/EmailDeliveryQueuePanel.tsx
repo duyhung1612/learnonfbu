@@ -69,6 +69,7 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   ONE_ATTEMPT_LEFT: "Còn 1 lượt làm bài",
   EXPIRING_3_DAYS: "Sắp hết hạn đợt",
   ADMIN_NOTICE: "Thông báo Admin",
+  PROMO_TOEIC: "Quảng bá lớp TOEIC",
   SYSTEM_TEST: "Thư kiểm tra",
 };
 

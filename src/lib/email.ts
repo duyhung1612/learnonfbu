@@ -587,7 +587,7 @@ export async function getGmailUsageBudget(): Promise<{
         COUNT(*) FILTER (WHERE "status" = 'SENT' AND "createdAt" >= ${since24h})::int AS "sent24h",
         COUNT(*) FILTER (
           WHERE "status" IN ('QUEUED', 'QUOTA_EXCEEDED', 'SENDING')
-            AND "eventType" NOT IN ('NEW_EXAM', 'ONE_ATTEMPT_LEFT', 'EXPIRING_3_DAYS', 'ADMIN_NOTICE', 'PASSWORD_RESET_TEMP')
+            AND "eventType" NOT IN ('NEW_EXAM', 'ONE_ATTEMPT_LEFT', 'EXPIRING_3_DAYS', 'ADMIN_NOTICE', 'PROMO_TOEIC', 'PASSWORD_RESET_TEMP')
             AND "createdAt" >= ${since7d}
         )::int AS "pendingHighCount"
       FROM "EmailNotificationLog"
@@ -2777,6 +2777,7 @@ export async function testEmailDelivery(
  */
 export async function sendAdminNoticeEmail(params: {
   toEmail: string;
+  eventType?: "ADMIN_NOTICE" | "PROMO_TOEIC";
   subject: string;
   title: string;
   greeting: string;
@@ -2797,6 +2798,8 @@ export async function sendAdminNoticeEmail(params: {
   error?: string;
   skippedDuplicate: boolean;
 }> {
+  const targetEventType =
+    params.eventType === "PROMO_TOEIC" ? "PROMO_TOEIC" : "ADMIN_NOTICE";
   const cleanEmail = normalizeOptionalEmail(params.toEmail);
   if (!cleanEmail) {
     return {
@@ -2878,7 +2881,7 @@ export async function sendAdminNoticeEmail(params: {
   if (cleanDedupKey) {
     const claim = await claimEmailDedupSlot({
       dedupKey: cleanDedupKey,
-      eventType: "ADMIN_NOTICE",
+      eventType: targetEventType,
       userId: params.userId || null,
       toEmail: cleanEmail,
       subject: built.subject,
@@ -2920,7 +2923,7 @@ export async function sendAdminNoticeEmail(params: {
   if (cleanDedupKey) {
     await finalizeEmailDedupSlot({
       dedupKey: cleanDedupKey,
-      eventType: "ADMIN_NOTICE",
+      eventType: targetEventType,
       userId: params.userId || null,
       toEmail: cleanEmail,
       subject: built.subject,
@@ -2931,10 +2934,10 @@ export async function sendAdminNoticeEmail(params: {
     await prisma.emailNotificationLog
       .create({
         data: {
-          dedupKey: `admin_notice:${Date.now()}:${crypto
+          dedupKey: `${targetEventType.toLowerCase()}:${Date.now()}:${crypto
             .randomBytes(4)
             .toString("hex")}`,
-          eventType: "ADMIN_NOTICE",
+          eventType: targetEventType,
           userId: params.userId || null,
           toEmail: cleanEmail,
           subject: built.subject,
@@ -3615,6 +3618,7 @@ export async function processEmailQueueBatch(options?: {
             "ONE_ATTEMPT_LEFT",
             "EXPIRING_3_DAYS",
             "ADMIN_NOTICE",
+            "PROMO_TOEIC",
           ],
         },
         status: { in: ["QUEUED", "FAILED", "QUOTA_EXCEEDED"] },

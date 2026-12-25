@@ -28,6 +28,7 @@ export const NOTIFICATION_LOW_EVENT_TYPES = new Set<string>([
   "ONE_ATTEMPT_LEFT",
   "EXPIRING_3_DAYS",
   "ADMIN_NOTICE",
+  "PROMO_TOEIC",
 ]);
 
 export const MAX_EMAIL_RETRIES = 5;
@@ -177,6 +178,15 @@ export function evaluateGmailBudget(params: {
     perMinuteLimit: limits.perMinuteLimit,
     reason,
   };
+}
+
+export function isGmailAuthOrLockError(
+  errorText: string | null | undefined
+): boolean {
+  if (!errorText) return false;
+  return /534[- ]5\.7\.(?:9|14)|535[- ]5\.7\.8|invalid login|username and password not accepted|application-specific password|please log in via your web browser|account (?:has been )?(?:locked|disabled|suspended)|421[- ]4\.7\.0|454[- ]4\.7\.0|temporary system problem|verification required/i.test(
+    errorText
+  );
 }
 
 export function classifyEmailError(errorText: string | null | undefined): EmailErrorKind {

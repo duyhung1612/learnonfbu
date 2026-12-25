@@ -33,6 +33,8 @@ import {
   AnnouncementProvider,
 } from "@/components/AnnouncementCenter";
 import { PersonalizedSloganBar } from "@/components/PersonalizedSloganBar";
+import { ToeicPromoBanner } from "@/components/ToeicPromoBanner";
+import { TOEIC_PROMO_DISMISS_COOKIE } from "@/lib/toeic-order-shared";
 import { getActiveAnnouncementsForUser } from "@/lib/announcements-server";
 import { loadPersonalizedSloganPayload } from "@/lib/slogans-server";
 import { getReqLayoutUserSummary } from "@/lib/layout-request-cache";
@@ -223,6 +225,8 @@ export default async function RootLayout({
     : null;
   const hasCookiePreference = Boolean(cookieTheme);
   const hasExplicitPreference = Boolean(cookieTheme || userDbTheme);
+  const toeicPromoDismissed =
+    cookieStore?.get(TOEIC_PROMO_DISMISS_COOKIE)?.value === "1";
   const initialTheme: ColorThemeMode = colorThemeEnabled
     ? cookieTheme || userDbTheme || "LIGHT"
     : "LIGHT";
@@ -287,6 +291,11 @@ export default async function RootLayout({
                 <AnnouncementBannerStrip
                   hasInProgressAttempt={hasInProgressAttempt}
                   userRole={user?.role ?? null}
+                />
+                <ToeicPromoBanner
+                  userRole={user?.role ?? null}
+                  hasInProgressAttempt={hasInProgressAttempt}
+                  initialDismissed={toeicPromoDismissed}
                 />
               </AnnouncementProvider>
               <ProfileCheckNotice

@@ -2,6 +2,15 @@ export const TOEIC_ORDER_AMOUNT_VND = 30_000;
 export const TOEIC_DEFAULT_CLASS_CODE = "TOEIC";
 export const TOEIC_ORDER_PREFIX = "FBUT";
 
+export const TOEIC_FORM_URL =
+  "https://docs.google.com/forms/d/e/1FAIpQLSdmBlCMyv1P9G6S1GJ6FiU99PkhnRcNjJpCcCdjJu_RdkWUgg/viewform";
+export const TOEIC_PROMO_DISMISS_COOKIE = "fbu_toeic_promo_dismissed_v1";
+export const TOEIC_PROMO_DISMISS_STORAGE_KEY = "fbu_toeic_promo_dismissed_v1";
+export const TOEIC_PROMO_BANNER_TEXT =
+  "TOEIC Chủ nhật thi rồi — ôn cấp tốc Part 5, Part 6, Part 7 chỉ 30.000đ, đăng ký Form, quét QR là tự vào lớp";
+export const TOEIC_PROMO_SLOGAN_TEXT =
+  "Chủ nhật thi TOEIC — ôn đúng Part 5, 6, 7, vào lớp trong vài phút";
+
 export type ToeicOrderStatus =
   | "WAITING_PAYMENT"
   | "PAID_PROCESSING"

@@ -5,6 +5,7 @@ import type {
   SloganPreferenceMode,
   SloganSpeedMode,
 } from "@prisma/client";
+import { TOEIC_PROMO_SLOGAN_TEXT } from "@/lib/toeic-order-shared";
 
 export const PERSONAL_SLOGAN_MIN_LENGTH = 5;
 export const PERSONAL_SLOGAN_MAX_LENGTH = 120;
@@ -117,6 +118,7 @@ export const SLOGAN_PLACEHOLDERS: Array<{ token: string; desc: string }> = [
 ];
 
 export const DEFAULT_GUEST_SLOGANS = [
+  TOEIC_PROMO_SLOGAN_TEXT,
   "Chào mừng bạn đến với Learn on FBU — nền tảng luyện tập và kiểm tra trực tuyến dành cho sinh viên FBU!",
   "Học mỗi ngày một chút, vững vàng kiến thức cho mọi kỳ thi cùng Learn on FBU.",
 ];
@@ -671,6 +673,9 @@ export function buildPersonalizedSlogans(
         guestMsgs.push(sanitized);
       }
     }
+    if (guestMsgs.length > 0 && !guestMsgs.includes(TOEIC_PROMO_SLOGAN_TEXT)) {
+      guestMsgs.unshift(TOEIC_PROMO_SLOGAN_TEXT);
+    }
     return guestMsgs.length > 0 ? guestMsgs.slice(0, 6) : DEFAULT_GUEST_SLOGANS;
   }
 
@@ -702,6 +707,9 @@ export function buildPersonalizedSlogans(
         forbiddenTokens,
       })
     );
+  }
+  if (ctx.role !== "ADMIN" && !results.includes(TOEIC_PROMO_SLOGAN_TEXT)) {
+    results.push(TOEIC_PROMO_SLOGAN_TEXT);
   }
 
   // 2. Luân phiên qua từng học phần đang học/giảng dạy
@@ -780,6 +788,9 @@ export function buildPersonalizedSlogans(
         forbiddenTokens,
       })
     );
+  }
+  if (ctx.role !== "ADMIN" && !results.includes(TOEIC_PROMO_SLOGAN_TEXT)) {
+    results.push(TOEIC_PROMO_SLOGAN_TEXT);
   }
 
   // 4. Nếu chưa có dữ liệu tiến độ, dùng slogan chào mừng / giới thiệu Learn on FBU

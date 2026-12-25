@@ -17,6 +17,7 @@ const sendNoticeEmailSchema = z.object({
     .trim()
     .email("Địa chỉ email nhận thông báo không hợp lệ.")
     .max(160),
+  eventType: z.enum(["ADMIN_NOTICE", "PROMO_TOEIC"]).optional(),
   subject: z.string().trim().min(3).max(200),
   title: z.string().trim().min(3).max(160),
   greeting: z.string().trim().min(2).max(160),
