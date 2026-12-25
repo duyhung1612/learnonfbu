@@ -59,6 +59,7 @@ export default async function LeaderboardPage({
       sortBy,
       classId,
       currentUserId: user?.id,
+      ...(isStaff ? { hydratePage: page, hydratePageSize: LEADERBOARD_TOP_LIMIT } : {}),
     }),
     isStaff ? getCachedClassesLite() : Promise.resolve([]),
   ]);
@@ -79,6 +80,7 @@ export default async function LeaderboardPage({
           sortBy,
           classId,
           currentUserId: user?.id,
+          ...(isStaff ? { hydratePage: page, hydratePageSize: LEADERBOARD_TOP_LIMIT } : {}),
         });
 
   const payload = buildLeaderboardViewerPayload({

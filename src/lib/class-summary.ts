@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getEffectiveStreak } from "./gamification";
 import {
@@ -140,28 +141,50 @@ export async function buildTeacherClassSummary(params: {
   const studentIds = students.map((s) => s.id);
   const assignedExamIds = assignedExams.map((ex) => ex.id);
   const isScoped = Boolean(params.classId || params.teacherId);
-  const [attempts, logs] =
+  const [attemptAggRows, logAggRows] =
     studentIds.length > 0
       ? await Promise.all([
           assignedExamIds.length === 0
-            ? Promise.resolve([])
-            : prisma.attempt.findMany({
-                where: {
-                  deletedAt: null,
-                  status: { not: "IN_PROGRESS" },
-                  studentId: { in: studentIds },
-                  examId: { in: assignedExamIds },
-                },
-                select: {
-                  studentId: true,
-                  examId: true,
-                  score: true,
-                  correctCount: true,
-                  totalQuestions: true,
-                  essayGradingStatus: true,
-                },
-              }),
-          prisma.diligenceLog.findMany({
+            ? Promise.resolve(
+                [] as Array<{
+                  studentId: string;
+                  examId: string;
+                  attemptCount: number;
+                  scoreSum: number;
+                  scoreCount: number;
+                  correctSum: number;
+                  totalQuestionsSum: number;
+                }>
+              )
+            : prisma.$queryRaw<
+                Array<{
+                  studentId: string;
+                  examId: string;
+                  attemptCount: number;
+                  scoreSum: number;
+                  scoreCount: number;
+                  correctSum: number;
+                  totalQuestionsSum: number;
+                }>
+              >(Prisma.sql`
+                SELECT
+                  a."studentId" AS "studentId",
+                  a."examId" AS "examId",
+                  COUNT(*)::int AS "attemptCount",
+                  COALESCE(SUM(a."score") FILTER (WHERE a."score" IS NOT NULL), 0)::double precision AS "scoreSum",
+                  COUNT(a."score")::int AS "scoreCount",
+                  COALESCE(SUM(COALESCE(a."correctCount", 0)), 0)::int AS "correctSum",
+                  COALESCE(SUM(COALESCE(a."totalQuestions", 0)), 0)::int AS "totalQuestionsSum"
+                FROM "Attempt" a
+                WHERE a."deletedAt" IS NULL
+                  AND a."status" <> 'IN_PROGRESS'
+                  AND a."studentId" IN (${Prisma.join(studentIds)})
+                  AND a."examId" IN (${Prisma.join(assignedExamIds)})
+                  AND (a."essayGradingStatus" IS NULL OR a."essayGradingStatus" = 'TEACHER_FINALIZED')
+                GROUP BY a."studentId", a."examId"
+              `),
+          prisma.diligenceLog.groupBy({
+            by: ["userId", "source"],
             where: {
               userId: { in: studentIds },
               ...(params.period === "week"
@@ -170,7 +193,7 @@ export async function buildTeacherClassSummary(params: {
                 ? { monthKey }
                 : {}),
             },
-            select: { userId: true, source: true, points: true },
+            _sum: { points: true },
           }),
         ])
       : [[], []];
@@ -188,7 +211,8 @@ export async function buildTeacherClassSummary(params: {
     }
   >();
 
-  for (const log of logs) {
+  for (const log of logAggRows) {
+    const pts = log._sum.points ?? 0;
     const cur = pointsMap.get(log.userId) || {
       practice: 0,
       exam: 0,
@@ -198,49 +222,48 @@ export async function buildTeacherClassSummary(params: {
       bonus: 0,
       total: 0,
     };
-    cur.total += log.points;
-    if (log.source === "PRACTICE") cur.practice += log.points;
-    else if (log.source === "EXAM") cur.exam += log.points;
-    else if (log.source === "REVIEW") cur.review += log.points;
-    else if (log.source === "ON_TIME") cur.onTime += log.points;
-    else if (log.source === "BUG_REPORT") cur.bug += log.points;
-    else if (log.source === "STREAK_BONUS") cur.bonus += log.points;
+    cur.total += pts;
+    if (log.source === "PRACTICE") cur.practice += pts;
+    else if (log.source === "EXAM") cur.exam += pts;
+    else if (log.source === "REVIEW") cur.review += pts;
+    else if (log.source === "ON_TIME") cur.onTime += pts;
+    else if (log.source === "BUG_REPORT") cur.bug += pts;
+    else if (log.source === "STREAK_BONUS") cur.bonus += pts;
     pointsMap.set(log.userId, cur);
   }
 
   const doneExamsByStudent = new Map<string, Set<string>>();
-  const finalizedAttemptsByStudent = new Map<
+  const finalizedAttemptAggsByStudent = new Map<
     string,
     Array<{
       examId: string;
-      score: number | null;
-      correctCount: number;
-      totalQuestions: number;
+      attemptCount: number;
+      scoreSum: number;
+      scoreCount: number;
+      correctSum: number;
+      totalQuestionsSum: number;
     }>
   >();
-  for (const att of attempts) {
-    const isFinalized =
-      !att.essayGradingStatus ||
-      att.essayGradingStatus === "TEACHER_FINALIZED";
-    if (!isFinalized) continue;
-
-    let set = doneExamsByStudent.get(att.studentId);
+  for (const agg of attemptAggRows) {
+    let set = doneExamsByStudent.get(agg.studentId);
     if (!set) {
       set = new Set();
-      doneExamsByStudent.set(att.studentId, set);
+      doneExamsByStudent.set(agg.studentId, set);
     }
-    set.add(att.examId);
+    set.add(agg.examId);
 
-    let list = finalizedAttemptsByStudent.get(att.studentId);
+    let list = finalizedAttemptAggsByStudent.get(agg.studentId);
     if (!list) {
       list = [];
-      finalizedAttemptsByStudent.set(att.studentId, list);
+      finalizedAttemptAggsByStudent.set(agg.studentId, list);
     }
     list.push({
-      examId: att.examId,
-      score: typeof att.score === "number" && Number.isFinite(att.score) ? att.score : null,
-      correctCount: att.correctCount ?? 0,
-      totalQuestions: att.totalQuestions ?? 0,
+      examId: agg.examId,
+      attemptCount: Number(agg.attemptCount) || 0,
+      scoreSum: Number(agg.scoreSum) || 0,
+      scoreCount: Number(agg.scoreCount) || 0,
+      correctSum: Number(agg.correctSum) || 0,
+      totalQuestionsSum: Number(agg.totalQuestionsSum) || 0,
     });
   }
 
@@ -258,24 +281,24 @@ export async function buildTeacherClassSummary(params: {
       if (assignedSet.has(eid)) doneInScope++;
     });
 
-    const rawAttempts = finalizedAttemptsByStudent.get(s.id) || [];
-    const scopedAttempts =
+    const rawAggs = finalizedAttemptAggsByStudent.get(s.id) || [];
+    const scopedAggs =
       params.classId || params.teacherId
-        ? rawAttempts.filter((a) => assignedSet.has(a.examId))
-        : rawAttempts;
-    const scoreValues = scopedAttempts
-      .map((a) => a.score)
-      .filter((v): v is number => v !== null);
+        ? rawAggs.filter((a) => assignedSet.has(a.examId))
+        : rawAggs;
+    const scoreCount = scopedAggs.reduce((acc, a) => acc + a.scoreCount, 0);
+    const scoreSum = scopedAggs.reduce((acc, a) => acc + a.scoreSum, 0);
     const examAvgScore =
-      scoreValues.length > 0
-        ? Math.round(
-            (scoreValues.reduce((acc, v) => acc + v, 0) / scoreValues.length) *
-              100
-          ) / 100
-        : null;
-    const submittedAttemptsCount = scopedAttempts.length;
-    const totalCorrect = scopedAttempts.reduce((acc, a) => acc + a.correctCount, 0);
-    const totalQuestions = scopedAttempts.reduce((acc, a) => acc + a.totalQuestions, 0);
+      scoreCount > 0 ? Math.round((scoreSum / scoreCount) * 100) / 100 : null;
+    const submittedAttemptsCount = scopedAggs.reduce(
+      (acc, a) => acc + a.attemptCount,
+      0
+    );
+    const totalCorrect = scopedAggs.reduce((acc, a) => acc + a.correctSum, 0);
+    const totalQuestions = scopedAggs.reduce(
+      (acc, a) => acc + a.totalQuestionsSum,
+      0
+    );
     const accuracyPercent =
       totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
 

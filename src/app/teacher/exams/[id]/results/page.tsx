@@ -48,100 +48,106 @@ export default async function TeacherExamResultsPage({
 
   const [exam, testExamAttemptsRaw, trashedAttemptsRaw] = await Promise.all([
     prisma.exam.findUnique({
-    where: { id },
-    include: {
-      allowedClasses: {
-        include: {
-          class: {
-            include: {
-              enrollments: {
-                where: { student: { isTestAccount: false } },
-                include: {
-                  student: {
-                    select: { id: true, fullName: true, username: true },
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        subject: true,
+        durationMinutes: true,
+        shareCode: true,
+        allowedClasses: {
+          select: {
+            class: {
+              select: {
+                code: true,
+                enrollments: {
+                  where: { student: { isTestAccount: false } },
+                  select: {
+                    student: {
+                      select: { id: true, fullName: true, username: true },
+                    },
                   },
                 },
               },
             },
           },
         },
-      },
-      allowedStudents: {
-        where: { student: { isTestAccount: false } },
-        include: {
-          student: { select: { id: true, fullName: true, username: true } },
+        allowedStudents: {
+          where: { student: { isTestAccount: false } },
+          select: {
+            student: { select: { id: true, fullName: true, username: true } },
+          },
         },
-      },
-      questions: {
-        orderBy: { orderIndex: "asc" },
-        select: {
-          id: true,
-          orderIndex: true,
-          questionType: true,
-          sectionId: true,
-          matchingPairs: true,
-          content: true,
-          correctOptionLabel: true,
-          essaySampleAnswer: true,
-          essayAcceptableAnswers: true,
+        questions: {
+          orderBy: { orderIndex: "asc" },
+          select: {
+            id: true,
+            orderIndex: true,
+            questionType: true,
+            sectionId: true,
+            matchingPairs: true,
+            content: true,
+            correctOptionLabel: true,
+            essaySampleAnswer: true,
+            essayAcceptableAnswers: true,
+          },
         },
-      },
-      sections: {
-        orderBy: { orderIndex: "asc" },
-        select: {
-          id: true,
-          type: true,
-          title: true,
-          points: true,
-          orderIndex: true,
+        sections: {
+          orderBy: { orderIndex: "asc" },
+          select: {
+            id: true,
+            type: true,
+            title: true,
+            points: true,
+            orderIndex: true,
+          },
         },
-      },
-      attempts: {
-        where: { deletedAt: null, student: { isTestAccount: false } },
-        orderBy: { startedAt: "desc" },
-        select: {
-          id: true,
-          studentId: true,
-          attemptNumber: true,
-          startedAt: true,
-          submittedAt: true,
-          expiresAt: true,
-          durationSeconds: true,
-          score: true,
-          sectionScores: true,
-          essayGradingStatus: true,
-          correctCount: true,
-          totalQuestions: true,
-          status: true,
-          tabSwitchCount: true,
-          tabSwitchLogs: true,
-          antiCheatFlags: true,
-          student: {
-            select: {
-              id: true,
-              fullName: true,
-              username: true,
-              enrollments: {
-                include: { class: { select: { code: true } } },
+        attempts: {
+          where: { deletedAt: null, student: { isTestAccount: false } },
+          orderBy: { startedAt: "desc" },
+          select: {
+            id: true,
+            studentId: true,
+            attemptNumber: true,
+            startedAt: true,
+            submittedAt: true,
+            expiresAt: true,
+            durationSeconds: true,
+            score: true,
+            sectionScores: true,
+            essayGradingStatus: true,
+            correctCount: true,
+            totalQuestions: true,
+            status: true,
+            tabSwitchCount: true,
+            tabSwitchLogs: true,
+            antiCheatFlags: true,
+            student: {
+              select: {
+                id: true,
+                fullName: true,
+                username: true,
+                enrollments: {
+                  select: { class: { select: { code: true } } },
+                },
+              },
+            },
+            answers: {
+              select: {
+                questionId: true,
+                textAnswer: true,
+                isCorrect: true,
+                autoScoreRatio: true,
+                manualScoreRatio: true,
+                essayStatus: true,
+                matchingAnswers: true,
+                timeSpentSeconds: true,
               },
             },
           },
-          answers: {
-            select: {
-              questionId: true,
-              textAnswer: true,
-              isCorrect: true,
-              autoScoreRatio: true,
-              manualScoreRatio: true,
-              essayStatus: true,
-              matchingAnswers: true,
-              timeSpentSeconds: true,
-            },
-          },
         },
       },
-    },
-  }),
+    }),
     prisma.attempt.findMany({
       where: { examId: id, deletedAt: null, student: { isTestAccount: true } },
       orderBy: { startedAt: "desc" },

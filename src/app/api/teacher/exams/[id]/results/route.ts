@@ -36,17 +36,25 @@ export async function GET(
 
   const exam = await prisma.exam.findUnique({
     where: { id },
-    include: {
+    select: {
+      id: true,
+      title: true,
+      subject: true,
+      status: true,
+      durationMinutes: true,
+      maxAttempts: true,
+      shareCode: true,
       allowedClasses: {
-        include: {
+        select: {
           class: {
-            include: {
+            select: {
+              code: true,
               enrollments: {
                 where: {
                   approvalStatus: "APPROVED",
                   student: { isTestAccount: false },
                 },
-                include: {
+                select: {
                   student: {
                     select: {
                       id: true,
@@ -64,7 +72,7 @@ export async function GET(
       },
       allowedStudents: {
         where: { student: { isTestAccount: false } },
-        include: {
+        select: {
           student: {
             select: { id: true, fullName: true, username: true, nickname: true, status: true },
           },
@@ -97,7 +105,21 @@ export async function GET(
       attempts: {
         where: { deletedAt: null, student: { isTestAccount: false } },
         orderBy: [{ startedAt: "desc" }],
-        include: {
+        select: {
+          id: true,
+          studentId: true,
+          attemptNumber: true,
+          startedAt: true,
+          submittedAt: true,
+          expiresAt: true,
+          durationSeconds: true,
+          score: true,
+          essayGradingStatus: true,
+          correctCount: true,
+          totalQuestions: true,
+          status: true,
+          tabSwitchCount: true,
+          tabSwitchLogs: true,
           student: {
             select: {
               id: true,
@@ -105,7 +127,7 @@ export async function GET(
               username: true,
               nickname: true,
               enrollments: {
-                include: { class: { select: { id: true, code: true, name: true } } },
+                select: { class: { select: { id: true, code: true, name: true } } },
               },
             },
           },

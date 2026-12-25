@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
-import { DiligenceSource, Prisma, PrismaClient } from "@prisma/client";
+import { DiligenceSource, Gender, Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "./app-settings";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "./cache-tags";
@@ -15,7 +15,6 @@ import {
 } from "./avatar-shop";
 import {
   getTodayVietnamDateKey,
-  getVietnamDateKey,
   shiftVietnamDateKey,
 } from "./dashboard-analytics";
 import { sanitizeGuestDisplayName } from "./mask-pii";
@@ -557,38 +556,135 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-function isDateKeyInPeriod(
-  dateKey: string,
-  period: LeaderboardPeriod,
-  todayKey: string,
-  monthKey: string,
-  sevenDaysAgoKey: string
-): boolean {
-  if (period === "all") return true;
-  if (period === "week") {
-    return dateKey >= sevenDaysAgoKey && dateKey <= todayKey;
-  }
-  return dateKey.slice(0, 7) === monthKey;
-}
+const LEADERBOARD_PREHYDRATE_VISIBLE = 25;
+const LEADERBOARD_PREHYDRATE_OVERALL = 10;
 
-function computeStreakFromDates(
-  dates: Set<string>,
-  todayKey: string,
-  yesterdayKey: string
-): number {
-  let cursor = dates.has(todayKey)
-    ? todayKey
-    : dates.has(yesterdayKey)
-    ? yesterdayKey
-    : null;
-  if (!cursor) return 0;
-
-  let streak = 0;
-  while (cursor && dates.has(cursor)) {
-    streak += 1;
-    cursor = shiftVietnamDateKey(cursor, -1);
+async function hydrateLeaderboardProfiles(params: {
+  entries: Array<{
+    userId: string;
+    fullName: string;
+    isPremium: boolean;
+    gender: Gender;
+    longestStreak: number;
+    allTimeDiligencePoints: number;
+    allTimeExamsCompleted: number;
+    allTimeAbove8: number;
+    allTimeAbove9: number;
+  }>;
+  userIds: string[];
+  premiumEnabled: boolean;
+}) {
+  const uniqueIds = Array.from(new Set(params.userIds.filter(Boolean)));
+  if (uniqueIds.length === 0) {
+    return new Map<
+      string,
+      {
+        avatarUrl: string | null;
+        gender: Gender;
+        equippedCharacter: Record<string, string>;
+        classes: string[];
+      }
+    >();
   }
-  return streak;
+
+  const [profileRows, purchaseRows] = await Promise.all([
+    prisma.user.findMany({
+      where: { id: { in: uniqueIds } },
+      select: {
+        id: true,
+        fullName: true,
+        avatarUrl: true,
+        isPremium: true,
+        gender: true,
+        equippedCharacter: true,
+        enrollments: {
+          select: { class: { select: { id: true, code: true } } },
+        },
+      },
+    }),
+    prisma.userAvatarPurchase.findMany({
+      where: { userId: { in: uniqueIds } },
+      select: { userId: true, itemId: true },
+    }),
+  ]);
+
+  const entryById = new Map(params.entries.map((e) => [e.userId, e]));
+  const purchasesByUser = new Map<string, Set<string>>();
+  for (const pr of purchaseRows) {
+    const set = purchasesByUser.get(pr.userId) ?? new Set<string>();
+    set.add(pr.itemId);
+    purchasesByUser.set(pr.userId, set);
+  }
+
+  const hydrated = new Map<
+    string,
+    {
+      avatarUrl: string | null;
+      gender: Gender;
+      equippedCharacter: Record<string, string>;
+      classes: string[];
+    }
+  >();
+
+  for (const row of profileRows) {
+    const entry = entryById.get(row.id);
+    const effectiveIsPremium = Boolean(
+      params.premiumEnabled && (entry?.isPremium ?? row.isPremium)
+    );
+    const displayGender = resolveDisplayGender(
+      row.gender,
+      entry?.fullName ?? row.fullName,
+      row.equippedCharacter
+    );
+    const milestonePurchasedSet = purchasesByUser.get(row.id);
+    const unlockedCheckKeys: string[] = [];
+    if (row.equippedCharacter && typeof row.equippedCharacter === "object") {
+      for (const k of Object.values(row.equippedCharacter as Record<string, unknown>)) {
+        if (typeof k !== "string") continue;
+        const meta = AVATAR_ITEM_BY_KEY.get(k);
+        if (!meta?.milestone) {
+          unlockedCheckKeys.push(k);
+          continue;
+        }
+        if (milestonePurchasedSet?.has(k)) {
+          unlockedCheckKeys.push(k);
+          continue;
+        }
+        if (!entry) continue;
+        const m = meta.milestone;
+        const target = AVATAR_MILESTONE_META[m].target;
+        const curVal =
+          m === "EXAMS_COMPLETED_20"
+            ? entry.allTimeExamsCompleted
+            : m === "EXAMS_ABOVE_8_10"
+            ? entry.allTimeAbove8
+            : m === "EXAMS_ABOVE_9_5"
+            ? entry.allTimeAbove9
+            : m === "STREAK_14_DAYS"
+            ? entry.longestStreak
+            : entry.allTimeDiligencePoints;
+        if (curVal >= target) {
+          unlockedCheckKeys.push(k);
+        }
+      }
+    }
+    const resolvedEquip = resolveEffectiveEquippedCharacter(
+      row.equippedCharacter,
+      displayGender,
+      {
+        allowPremiumItems: effectiveIsPremium,
+        unlockedKeys: unlockedCheckKeys,
+      }
+    );
+    hydrated.set(row.id, {
+      avatarUrl: row.avatarUrl,
+      gender: displayGender,
+      equippedCharacter: resolvedEquip as unknown as Record<string, string>,
+      classes: row.enrollments.map((e) => e.class.code),
+    });
+  }
+
+  return hydrated;
 }
 
 const getCachedLeaderboardCore = unstable_cache(
@@ -601,6 +697,7 @@ const getCachedLeaderboardCore = unstable_cache(
     const todayKey = getTodayVietnamDateKey();
     const yesterdayKey = shiftVietnamDateKey(todayKey, -1);
     const monthKey = todayKey.slice(0, 7);
+    const monthLike = `${monthKey}-%`;
     const sevenDaysAgoKey = shiftVietnamDateKey(todayKey, -6);
 
     const [settings, students, awards] = await Promise.all([
@@ -612,544 +709,519 @@ const getCachedLeaderboardCore = unstable_cache(
           isTestAccount: false,
           ...(classId ? { enrollments: { some: { classId } } } : {}),
         },
-      select: {
-        id: true,
-        fullName: true,
-        username: true,
-        avatarUrl: true,
-        isPremium: true,
-        showOnLeaderboard: true,
-        nickname: true,
-        nicknameColor: true,
-        nicknameSparkle: true,
-        nicknameIcon: true,
-        gender: true,
-        equippedCharacter: true,
-        currentStreak: true,
-        longestStreak: true,
-        lastStudyDate: true,
-        enrollments: {
-          select: { class: { select: { id: true, code: true } } },
+        select: {
+          id: true,
+          fullName: true,
+          username: true,
+          isPremium: true,
+          showOnLeaderboard: true,
+          nickname: true,
+          nicknameColor: true,
+          nicknameSparkle: true,
+          nicknameIcon: true,
+          gender: true,
+          currentStreak: true,
+          longestStreak: true,
+          lastStudyDate: true,
         },
-      },
-    }),
-    prisma.monthlyAward.findMany({
-      where: { monthKey },
-      orderBy: { rank: "asc" },
-      include: {
-        user: {
-          select: {
-            id: true,
-            fullName: true,
-            username: true,
-            avatarUrl: true,
-            isPremium: true,
-            showOnLeaderboard: true,
-            nickname: true,
-            nicknameColor: true,
-            nicknameSparkle: true,
-            nicknameIcon: true,
-            gender: true,
-            equippedCharacter: true,
+      }),
+      prisma.monthlyAward.findMany({
+        where: { monthKey },
+        orderBy: { rank: "asc" },
+        include: {
+          user: {
+            select: {
+              id: true,
+              fullName: true,
+              username: true,
+              avatarUrl: true,
+              isPremium: true,
+              showOnLeaderboard: true,
+              nickname: true,
+              nicknameColor: true,
+              nicknameSparkle: true,
+              nicknameIcon: true,
+              gender: true,
+              equippedCharacter: true,
+            },
           },
         },
-      },
-    }),
-  ]);
-
-  const studentIds = students.map((s) => s.id);
-  const studentFilterRelation = {
-    role: "STUDENT" as const,
-    status: "ACTIVE" as const,
-    isTestAccount: false,
-  };
-  const [logs, attempts, allMonthlyAwards, milestonePurchases] =
-    studentIds.length > 0
-      ? await Promise.all([
-          prisma.diligenceLog.findMany({
-            where: classId
-              ? { userId: { in: studentIds } }
-              : { user: studentFilterRelation },
-            select: {
-              userId: true,
-              source: true,
-              points: true,
-              dateKey: true,
-            },
-          }),
-          prisma.attempt.findMany({
-            where: {
-              ...(classId
-                ? { studentId: { in: studentIds } }
-                : { student: studentFilterRelation }),
-              deletedAt: null,
-              status: { in: ["SUBMITTED", "AUTO_SUBMITTED"] },
-            },
-            orderBy: { startedAt: "asc" },
-            select: {
-              studentId: true,
-              examId: true,
-              score: true,
-              correctCount: true,
-              totalQuestions: true,
-              essayGradingStatus: true,
-              startedAt: true,
-              submittedAt: true,
-            },
-          }),
-          prisma.monthlyAward.findMany({
-            where: {
-              ...(classId
-                ? { userId: { in: studentIds } }
-                : { user: studentFilterRelation }),
-              awardedById: { not: null },
-            },
-            orderBy: [{ monthKey: "desc" }, { rank: "asc" }],
-            select: {
-              userId: true,
-              monthKey: true,
-              rank: true,
-            },
-          }),
-          prisma.userAvatarPurchase.findMany({
-            where: {
-              userId: { in: studentIds },
-            },
-            select: { userId: true, itemId: true },
-          }),
-        ])
-      : [[], [], [], []];
-
-  const milestonePurchasesByUser = new Map<string, Set<string>>();
-  for (const mp of milestonePurchases) {
-    const set = milestonePurchasesByUser.get(mp.userId) ?? new Set<string>();
-    set.add(mp.itemId);
-    milestonePurchasesByUser.set(mp.userId, set);
-  }
-
-  const monthlyWinsByUser = new Map<
-    string,
-    Array<{ monthKey: string; rank: number }>
-  >();
-  for (const mw of allMonthlyAwards) {
-    const arr = monthlyWinsByUser.get(mw.userId) ?? [];
-    arr.push({ monthKey: mw.monthKey, rank: mw.rank });
-    monthlyWinsByUser.set(mw.userId, arr);
-  }
-
-  const allTimeDiligenceByUser = new Map<string, number>();
-  const allTimeAttemptStatsByUser = new Map<
-    string,
-    { completed: number; above8: number; above9: number }
-  >();
-
-  const allTimeActivityDatesByUser = new Map<string, Set<string>>();
-  const periodActivityDatesByUser = new Map<string, Set<string>>();
-  const lastActivityAtMsByUser = new Map<string, number>();
-  const pointsByUser = new Map<
-    string,
-    {
-      total: number;
-      practice: number;
-      exam: number;
-      onTime: number;
-      review: number;
-      bug: number;
-      streakBonus: number;
-    }
-  >();
-
-  const ensureDateSet = (map: Map<string, Set<string>>, userId: string) => {
-    let set = map.get(userId);
-    if (!set) {
-      set = new Set<string>();
-      map.set(userId, set);
-    }
-    return set;
-  };
-
-  const bumpLastActivity = (userId: string, tsMs: number) => {
-    if (!Number.isFinite(tsMs) || tsMs <= 0) return;
-    const prev = lastActivityAtMsByUser.get(userId) ?? 0;
-    if (tsMs > prev) lastActivityAtMsByUser.set(userId, tsMs);
-  };
-
-  const ensureBreakdown = (userId: string) => {
-    let cur = pointsByUser.get(userId);
-    if (!cur) {
-      cur = {
-        total: 0,
-        practice: 0,
-        exam: 0,
-        onTime: 0,
-        review: 0,
-        bug: 0,
-        streakBonus: 0,
-      };
-      pointsByUser.set(userId, cur);
-    }
-    return cur;
-  };
-
-  for (const s of students) {
-    if (s.currentStreak > 0 && s.lastStudyDate) {
-      ensureDateSet(allTimeActivityDatesByUser, s.id).add(s.lastStudyDate);
-    }
-  }
-
-  for (const log of logs) {
-    ensureDateSet(allTimeActivityDatesByUser, log.userId).add(log.dateKey);
-    allTimeDiligenceByUser.set(
-      log.userId,
-      (allTimeDiligenceByUser.get(log.userId) ?? 0) + log.points
-    );
-
-    if (
-      !isDateKeyInPeriod(
-        log.dateKey,
-        period,
-        todayKey,
-        monthKey,
-        sevenDaysAgoKey
-      )
-    ) {
-      continue;
-    }
-
-    ensureDateSet(periodActivityDatesByUser, log.userId).add(log.dateKey);
-    bumpLastActivity(
-      log.userId,
-      Date.parse(`${log.dateKey}T12:00:00+07:00`) || 0
-    );
-
-    const cur = ensureBreakdown(log.userId);
-    cur.total += log.points;
-    if (log.source === "PRACTICE") cur.practice += log.points;
-    else if (log.source === "EXAM") cur.exam += log.points;
-    else if (log.source === "ON_TIME") cur.onTime += log.points;
-    else if (log.source === "REVIEW") cur.review += log.points;
-    else if (log.source === "BUG_REPORT") cur.bug += log.points;
-    else if (log.source === "STREAK_BONUS") cur.streakBonus += log.points;
-  }
-
-  const examStatsByUser = new Map<
-    string,
-    {
-      bestScoreByExam: Map<string, number>;
-      bestExamScore: number;
-      qualifiedAttemptsCount: number;
-      uniqueExamIds: Set<string>;
-      submittedAttemptsCount: number;
-      totalCorrect: number;
-      totalQuestions: number;
-    }
-  >();
-
-  for (const att of attempts) {
-    const eventTime = att.submittedAt ?? att.startedAt;
-    const dateKey = getVietnamDateKey(eventTime);
-    ensureDateSet(allTimeActivityDatesByUser, att.studentId).add(dateKey);
-
-    const allTimeSt = allTimeAttemptStatsByUser.get(att.studentId) ?? {
-      completed: 0,
-      above8: 0,
-      above9: 0,
-    };
-    allTimeSt.completed += 1;
-    const isFinalizedEssay =
-      !att.essayGradingStatus || att.essayGradingStatus === "TEACHER_FINALIZED";
-    if (isFinalizedEssay && typeof att.score === "number" && Number.isFinite(att.score)) {
-      if (att.score > 8) allTimeSt.above8 += 1;
-      if (att.score >= 9) allTimeSt.above9 += 1;
-    }
-    allTimeAttemptStatsByUser.set(att.studentId, allTimeSt);
-
-    // Chưa chốt Tự luận thì không tính vào điểm trung bình / thành tích bài kiểm tra (R1.4)
-    if (!isFinalizedEssay) {
-      continue;
-    }
-
-    const inPeriod = isDateKeyInPeriod(
-      dateKey,
-      period,
-      todayKey,
-      monthKey,
-      sevenDaysAgoKey
-    );
-
-    if (!inPeriod) continue;
-
-    ensureDateSet(periodActivityDatesByUser, att.studentId).add(dateKey);
-    bumpLastActivity(att.studentId, eventTime.getTime());
-
-    let es = examStatsByUser.get(att.studentId);
-    if (!es) {
-      es = {
-        bestScoreByExam: new Map<string, number>(),
-        bestExamScore: 0,
-        qualifiedAttemptsCount: 0,
-        uniqueExamIds: new Set<string>(),
-        submittedAttemptsCount: 0,
-        totalCorrect: 0,
-        totalQuestions: 0,
-      };
-      examStatsByUser.set(att.studentId, es);
-    }
-    es.submittedAttemptsCount += 1;
-    es.uniqueExamIds.add(att.examId);
-    es.totalCorrect += att.correctCount ?? 0;
-    es.totalQuestions += att.totalQuestions ?? 0;
-
-    if (typeof att.score === "number" && Number.isFinite(att.score)) {
-      const clampedScore = Math.min(10, Math.max(0, att.score));
-      const prevBest = es.bestScoreByExam.get(att.examId);
-      if (prevBest === undefined || clampedScore > prevBest) {
-        es.bestScoreByExam.set(att.examId, clampedScore);
-      }
-      if (clampedScore > es.bestExamScore) {
-        es.bestExamScore = clampedScore;
-      }
-      if (clampedScore >= 5) {
-        es.qualifiedAttemptsCount += 1;
-      }
-    }
-  }
-
-  const ranked = students
-    .map((s) => {
-      const stats = pointsByUser.get(s.id) || {
-        total: 0,
-        practice: 0,
-        exam: 0,
-        onTime: 0,
-        review: 0,
-        bug: 0,
-        streakBonus: 0,
-      };
-      const es = examStatsByUser.get(s.id);
-      const bestScores = es ? Array.from(es.bestScoreByExam.values()) : [];
-      const completedExamsCount = es ? es.uniqueExamIds.size : 0;
-      const scoredExamCount = bestScores.length;
-      const examTotalScore = round2(
-        bestScores.reduce((acc, v) => acc + v, 0)
-      );
-      const examAvgScore =
-        scoredExamCount > 0 ? round2(examTotalScore / scoredExamCount) : 0;
-      const bestExamScore =
-        scoredExamCount > 0 ? round2(es?.bestExamScore ?? Math.max(...bestScores)) : 0;
-      const accuracyPercent =
-        es && es.totalQuestions > 0
-          ? Math.round((es.totalCorrect / es.totalQuestions) * 100)
-          : 0;
-
-      const allTimeDateSet = allTimeActivityDatesByUser.get(s.id) || new Set<string>();
-      const periodDateSet = periodActivityDatesByUser.get(s.id) || new Set<string>();
-      const effectiveStreak = computeStreakFromDates(
-        allTimeDateSet,
-        todayKey,
-        yesterdayKey
-      );
-      const periodActiveDaysCount = periodDateSet.size;
-      const lastActivityAtMs = lastActivityAtMsByUser.get(s.id) ?? 0;
-
-      const weightedExamAvg =
-        scoredExamCount === 0
-          ? 0
-          : round2((examTotalScore + 2 * 5) / (scoredExamCount + 2));
-
-      const displayGender = resolveDisplayGender(
-        s.gender,
-        s.fullName,
-        s.equippedCharacter
-      );
-
-      const effectiveIsPremium = Boolean(settings.premiumEnabled && s.isPremium);
-      const allTimeDiligence = allTimeDiligenceByUser.get(s.id) ?? 0;
-      const allTimeSt = allTimeAttemptStatsByUser.get(s.id) ?? {
-        completed: 0,
-        above8: 0,
-        above9: 0,
-      };
-      const monthlyWins = monthlyWinsByUser.get(s.id) ?? [];
-      const resolvedLongestStreak = Math.max(s.longestStreak, effectiveStreak);
-      const milestonePurchasedSet = milestonePurchasesByUser.get(s.id);
-      const unlockedCheckKeys: string[] = [];
-      if (s.equippedCharacter && typeof s.equippedCharacter === "object") {
-        for (const k of Object.values(s.equippedCharacter as Record<string, unknown>)) {
-          if (typeof k !== "string") continue;
-          const meta = AVATAR_ITEM_BY_KEY.get(k);
-          if (!meta?.milestone) {
-            unlockedCheckKeys.push(k);
-            continue;
-          }
-          if (milestonePurchasedSet?.has(k)) {
-            unlockedCheckKeys.push(k);
-            continue;
-          }
-          const m = meta.milestone;
-          const target = AVATAR_MILESTONE_META[m].target;
-          const curVal =
-            m === "EXAMS_COMPLETED_20"
-              ? allTimeSt.completed
-              : m === "EXAMS_ABOVE_8_10"
-              ? allTimeSt.above8
-              : m === "EXAMS_ABOVE_9_5"
-              ? allTimeSt.above9
-              : m === "STREAK_14_DAYS"
-              ? resolvedLongestStreak
-              : allTimeDiligence;
-          if (curVal >= target) {
-            unlockedCheckKeys.push(k);
-          }
-        }
-      }
-      const resolvedEquip = resolveEffectiveEquippedCharacter(
-        s.equippedCharacter,
-        displayGender,
-        {
-          allowPremiumItems: effectiveIsPremium,
-          unlockedKeys: unlockedCheckKeys,
-        }
-      );
-
-      return {
-        userId: s.id,
-        fullName: s.fullName,
-        username: s.username,
-        avatarUrl: s.avatarUrl,
-        isPremium: effectiveIsPremium,
-        showOnLeaderboard: s.showOnLeaderboard,
-        nickname: s.nickname?.trim() || null,
-        nicknameColor: effectiveIsPremium ? s.nicknameColor || null : null,
-        nicknameSparkle: effectiveIsPremium ? Boolean(s.nicknameSparkle) : false,
-        nicknameIcon: effectiveIsPremium ? s.nicknameIcon || null : null,
-        gender: displayGender,
-        equippedCharacter: resolvedEquip as unknown as Record<string, string>,
-        classes: s.enrollments.map((e) => e.class.code),
-        currentStreak: effectiveStreak,
-        longestStreak: resolvedLongestStreak,
-        activeDaysCount: periodActiveDaysCount,
-        diligencePoints: stats.total,
-        allTimeDiligencePoints: allTimeDiligence,
-        breakdown: stats,
-        examTotalScore,
-        examAvgScore,
-        weightedExamAvg,
-        bestExamScore,
-        completedExamsCount,
-        submittedAttemptsCount: es?.submittedAttemptsCount ?? 0,
-        accuracyPercent,
-        lastActivityAtMs,
-        badges: buildStudentLeaderboardBadges({
-          isPremium: effectiveIsPremium,
-          longestStreak: resolvedLongestStreak,
-          allTimeDiligencePoints: allTimeDiligence,
-          allTimeExamsCompleted: allTimeSt.completed,
-          allTimeAbove8: allTimeSt.above8,
-          allTimeAbove9: allTimeSt.above9,
-          monthlyWins,
-        }),
-        monthlyWinsCount: monthlyWins.length,
-      };
-    })
-    .sort((a, b) => {
-      const aActive =
-        a.completedExamsCount > 0 ||
-        a.submittedAttemptsCount > 0 ||
-        a.diligencePoints > 0
-          ? 1
-          : 0;
-      const bActive =
-        b.completedExamsCount > 0 ||
-        b.submittedAttemptsCount > 0 ||
-        b.diligencePoints > 0
-          ? 1
-          : 0;
-      if (bActive !== aActive) return bActive - aActive;
-
-      if (sortBy === "avg") {
-        const aHasExam = a.completedExamsCount > 0 ? 1 : 0;
-        const bHasExam = b.completedExamsCount > 0 ? 1 : 0;
-        if (bHasExam !== aHasExam) return bHasExam - aHasExam;
-        if (b.weightedExamAvg !== a.weightedExamAvg) {
-          return b.weightedExamAvg - a.weightedExamAvg;
-        }
-        if (b.examAvgScore !== a.examAvgScore) {
-          return b.examAvgScore - a.examAvgScore;
-        }
-        if (b.completedExamsCount !== a.completedExamsCount) {
-          return b.completedExamsCount - a.completedExamsCount;
-        }
-        if (b.accuracyPercent !== a.accuracyPercent) {
-          return b.accuracyPercent - a.accuracyPercent;
-        }
-        if (b.diligencePoints !== a.diligencePoints) {
-          return b.diligencePoints - a.diligencePoints;
-        }
-        if (b.submittedAttemptsCount !== a.submittedAttemptsCount) {
-          return b.submittedAttemptsCount - a.submittedAttemptsCount;
-        }
-        if (b.currentStreak !== a.currentStreak) {
-          return b.currentStreak - a.currentStreak;
-        }
-        if (b.lastActivityAtMs !== a.lastActivityAtMs) {
-          return b.lastActivityAtMs - a.lastActivityAtMs;
-        }
-      } else {
-        // Mặc định xếp theo Điểm Chăm -> Điểm TB điều chỉnh -> Điểm TB tốt nhất -> số đề -> tỷ lệ đúng -> chuỗi -> số ngày học -> hoạt động gần nhất
-        if (b.diligencePoints !== a.diligencePoints) {
-          return b.diligencePoints - a.diligencePoints;
-        }
-        if (b.weightedExamAvg !== a.weightedExamAvg) {
-          return b.weightedExamAvg - a.weightedExamAvg;
-        }
-        if (b.examAvgScore !== a.examAvgScore) {
-          return b.examAvgScore - a.examAvgScore;
-        }
-        if (b.completedExamsCount !== a.completedExamsCount) {
-          return b.completedExamsCount - a.completedExamsCount;
-        }
-        if (b.accuracyPercent !== a.accuracyPercent) {
-          return b.accuracyPercent - a.accuracyPercent;
-        }
-        if (b.currentStreak !== a.currentStreak) {
-          return b.currentStreak - a.currentStreak;
-        }
-        if (b.activeDaysCount !== a.activeDaysCount) {
-          return b.activeDaysCount - a.activeDaysCount;
-        }
-        if (b.lastActivityAtMs !== a.lastActivityAtMs) {
-          return b.lastActivityAtMs - a.lastActivityAtMs;
-        }
-      }
-
-      const nameCmp = a.fullName.localeCompare(b.fullName, "vi");
-      if (nameCmp !== 0) return nameCmp;
-      return a.username.localeCompare(b.username);
-    })
-    .map((entry, idx) => ({
-      ...entry,
-      rank: idx + 1,
-      bonusPoints:
-        idx === 0
-          ? settings.top1BonusPoints
-          : idx === 1
-          ? settings.top2BonusPoints
-          : idx === 2
-          ? settings.top3BonusPoints
-          : 0,
-      title: resolveStudentLeaderboardTitle({
-        rank: idx + 1,
-        examAvgScore: entry.examAvgScore,
-        bestExamScore: entry.bestExamScore,
-        completedExamsCount: entry.completedExamsCount,
-        diligencePoints: entry.diligencePoints,
-        currentStreak: entry.currentStreak,
-        longestStreak: entry.longestStreak,
-        allTimeDiligencePoints: entry.allTimeDiligencePoints,
-        monthlyWinsCount: entry.monthlyWinsCount,
       }),
-    }));
+    ]);
+
+    const studentIds = students.map((s) => s.id);
+    const userScopeSql = (alias: string) =>
+      classId
+        ? Prisma.sql`${Prisma.raw(alias)}."id" IN (${Prisma.join(studentIds)})`
+        : Prisma.sql`${Prisma.raw(alias)}."role" = 'STUDENT' AND ${Prisma.raw(alias)}."status" = 'ACTIVE' AND ${Prisma.raw(alias)}."isTestAccount" = false`;
+
+    const logInPeriodSql =
+      period === "all"
+        ? Prisma.sql`TRUE`
+        : period === "week"
+        ? Prisma.sql`dl."dateKey" >= ${sevenDaysAgoKey} AND dl."dateKey" <= ${todayKey}`
+        : Prisma.sql`dl."dateKey" LIKE ${monthLike}`;
+
+    const attDateExpr = Prisma.sql`to_char(COALESCE(a."submittedAt", a."startedAt") AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')`;
+    const attInPeriodSql =
+      period === "all"
+        ? Prisma.sql`TRUE`
+        : period === "week"
+        ? Prisma.sql`${attDateExpr} >= ${sevenDaysAgoKey} AND ${attDateExpr} <= ${todayKey}`
+        : Prisma.sql`${attDateExpr} LIKE ${monthLike}`;
+
+    const attFinalizedSql = Prisma.sql`(a."essayGradingStatus" IS NULL OR a."essayGradingStatus" = 'TEACHER_FINALIZED')`;
+
+    const [
+      diligenceAggRows,
+      attemptAllTimeRows,
+      attemptPeriodRows,
+      activitySummaryRows,
+      allMonthlyAwards,
+    ] =
+      studentIds.length > 0
+        ? await Promise.all([
+            prisma.$queryRaw<
+              Array<{
+                userId: string;
+                allTimePoints: number;
+                total: number;
+                practice: number;
+                exam: number;
+                onTime: number;
+                review: number;
+                bug: number;
+                streakBonus: number;
+                lastLogDateKey: string | null;
+              }>
+            >(Prisma.sql`
+              SELECT
+                dl."userId" AS "userId",
+                COALESCE(SUM(dl."points"), 0)::int AS "allTimePoints",
+                COALESCE(SUM(dl."points") FILTER (WHERE ${logInPeriodSql}), 0)::int AS "total",
+                COALESCE(SUM(dl."points") FILTER (WHERE ${logInPeriodSql} AND dl."source" = 'PRACTICE'), 0)::int AS "practice",
+                COALESCE(SUM(dl."points") FILTER (WHERE ${logInPeriodSql} AND dl."source" = 'EXAM'), 0)::int AS "exam",
+                COALESCE(SUM(dl."points") FILTER (WHERE ${logInPeriodSql} AND dl."source" = 'ON_TIME'), 0)::int AS "onTime",
+                COALESCE(SUM(dl."points") FILTER (WHERE ${logInPeriodSql} AND dl."source" = 'REVIEW'), 0)::int AS "review",
+                COALESCE(SUM(dl."points") FILTER (WHERE ${logInPeriodSql} AND dl."source" = 'BUG_REPORT'), 0)::int AS "bug",
+                COALESCE(SUM(dl."points") FILTER (WHERE ${logInPeriodSql} AND dl."source" = 'STREAK_BONUS'), 0)::int AS "streakBonus",
+                MAX(dl."dateKey") FILTER (WHERE ${logInPeriodSql}) AS "lastLogDateKey"
+              FROM "DiligenceLog" dl
+              INNER JOIN "User" u ON u."id" = dl."userId"
+              WHERE ${userScopeSql("u")}
+              GROUP BY dl."userId"
+            `),
+            prisma.$queryRaw<
+              Array<{
+                studentId: string;
+                completed: number;
+                above8: number;
+                above9: number;
+              }>
+            >(Prisma.sql`
+              SELECT
+                a."studentId" AS "studentId",
+                COUNT(*)::int AS "completed",
+                COUNT(*) FILTER (WHERE ${attFinalizedSql} AND a."score" IS NOT NULL AND a."score" > 8)::int AS "above8",
+                COUNT(*) FILTER (WHERE ${attFinalizedSql} AND a."score" IS NOT NULL AND a."score" >= 9)::int AS "above9"
+              FROM "Attempt" a
+              INNER JOIN "User" u ON u."id" = a."studentId"
+              WHERE ${userScopeSql("u")}
+                AND a."deletedAt" IS NULL
+                AND a."status" IN ('SUBMITTED', 'AUTO_SUBMITTED')
+              GROUP BY a."studentId"
+            `),
+            prisma.$queryRaw<
+              Array<{
+                studentId: string;
+                completedExamsCount: number;
+                submittedAttemptsCount: number;
+                totalCorrect: number;
+                totalQuestions: number;
+                examTotalScore: number;
+                scoredExamCount: number;
+                bestExamScore: number;
+                lastActivityAtMs: number;
+              }>
+            >(Prisma.sql`
+              WITH per_exam AS (
+                SELECT
+                  a."studentId" AS "studentId",
+                  a."examId" AS "examId",
+                  COUNT(*)::int AS "attCnt",
+                  COALESCE(SUM(COALESCE(a."correctCount", 0)), 0)::int AS "correctSum",
+                  COALESCE(SUM(COALESCE(a."totalQuestions", 0)), 0)::int AS "totalQSum",
+                  MAX(LEAST(10::double precision, GREATEST(0::double precision, a."score"))) FILTER (WHERE a."score" IS NOT NULL) AS "bestScore",
+                  MAX(EXTRACT(EPOCH FROM COALESCE(a."submittedAt", a."startedAt")) * 1000)::double precision AS "lastMs"
+                FROM "Attempt" a
+                INNER JOIN "User" u ON u."id" = a."studentId"
+                WHERE ${userScopeSql("u")}
+                  AND a."deletedAt" IS NULL
+                  AND a."status" IN ('SUBMITTED', 'AUTO_SUBMITTED')
+                  AND ${attFinalizedSql}
+                  AND ${attInPeriodSql}
+                GROUP BY a."studentId", a."examId"
+              )
+              SELECT
+                "studentId",
+                COUNT(*)::int AS "completedExamsCount",
+                COALESCE(SUM("attCnt"), 0)::int AS "submittedAttemptsCount",
+                COALESCE(SUM("correctSum"), 0)::int AS "totalCorrect",
+                COALESCE(SUM("totalQSum"), 0)::int AS "totalQuestions",
+                COALESCE(SUM("bestScore") FILTER (WHERE "bestScore" IS NOT NULL), 0)::double precision AS "examTotalScore",
+                COUNT("bestScore")::int AS "scoredExamCount",
+                COALESCE(MAX("bestScore"), 0)::double precision AS "bestExamScore",
+                COALESCE(MAX("lastMs"), 0)::double precision AS "lastActivityAtMs"
+              FROM per_exam
+              GROUP BY "studentId"
+            `),
+            prisma.$queryRaw<
+              Array<{
+                userId: string;
+                streak: number;
+                periodActiveDays: number;
+              }>
+            >(Prisma.sql`
+              WITH all_dates AS (
+                SELECT u."id" AS "userId", u."lastStudyDate"::date AS "dt", FALSE AS "countsForPeriod"
+                FROM "User" u
+                WHERE ${userScopeSql("u")}
+                  AND u."currentStreak" > 0
+                  AND u."lastStudyDate" IS NOT NULL
+                  AND u."lastStudyDate" ~ '^\\d{4}-\\d{2}-\\d{2}$'
+                UNION
+                SELECT dl."userId" AS "userId", dl."dateKey"::date AS "dt", TRUE AS "countsForPeriod"
+                FROM "DiligenceLog" dl
+                INNER JOIN "User" u ON u."id" = dl."userId"
+                WHERE ${userScopeSql("u")}
+                  AND dl."dateKey" ~ '^\\d{4}-\\d{2}-\\d{2}$'
+                UNION
+                SELECT a."studentId" AS "userId",
+                  (COALESCE(a."submittedAt", a."startedAt") AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS "dt",
+                  TRUE AS "countsForPeriod"
+                FROM "Attempt" a
+                INNER JOIN "User" u ON u."id" = a."studentId"
+                WHERE ${userScopeSql("u")}
+                  AND a."deletedAt" IS NULL
+                  AND a."status" IN ('SUBMITTED', 'AUTO_SUBMITTED')
+                  AND ${attFinalizedSql}
+              ),
+              distinct_dates AS (
+                SELECT "userId", "dt", BOOL_OR("countsForPeriod") AS "countsForPeriod"
+                FROM all_dates
+                GROUP BY "userId", "dt"
+              ),
+              period_days AS (
+                SELECT
+                  "userId",
+                  COUNT(*) FILTER (
+                    WHERE "countsForPeriod"
+                      AND ${
+                        period === "all"
+                          ? Prisma.sql`TRUE`
+                          : period === "week"
+                          ? Prisma.sql`"dt" >= ${sevenDaysAgoKey}::date AND "dt" <= ${todayKey}::date`
+                          : Prisma.sql`to_char("dt", 'YYYY-MM') = ${monthKey}`
+                      }
+                  )::int AS "periodActiveDays"
+                FROM distinct_dates
+                GROUP BY "userId"
+              ),
+              numbered AS (
+                SELECT
+                  "userId",
+                  "dt",
+                  ("dt" - (ROW_NUMBER() OVER (PARTITION BY "userId" ORDER BY "dt" ASC))::int) AS "grp"
+                FROM distinct_dates
+                WHERE "dt" <= ${todayKey}::date
+              ),
+              anchors AS (
+                SELECT DISTINCT ON ("userId") "userId", "grp"
+                FROM numbered
+                WHERE "dt" IN (${todayKey}::date, ${yesterdayKey}::date)
+                ORDER BY "userId", "dt" DESC
+              ),
+              streaks AS (
+                SELECT n."userId", COUNT(*)::int AS "streak"
+                FROM numbered n
+                INNER JOIN anchors a ON a."userId" = n."userId" AND a."grp" = n."grp"
+                GROUP BY n."userId"
+              )
+              SELECT
+                COALESCE(pd."userId", st."userId") AS "userId",
+                COALESCE(st."streak", 0)::int AS "streak",
+                COALESCE(pd."periodActiveDays", 0)::int AS "periodActiveDays"
+              FROM period_days pd
+              FULL OUTER JOIN streaks st ON st."userId" = pd."userId"
+            `),
+            prisma.monthlyAward.findMany({
+              where: {
+                ...(classId
+                  ? { userId: { in: studentIds } }
+                  : {
+                      user: {
+                        role: "STUDENT",
+                        status: "ACTIVE",
+                        isTestAccount: false,
+                      },
+                    }),
+                awardedById: { not: null },
+              },
+              orderBy: [{ monthKey: "desc" }, { rank: "asc" }],
+              select: {
+                userId: true,
+                monthKey: true,
+                rank: true,
+              },
+            }),
+          ])
+        : [[], [], [], [], []];
+
+    const monthlyWinsByUser = new Map<
+      string,
+      Array<{ monthKey: string; rank: number }>
+    >();
+    for (const mw of allMonthlyAwards) {
+      const arr = monthlyWinsByUser.get(mw.userId) ?? [];
+      arr.push({ monthKey: mw.monthKey, rank: mw.rank });
+      monthlyWinsByUser.set(mw.userId, arr);
+    }
+
+    const diligenceByUser = new Map(diligenceAggRows.map((r) => [r.userId, r]));
+    const allTimeAttByUser = new Map(
+      attemptAllTimeRows.map((r) => [r.studentId, r])
+    );
+    const periodAttByUser = new Map(
+      attemptPeriodRows.map((r) => [r.studentId, r])
+    );
+    const activityByUser = new Map(
+      activitySummaryRows.map((r) => [r.userId, r])
+    );
+
+    const baseRanked = students
+      .map((s) => {
+        const dl = diligenceByUser.get(s.id);
+        const stats = {
+          total: Number(dl?.total) || 0,
+          practice: Number(dl?.practice) || 0,
+          exam: Number(dl?.exam) || 0,
+          onTime: Number(dl?.onTime) || 0,
+          review: Number(dl?.review) || 0,
+          bug: Number(dl?.bug) || 0,
+          streakBonus: Number(dl?.streakBonus) || 0,
+        };
+        const allTimeDiligence = Number(dl?.allTimePoints) || 0;
+        const es = periodAttByUser.get(s.id);
+        const completedExamsCount = Number(es?.completedExamsCount) || 0;
+        const scoredExamCount = Number(es?.scoredExamCount) || 0;
+        const examTotalScore = round2(Number(es?.examTotalScore) || 0);
+        const examAvgScore =
+          scoredExamCount > 0 ? round2(examTotalScore / scoredExamCount) : 0;
+        const bestExamScore =
+          scoredExamCount > 0 ? round2(Number(es?.bestExamScore) || 0) : 0;
+        const totalQuestions = Number(es?.totalQuestions) || 0;
+        const totalCorrect = Number(es?.totalCorrect) || 0;
+        const accuracyPercent =
+          totalQuestions > 0
+            ? Math.round((totalCorrect / totalQuestions) * 100)
+            : 0;
+
+        const act = activityByUser.get(s.id);
+        const effectiveStreak = Number(act?.streak) || 0;
+        const periodActiveDaysCount = Number(act?.periodActiveDays) || 0;
+        const logLastMs = dl?.lastLogDateKey
+          ? Date.parse(`${dl.lastLogDateKey}T12:00:00+07:00`) || 0
+          : 0;
+        const attLastMs = Number(es?.lastActivityAtMs) || 0;
+        const lastActivityAtMs = Math.max(logLastMs, attLastMs);
+
+        const weightedExamAvg =
+          scoredExamCount === 0
+            ? 0
+            : round2((examTotalScore + 2 * 5) / (scoredExamCount + 2));
+
+        const displayGender = resolveDisplayGender(s.gender, s.fullName, null);
+        const effectiveIsPremium = Boolean(settings.premiumEnabled && s.isPremium);
+        const allTimeSt = allTimeAttByUser.get(s.id) ?? {
+          completed: 0,
+          above8: 0,
+          above9: 0,
+        };
+        const monthlyWins = monthlyWinsByUser.get(s.id) ?? [];
+        const resolvedLongestStreak = Math.max(s.longestStreak, effectiveStreak);
+
+        return {
+          userId: s.id,
+          fullName: s.fullName,
+          username: s.username,
+          avatarUrl: null as string | null,
+          isPremium: effectiveIsPremium,
+          showOnLeaderboard: s.showOnLeaderboard,
+          nickname: s.nickname?.trim() || null,
+          nicknameColor: effectiveIsPremium ? s.nicknameColor || null : null,
+          nicknameSparkle: effectiveIsPremium ? Boolean(s.nicknameSparkle) : false,
+          nicknameIcon: effectiveIsPremium ? s.nicknameIcon || null : null,
+          gender: displayGender,
+          equippedCharacter: resolveEffectiveEquippedCharacter(
+            null,
+            displayGender,
+            { allowPremiumItems: effectiveIsPremium, unlockedKeys: [] }
+          ) as unknown as Record<string, string>,
+          classes: [] as string[],
+          isHydrated: false,
+          currentStreak: effectiveStreak,
+          longestStreak: resolvedLongestStreak,
+          activeDaysCount: periodActiveDaysCount,
+          diligencePoints: stats.total,
+          allTimeDiligencePoints: allTimeDiligence,
+          allTimeExamsCompleted: Number(allTimeSt.completed) || 0,
+          allTimeAbove8: Number(allTimeSt.above8) || 0,
+          allTimeAbove9: Number(allTimeSt.above9) || 0,
+          breakdown: stats,
+          examTotalScore,
+          examAvgScore,
+          weightedExamAvg,
+          bestExamScore,
+          completedExamsCount,
+          submittedAttemptsCount: Number(es?.submittedAttemptsCount) || 0,
+          accuracyPercent,
+          lastActivityAtMs,
+          badges: buildStudentLeaderboardBadges({
+            isPremium: effectiveIsPremium,
+            longestStreak: resolvedLongestStreak,
+            allTimeDiligencePoints: allTimeDiligence,
+            allTimeExamsCompleted: Number(allTimeSt.completed) || 0,
+            allTimeAbove8: Number(allTimeSt.above8) || 0,
+            allTimeAbove9: Number(allTimeSt.above9) || 0,
+            monthlyWins,
+          }),
+          monthlyWinsCount: monthlyWins.length,
+        };
+      })
+      .sort((a, b) => {
+        const aActive =
+          a.completedExamsCount > 0 ||
+          a.submittedAttemptsCount > 0 ||
+          a.diligencePoints > 0
+            ? 1
+            : 0;
+        const bActive =
+          b.completedExamsCount > 0 ||
+          b.submittedAttemptsCount > 0 ||
+          b.diligencePoints > 0
+            ? 1
+            : 0;
+        if (bActive !== aActive) return bActive - aActive;
+
+        if (sortBy === "avg") {
+          const aHasExam = a.completedExamsCount > 0 ? 1 : 0;
+          const bHasExam = b.completedExamsCount > 0 ? 1 : 0;
+          if (bHasExam !== aHasExam) return bHasExam - aHasExam;
+          if (b.weightedExamAvg !== a.weightedExamAvg) {
+            return b.weightedExamAvg - a.weightedExamAvg;
+          }
+          if (b.examAvgScore !== a.examAvgScore) {
+            return b.examAvgScore - a.examAvgScore;
+          }
+          if (b.completedExamsCount !== a.completedExamsCount) {
+            return b.completedExamsCount - a.completedExamsCount;
+          }
+          if (b.accuracyPercent !== a.accuracyPercent) {
+            return b.accuracyPercent - a.accuracyPercent;
+          }
+          if (b.diligencePoints !== a.diligencePoints) {
+            return b.diligencePoints - a.diligencePoints;
+          }
+          if (b.submittedAttemptsCount !== a.submittedAttemptsCount) {
+            return b.submittedAttemptsCount - a.submittedAttemptsCount;
+          }
+          if (b.currentStreak !== a.currentStreak) {
+            return b.currentStreak - a.currentStreak;
+          }
+          if (b.lastActivityAtMs !== a.lastActivityAtMs) {
+            return b.lastActivityAtMs - a.lastActivityAtMs;
+          }
+        } else {
+          if (b.diligencePoints !== a.diligencePoints) {
+            return b.diligencePoints - a.diligencePoints;
+          }
+          if (b.weightedExamAvg !== a.weightedExamAvg) {
+            return b.weightedExamAvg - a.weightedExamAvg;
+          }
+          if (b.examAvgScore !== a.examAvgScore) {
+            return b.examAvgScore - a.examAvgScore;
+          }
+          if (b.completedExamsCount !== a.completedExamsCount) {
+            return b.completedExamsCount - a.completedExamsCount;
+          }
+          if (b.accuracyPercent !== a.accuracyPercent) {
+            return b.accuracyPercent - a.accuracyPercent;
+          }
+          if (b.currentStreak !== a.currentStreak) {
+            return b.currentStreak - a.currentStreak;
+          }
+          if (b.activeDaysCount !== a.activeDaysCount) {
+            return b.activeDaysCount - a.activeDaysCount;
+          }
+          if (b.lastActivityAtMs !== a.lastActivityAtMs) {
+            return b.lastActivityAtMs - a.lastActivityAtMs;
+          }
+        }
+
+        const nameCmp = a.fullName.localeCompare(b.fullName, "vi");
+        if (nameCmp !== 0) return nameCmp;
+        return a.username.localeCompare(b.username);
+      });
+
+    // Chỉ tải avatarUrl, equippedCharacter, lớp học và lịch sử mua vật phẩm cho Top 25 công khai + Top 10 tổng thể + bằng khen tháng
+    const prehydrateIds = [
+      ...baseRanked
+        .filter((e) => e.showOnLeaderboard)
+        .slice(0, LEADERBOARD_PREHYDRATE_VISIBLE)
+        .map((e) => e.userId),
+      ...baseRanked
+        .slice(0, LEADERBOARD_PREHYDRATE_OVERALL)
+        .map((e) => e.userId),
+      ...awards.map((aw) => aw.userId),
+    ];
+    const hydratedProfiles = await hydrateLeaderboardProfiles({
+      entries: baseRanked,
+      userIds: prehydrateIds,
+      premiumEnabled: settings.premiumEnabled,
+    });
+
+    const ranked = baseRanked.map((entry, idx) => {
+      const profile = hydratedProfiles.get(entry.userId);
+      return {
+        ...entry,
+        avatarUrl: profile?.avatarUrl ?? null,
+        gender: profile?.gender ?? entry.gender,
+        equippedCharacter:
+          profile?.equippedCharacter ?? entry.equippedCharacter,
+        classes: profile?.classes ?? entry.classes,
+        isHydrated: Boolean(profile),
+        rank: idx + 1,
+        bonusPoints:
+          idx === 0
+            ? settings.top1BonusPoints
+            : idx === 1
+            ? settings.top2BonusPoints
+            : idx === 2
+            ? settings.top3BonusPoints
+            : 0,
+        title: resolveStudentLeaderboardTitle({
+          rank: idx + 1,
+          examAvgScore: entry.examAvgScore,
+          bestExamScore: entry.bestExamScore,
+          completedExamsCount: entry.completedExamsCount,
+          diligencePoints: entry.diligencePoints,
+          currentStreak: entry.currentStreak,
+          longestStreak: entry.longestStreak,
+          allTimeDiligencePoints: entry.allTimeDiligencePoints,
+          monthlyWinsCount: entry.monthlyWinsCount,
+        }),
+      };
+    });
 
     const isCurrentMonth = monthKey === todayKey.slice(0, 7);
     const isOfficiallyFinalized =
@@ -1190,6 +1262,7 @@ const getCachedLeaderboardCore = unstable_cache(
             ? rankedByUserId.get(aw.userId)?.diligencePoints ?? aw.diligencePoints
             : honorMonthPointsMap.get(aw.userId) ?? aw.diligencePoints
           : aw.diligencePoints;
+        const hydratedAward = hydratedProfiles.get(aw.userId);
         return {
           ...aw,
           diligencePoints: syncedDiligencePoints,
@@ -1212,7 +1285,8 @@ const getCachedLeaderboardCore = unstable_cache(
                 ? aw.user.nicknameIcon || null
                 : null,
             equippedCharacter:
-              aw.user.equippedCharacter &&
+              hydratedAward?.equippedCharacter ??
+              (aw.user.equippedCharacter &&
               typeof aw.user.equippedCharacter === "object"
                 ? (resolveEffectiveEquippedCharacter(
                     aw.user.equippedCharacter,
@@ -1221,28 +1295,16 @@ const getCachedLeaderboardCore = unstable_cache(
                       allowPremiumItems: Boolean(
                         settings.premiumEnabled && aw.user.isPremium
                       ),
-                      unlockedKeys: (() => {
-                        const r = rankedByUserId.get(aw.userId);
-                        if (r) return Object.values(r.equippedCharacter);
-                        const mp = milestonePurchasesByUser.get(aw.userId);
-                        return Object.values(
-                          aw.user.equippedCharacter as Record<string, unknown>
-                        ).filter((val): val is string => {
-                          if (typeof val !== "string") return false;
-                          const meta = AVATAR_ITEM_BY_KEY.get(val);
-                          if (!meta?.milestone) return true;
-                          return Boolean(mp?.has(val));
-                        });
-                      })(),
+                      unlockedKeys: [],
                     }
                   ) as unknown as Record<string, string>)
-                : aw.user.equippedCharacter,
+                : aw.user.equippedCharacter),
           },
         };
       }),
     };
   },
-  ["leaderboard-core-v7"],
+  ["leaderboard-core-v8"],
   {
     revalidate: CACHE_TTL_SECONDS.leaderboard,
     tags: [CACHE_TAGS.leaderboard],
@@ -1254,6 +1316,8 @@ export async function getLeaderboardData(params: {
   sortBy?: LeaderboardSortBy;
   classId?: string;
   currentUserId?: string;
+  hydratePage?: number;
+  hydratePageSize?: number;
 }) {
   const sortBy: LeaderboardSortBy =
     params.sortBy === "avg" ? "avg" : "diligence";
@@ -1263,12 +1327,49 @@ export async function getLeaderboardData(params: {
     params.classId || ""
   );
 
+  // Chỉ tải bổ sung hồ sơ hiển thị (avatarUrl/equippedCharacter/classes) cho những dòng nằm ngoài Top 25 được yêu cầu (ví dụ GV mở trang 2+)
+  const extraIds: string[] = [];
+  if (params.currentUserId) {
+    const mineRaw = core.ranked.find((r) => r.userId === params.currentUserId);
+    if (mineRaw && !mineRaw.isHydrated) extraIds.push(mineRaw.userId);
+  }
+  if (params.hydratePage && params.hydratePageSize) {
+    const safeSize = Math.min(50, Math.max(1, Math.floor(params.hydratePageSize)));
+    const safePage = Math.max(1, Math.floor(params.hydratePage));
+    const offset = (safePage - 1) * safeSize;
+    for (const r of core.ranked.slice(offset, offset + safeSize)) {
+      if (!r.isHydrated) extraIds.push(r.userId);
+    }
+  }
+
+  let ranked = core.ranked;
+  if (extraIds.length > 0) {
+    const extraProfiles = await hydrateLeaderboardProfiles({
+      entries: core.ranked,
+      userIds: extraIds,
+      premiumEnabled: core.settings.premiumEnabled,
+    });
+    ranked = core.ranked.map((r) => {
+      const profile = extraProfiles.get(r.userId);
+      if (!profile) return r;
+      return {
+        ...r,
+        avatarUrl: profile.avatarUrl,
+        gender: profile.gender,
+        equippedCharacter: profile.equippedCharacter,
+        classes: profile.classes,
+        isHydrated: true,
+      };
+    });
+  }
+
   const mine = params.currentUserId
-    ? core.ranked.find((r) => r.userId === params.currentUserId) || null
+    ? ranked.find((r) => r.userId === params.currentUserId) || null
     : null;
 
   return {
     ...core,
+    ranked,
     mine,
   };
 }
@@ -1356,9 +1457,29 @@ export function buildLeaderboardViewerPayload<
   const isStaff = viewerRole === "TEACHER" || viewerRole === "ADMIN";
   const isGuest = viewerRole === "GUEST";
 
+  const stripInternalFields = (entry: TData["ranked"][number]) => {
+    const {
+      isHydrated: _ih,
+      allTimeExamsCompleted: _aec,
+      allTimeAbove8: _aa8,
+      allTimeAbove9: _aa9,
+      ...publicSafe
+    } = entry as TData["ranked"][number] & {
+      isHydrated?: boolean;
+      allTimeExamsCompleted?: number;
+      allTimeAbove8?: number;
+      allTimeAbove9?: number;
+    };
+    void _ih;
+    void _aec;
+    void _aa8;
+    void _aa9;
+    return publicSafe;
+  };
+
   // Giáo viên/Admin luôn thấy cả họ tên thật + MSV + biệt danh để quản lý, chống mạo danh
   const mapStaffEntry = (entry: TData["ranked"][number]) => ({
-    ...entry,
+    ...stripInternalFields(entry),
     username: entry.username,
   });
 
@@ -1415,16 +1536,17 @@ export function buildLeaderboardViewerPayload<
 
   const sanitizePublicEntry = (entry: TData["ranked"][number]) => {
     const isSelf = Boolean(params.viewerUserId) && entry.userId === params.viewerUserId;
+    const clean = stripInternalFields(entry);
     return {
-      ...entry,
-      fullName: isSelf ? entry.fullName : sanitizeGuestDisplayName(entry.fullName),
-      nickname: entry.nickname
+      ...clean,
+      fullName: isSelf ? clean.fullName : sanitizeGuestDisplayName(clean.fullName),
+      nickname: clean.nickname
         ? isSelf
-          ? entry.nickname
-          : sanitizeGuestDisplayName(entry.nickname)
+          ? clean.nickname
+          : sanitizeGuestDisplayName(clean.nickname)
         : null,
       username: "",
-      classes: isGuest ? [] : entry.classes,
+      classes: isGuest ? [] : clean.classes,
       showOnLeaderboard: true,
     };
   };
@@ -1436,7 +1558,7 @@ export function buildLeaderboardViewerPayload<
     : resolveOwnLeaderboardEntry(params.data, params.viewerUserId);
   const mine = ownRaw
     ? {
-        ...ownRaw,
+        ...stripInternalFields(ownRaw),
         username: ownRaw.username,
       }
     : null;

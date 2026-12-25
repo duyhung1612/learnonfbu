@@ -82,6 +82,12 @@ export async function POST(
   const existingAttempts = await prisma.attempt.findMany({
     where: { studentId: guard.user.id, examId: exam.id, deletedAt: null },
     orderBy: { attemptNumber: "asc" },
+    select: {
+      id: true,
+      status: true,
+      startedAt: true,
+      expiresAt: true,
+    },
   });
 
   for (const att of existingAttempts) {
@@ -101,7 +107,17 @@ export async function POST(
   const questions = await prisma.question.findMany({
     where: { examId: exam.id },
     orderBy: { orderIndex: "asc" },
-    include: { choices: { orderBy: { orderIndex: "asc" } } },
+    select: {
+      id: true,
+      questionType: true,
+      essaySubtype: true,
+      readingPassage: true,
+      matchingPairs: true,
+      choices: {
+        orderBy: { orderIndex: "asc" },
+        select: { id: true },
+      },
+    },
   });
 
   if (questions.length === 0) {

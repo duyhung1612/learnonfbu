@@ -54,6 +54,7 @@ export async function GET(request: Request) {
       sortBy,
       classId,
       currentUserId: user?.id,
+      ...(isStaff ? { hydratePage: page, hydratePageSize: pageSize } : {}),
     }),
     isStaff ? getCachedClassesLite() : Promise.resolve([]),
   ]);

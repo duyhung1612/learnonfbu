@@ -82,20 +82,33 @@ export default async function StudentResultPage({
     }
   }
 
-  const [full, navData] = await Promise.all([
+  const [summary, navData] = await Promise.all([
     prisma.attempt.findUnique({
       where: { id: attemptId },
-      include: {
+      select: {
+        id: true,
+        examId: true,
+        studentId: true,
+        attemptNumber: true,
+        status: true,
+        startedAt: true,
+        submittedAt: true,
+        durationSeconds: true,
+        score: true,
+        sectionScores: true,
+        essayGradingStatus: true,
+        correctCount: true,
+        totalQuestions: true,
+        deletedAt: true,
         exam: {
-          include: {
-            sections: { orderBy: { orderIndex: "asc" } },
-            questions: {
-              orderBy: { orderIndex: "asc" },
-              include: { choices: { orderBy: { orderIndex: "asc" } } },
-            },
+          select: {
+            id: true,
+            title: true,
+            subject: true,
+            revealMode: true,
+            closeAt: true,
           },
         },
-        answers: true,
       },
     }),
     loadStudentCourseNavExams({
@@ -105,19 +118,12 @@ export default async function StudentResultPage({
     }),
   ]);
 
-  if (!full || full.deletedAt) notFound();
+  if (!summary || summary.deletedAt) notFound();
 
   const courseNavExams = navData.courseExams;
   const currentExamSummary = navData.currentExamSummary;
-  const activeSkillKey =
-    (full.exam.questions[0]?.questionType as QuestionKind | undefined) ?? null;
-  const examCountsByType: Partial<Record<QuestionKind, number>> = {};
-  for (const q of full.exam.questions) {
-    const qType = q.questionType as QuestionKind;
-    examCountsByType[qType] = (examCountsByType[qType] ?? 0) + 1;
-  }
   const examTitleUnitKey =
-    extractUnitFromExamTitle(full.exam.title)?.unitKey ?? null;
+    extractUnitFromExamTitle(summary.exam.title)?.unitKey ?? null;
   const distinctTitleUnits = new Set(
     courseNavExams
       .map((ex) => extractUnitFromExamTitle(ex.title)?.unitKey)
@@ -127,23 +133,295 @@ export default async function StudentResultPage({
     distinctTitleUnits.size >= 2 ? examTitleUnitKey : null;
 
   const isEssayPending = Boolean(
-    full.essayGradingStatus && full.essayGradingStatus !== "TEACHER_FINALIZED"
+    summary.essayGradingStatus &&
+      summary.essayGradingStatus !== "TEACHER_FINALIZED"
   );
 
   const canReveal = canRevealFullResult({
-    revealMode: full.exam.revealMode,
-    attemptStatus: full.status,
-    examCloseAt: full.exam.closeAt,
-    essayGradingStatus: full.essayGradingStatus,
+    revealMode: summary.exam.revealMode,
+    attemptStatus: summary.status,
+    examCloseAt: summary.exam.closeAt,
+    essayGradingStatus: summary.essayGradingStatus,
   });
 
-  const breakdown = computeAttemptBreakdown({
-    sections: full.exam.sections,
-    questions: full.exam.questions,
-    answers: full.answers,
-  });
+  const canRenderFullReview = !isEssayPending && canReveal;
 
-  const finalScore = full.score ?? breakdown.totalScore;
+  // Bảo mật + giảm Egress: khi bài chưa mở đáp án (EXAM_AFTER_CLOSE) hoặc đang chờ chấm tự luận,
+  // KHÔNG tải câu hỏi, lựa chọn, bài đọc, lời giải hay đáp án của lượt làm.
+  let activeSkillKey: QuestionKind | null = null;
+  const examCountsByType: Partial<Record<QuestionKind, number>> = {};
+  let sectionBreakdown: ReturnType<typeof computeAttemptBreakdown>["sectionBreakdown"] = [];
+  let finalScore = summary.score ?? 0;
+  let expectedCorrectCount = summary.correctCount ?? 0;
+  let isSummaryOnlyRecord = false;
+  let reviewItems: ResultReviewItem[] = [];
+
+  if (!canRenderFullReview) {
+    const groupedTypes = await prisma.question.groupBy({
+      by: ["questionType"],
+      where: { examId: summary.exam.id },
+      _count: { _all: true },
+    });
+    for (const g of groupedTypes) {
+      const qType = g.questionType as QuestionKind;
+      examCountsByType[qType] = g._count._all;
+      if (!activeSkillKey) activeSkillKey = qType;
+    }
+    if (!isEssayPending && Array.isArray(summary.sectionScores)) {
+      sectionBreakdown = summary.sectionScores as unknown as ReturnType<
+        typeof computeAttemptBreakdown
+      >["sectionBreakdown"];
+    }
+  } else {
+    const [orderMeta, examSections, examQuestions, attemptAnswers] =
+      await Promise.all([
+        prisma.attempt.findUnique({
+          where: { id: attemptId },
+          select: { questionOrder: true, choiceOrders: true },
+        }),
+        prisma.examSection.findMany({
+          where: { examId: summary.exam.id },
+          orderBy: { orderIndex: "asc" },
+          select: {
+            id: true,
+            type: true,
+            title: true,
+            points: true,
+            orderIndex: true,
+          },
+        }),
+        prisma.question.findMany({
+          where: { examId: summary.exam.id },
+          orderBy: { orderIndex: "asc" },
+          select: {
+            id: true,
+            sectionId: true,
+            questionType: true,
+            readingPassage: true,
+            content: true,
+            imageFileKey: true,
+            essaySubtype: true,
+            essayPromptHint: true,
+            essaySampleAnswer: true,
+            essayAcceptableAnswers: true,
+            matchingPairs: true,
+            correctOptionLabel: true,
+            explanation: true,
+            choices: {
+              orderBy: { orderIndex: "asc" },
+              select: { id: true, label: true, content: true, isCorrect: true },
+            },
+          },
+        }),
+        prisma.attemptAnswer.findMany({
+          where: { attemptId },
+          select: {
+            questionId: true,
+            selectedChoiceId: true,
+            textAnswer: true,
+            matchingAnswers: true,
+            isCorrect: true,
+            autoScoreRatio: true,
+            manualScoreRatio: true,
+            essayStatus: true,
+            teacherFeedback: true,
+          },
+        }),
+      ]);
+
+    activeSkillKey =
+      (examQuestions[0]?.questionType as QuestionKind | undefined) ?? null;
+    for (const q of examQuestions) {
+      const qType = q.questionType as QuestionKind;
+      examCountsByType[qType] = (examCountsByType[qType] ?? 0) + 1;
+    }
+
+    const breakdown = computeAttemptBreakdown({
+      sections: examSections,
+      questions: examQuestions,
+      answers: attemptAnswers,
+    });
+    sectionBreakdown = breakdown.sectionBreakdown;
+    finalScore = summary.score ?? breakdown.totalScore;
+    expectedCorrectCount = summary.correctCount ?? breakdown.correctCount;
+
+    const qById = new Map(examQuestions.map((q) => [q.id, q]));
+    const storedOrder = Array.isArray(orderMeta?.questionOrder)
+      ? (orderMeta.questionOrder as string[])
+      : examQuestions.map((q) => q.id);
+    const orderedQuestions = storedOrder
+      .map((qId) => qById.get(qId))
+      .filter((q): q is NonNullable<typeof q> => Boolean(q));
+
+    const choiceOrderMap =
+      orderMeta?.choiceOrders && typeof orderMeta.choiceOrders === "object"
+        ? (orderMeta.choiceOrders as Record<string, string[]>)
+        : {};
+    const answerMap = new Map(attemptAnswers.map((a) => [a.questionId, a]));
+    const displayLabels = ["A", "B", "C", "D"];
+
+    const recordedAnswerHits = attemptAnswers.filter(
+      (a) =>
+        a.isCorrect === true ||
+        Boolean(a.selectedChoiceId) ||
+        Boolean(a.textAnswer && a.textAnswer.trim()) ||
+        Boolean(
+          a.matchingAnswers &&
+            Object.keys(a.matchingAnswers as object).length > 0
+        )
+    ).length;
+    isSummaryOnlyRecord =
+      expectedCorrectCount > 0 &&
+      (attemptAnswers.length === 0 ||
+        (attemptAnswers.filter((a) => a.isCorrect === true).length === 0 &&
+          recordedAnswerHits < Math.min(expectedCorrectCount, 5)));
+
+    const essaySec = sectionBreakdown.find((s) => s.type === "ESSAY");
+    const essayQsCount = orderedQuestions.filter(
+      (x) => x.questionType === "ESSAY"
+    ).length;
+    const matchSec = sectionBreakdown.find((s) => s.type === "MATCHING");
+    const matchQsCount = orderedQuestions.filter(
+      (x) => x.questionType === "MATCHING"
+    ).length;
+    const matchMaxPts =
+      matchSec && matchQsCount > 0
+        ? Math.round((matchSec.maxPoints / matchQsCount) * 100) / 100
+        : 0;
+
+    reviewItems = orderedQuestions.map((q, idx) => {
+      const ans = answerMap.get(q.id);
+
+      if (q.questionType === "ESSAY") {
+        const maxPts =
+          essaySec && essayQsCount > 0
+            ? essaySec.maxPoints / essayQsCount
+            : 0;
+        const acceptable = Array.isArray(q.essayAcceptableAnswers)
+          ? (q.essayAcceptableAnswers as string[])
+          : [];
+        const { ratio: clampedRatio, isCorrect: essayIsCorrect } =
+          getEffectiveEssayAnswerRatio({
+            manualScoreRatio: ans?.manualScoreRatio,
+            autoScoreRatio: ans?.autoScoreRatio,
+            textAnswer: ans?.textAnswer,
+            essaySampleAnswer: q.essaySampleAnswer,
+            essayAcceptableAnswers: acceptable,
+          });
+        const rawEarned = clampedRatio * maxPts;
+        const earned =
+          Math.abs(Math.round(rawEarned * 100) / 100 - rawEarned) > 0.0001
+            ? Number(rawEarned.toFixed(4))
+            : Math.round(rawEarned * 100) / 100;
+        const maxPtsDisplay =
+          Math.abs(Math.round(maxPts * 100) / 100 - maxPts) > 0.0001
+            ? Number(maxPts.toFixed(4))
+            : Math.round(maxPts * 100) / 100;
+
+        return {
+          id: q.id,
+          questionNumber: idx + 1,
+          questionType: "ESSAY",
+          content: q.content,
+          explanation: q.explanation,
+          isCorrect: essayIsCorrect,
+          essaySubtype: q.essaySubtype,
+          essayPromptHint: q.essayPromptHint,
+          essayEarned: earned,
+          essayMaxPts: maxPtsDisplay,
+          essayTextAnswer: ans?.textAnswer?.trim() || "",
+          essaySampleAnswer: q.essaySampleAnswer,
+          essayAcceptable: acceptable,
+          essayTeacherFeedback: ans?.teacherFeedback,
+          studentAnswerSummary: ans?.textAnswer || "",
+        };
+      }
+
+      if (q.questionType === "MATCHING") {
+        const pairs = Array.isArray(q.matchingPairs)
+          ? (q.matchingPairs as unknown as MatchingPairItem[])
+          : [];
+        const studentMap =
+          ans?.matchingAnswers && typeof ans.matchingAnswers === "object"
+            ? (ans.matchingAnswers as Record<string, string>)
+            : {};
+        const matchRes = computeMatchingRatio(ans?.matchingAnswers, pairs);
+        const matchEarnedPts =
+          Math.round(matchRes.ratio * matchMaxPts * 100) / 100;
+        const isOk =
+          matchRes.totalPairs > 0 &&
+          matchRes.matchedPairs === matchRes.totalPairs;
+
+        return {
+          id: q.id,
+          questionNumber: idx + 1,
+          questionType: "MATCHING",
+          content: q.content,
+          explanation: q.explanation,
+          isCorrect: isOk,
+          matchingPairs: pairs.map((p) => {
+            const picked = studentMap[p.id] || "";
+            const ok =
+              picked.trim().toLowerCase() === p.right.trim().toLowerCase();
+            return {
+              id: p.id,
+              left: p.left,
+              picked,
+              right: p.right,
+              isOk: ok,
+            };
+          }),
+          matchedPairs: matchRes.matchedPairs,
+          totalPairs: matchRes.totalPairs,
+          matchingEarnedPts: matchEarnedPts,
+          matchingMaxPts: matchMaxPts,
+          studentAnswerSummary: JSON.stringify(studentMap),
+        };
+      }
+
+      const cOrder = choiceOrderMap[q.id];
+      const cById = new Map(q.choices.map((c) => [c.id, c]));
+      const orderedChoices = Array.isArray(cOrder)
+        ? cOrder
+            .map((cId) => cById.get(cId))
+            .filter((c): c is NonNullable<typeof c> => Boolean(c))
+        : q.choices;
+
+      const isCorrect = Boolean(ans?.isCorrect);
+      const correctIdx = orderedChoices.findIndex((c) => c.isCorrect);
+      const correctLabel =
+        correctIdx >= 0 ? displayLabels[correctIdx] : q.correctOptionLabel;
+
+      return {
+        id: q.id,
+        questionNumber: idx + 1,
+        questionType: q.questionType as QuestionKind,
+        content: q.content,
+        explanation: q.explanation,
+        isCorrect,
+        readingPassage: q.readingPassage,
+        imageUrl: q.imageFileKey
+          ? `/api/question-image?attemptId=${encodeURIComponent(
+              summary.id
+            )}&questionId=${encodeURIComponent(q.id)}`
+          : null,
+        choices: orderedChoices.map((c, cIdx) => ({
+          id: c.id,
+          label: displayLabels[cIdx] || c.label,
+          content: c.content,
+          isCorrect: c.isCorrect,
+          isPicked: ans?.selectedChoiceId === c.id,
+        })),
+        hasSelectedChoice: Boolean(ans?.selectedChoiceId),
+        correctLabel,
+        studentAnswerSummary:
+          orderedChoices.find((c) => c.id === ans?.selectedChoiceId)?.content ||
+          "",
+      };
+    });
+  }
+
+  const full = summary;
   const resultPetMood = isEssayPending
     ? ("wave" as const)
     : finalScore >= 8
@@ -159,189 +437,10 @@ export default async function StudentResultPage({
     ? `Hoàn thành ${finalScore}/10 điểm! Cố gắng thêm chút nữa nhé!`
     : `Đạt ${finalScore}/10 điểm — đừng nản, ôn lại câu sai cùng mình nhé!`;
 
-  const qById = new Map(full.exam.questions.map((q) => [q.id, q]));
-  const storedOrder = Array.isArray(full.questionOrder)
-    ? (full.questionOrder as string[])
-    : full.exam.questions.map((q) => q.id);
-  const orderedQuestions = storedOrder
-    .map((qId) => qById.get(qId))
-    .filter((q): q is NonNullable<typeof q> => Boolean(q));
-
-  const choiceOrderMap =
-    full.choiceOrders && typeof full.choiceOrders === "object"
-      ? (full.choiceOrders as Record<string, string[]>)
-      : {};
-  const answerMap = new Map(full.answers.map((a) => [a.questionId, a]));
-  const displayLabels = ["A", "B", "C", "D"];
-
-  // Phát hiện bản ghi chỉ lưu điểm tổng (không lưu chi tiết đáp án từng câu hoặc toàn bộ AttemptAnswer rỗng dù correctCount > 0)
-  const expectedCorrectCount = full.correctCount ?? breakdown.correctCount;
-  const recordedAnswerHits = full.answers.filter(
-    (a) =>
-      a.isCorrect === true ||
-      Boolean(a.selectedChoiceId) ||
-      Boolean(a.textAnswer && a.textAnswer.trim()) ||
-      Boolean(a.matchingAnswers && Object.keys(a.matchingAnswers as object).length > 0)
-  ).length;
-  const isSummaryOnlyRecord =
-    expectedCorrectCount > 0 &&
-    (full.answers.length === 0 ||
-      (full.answers.filter((a) => a.isCorrect === true).length === 0 &&
-        recordedAnswerHits < Math.min(expectedCorrectCount, 5)));
-
   const percent =
     full.totalQuestions > 0 && full.correctCount !== null
       ? Math.round((full.correctCount / full.totalQuestions) * 100)
       : 0;
-
-  const essaySec = breakdown.sectionBreakdown.find((s) => s.type === "ESSAY");
-  const essayQsCount = orderedQuestions.filter(
-    (x) => x.questionType === "ESSAY"
-  ).length;
-  const matchSec = breakdown.sectionBreakdown.find((s) => s.type === "MATCHING");
-  const matchQsCount = orderedQuestions.filter(
-    (x) => x.questionType === "MATCHING"
-  ).length;
-  const matchMaxPts =
-    matchSec && matchQsCount > 0
-      ? Math.round((matchSec.maxPoints / matchQsCount) * 100) / 100
-      : 0;
-
-  const reviewItems: ResultReviewItem[] =
-    !isEssayPending && canReveal
-      ? orderedQuestions.map((q, idx) => {
-          const ans = answerMap.get(q.id);
-
-          if (q.questionType === "ESSAY") {
-            const maxPts =
-              essaySec && essayQsCount > 0
-                ? essaySec.maxPoints / essayQsCount
-                : 0;
-            const acceptable = Array.isArray(q.essayAcceptableAnswers)
-              ? (q.essayAcceptableAnswers as string[])
-              : [];
-            const { ratio: clampedRatio, isCorrect: essayIsCorrect } =
-              getEffectiveEssayAnswerRatio({
-                manualScoreRatio: ans?.manualScoreRatio,
-                autoScoreRatio: ans?.autoScoreRatio,
-                textAnswer: ans?.textAnswer,
-                essaySampleAnswer: q.essaySampleAnswer,
-                essayAcceptableAnswers: acceptable,
-              });
-            const rawEarned = clampedRatio * maxPts;
-            const earned =
-              Math.abs(Math.round(rawEarned * 100) / 100 - rawEarned) > 0.0001
-                ? Number(rawEarned.toFixed(4))
-                : Math.round(rawEarned * 100) / 100;
-            const maxPtsDisplay =
-              Math.abs(Math.round(maxPts * 100) / 100 - maxPts) > 0.0001
-                ? Number(maxPts.toFixed(4))
-                : Math.round(maxPts * 100) / 100;
-
-            return {
-              id: q.id,
-              questionNumber: idx + 1,
-              questionType: "ESSAY",
-              content: q.content,
-              explanation: q.explanation,
-              isCorrect: essayIsCorrect,
-              essaySubtype: q.essaySubtype,
-              essayPromptHint: q.essayPromptHint,
-              essayEarned: earned,
-              essayMaxPts: maxPtsDisplay,
-              essayTextAnswer: ans?.textAnswer?.trim() || "",
-              essaySampleAnswer: q.essaySampleAnswer,
-              essayAcceptable: acceptable,
-              essayTeacherFeedback: ans?.teacherFeedback,
-              studentAnswerSummary: ans?.textAnswer || "",
-            };
-          }
-
-          if (q.questionType === "MATCHING") {
-            const pairs = Array.isArray(q.matchingPairs)
-              ? (q.matchingPairs as unknown as MatchingPairItem[])
-              : [];
-            const studentMap =
-              ans?.matchingAnswers && typeof ans.matchingAnswers === "object"
-                ? (ans.matchingAnswers as Record<string, string>)
-                : {};
-            const matchRes = computeMatchingRatio(ans?.matchingAnswers, pairs);
-            const matchEarnedPts =
-              Math.round(matchRes.ratio * matchMaxPts * 100) / 100;
-            const isOk =
-              matchRes.totalPairs > 0 &&
-              matchRes.matchedPairs === matchRes.totalPairs;
-
-            return {
-              id: q.id,
-              questionNumber: idx + 1,
-              questionType: "MATCHING",
-              content: q.content,
-              explanation: q.explanation,
-              isCorrect: isOk,
-              matchingPairs: pairs.map((p) => {
-                const picked = studentMap[p.id] || "";
-                const ok =
-                  picked.trim().toLowerCase() === p.right.trim().toLowerCase();
-                return {
-                  id: p.id,
-                  left: p.left,
-                  picked,
-                  right: p.right,
-                  isOk: ok,
-                };
-              }),
-              matchedPairs: matchRes.matchedPairs,
-              totalPairs: matchRes.totalPairs,
-              matchingEarnedPts: matchEarnedPts,
-              matchingMaxPts: matchMaxPts,
-              studentAnswerSummary: JSON.stringify(studentMap),
-            };
-          }
-
-          const cOrder = choiceOrderMap[q.id];
-          const cById = new Map(q.choices.map((c) => [c.id, c]));
-          const orderedChoices = Array.isArray(cOrder)
-            ? cOrder
-                .map((cId) => cById.get(cId))
-                .filter((c): c is NonNullable<typeof c> => Boolean(c))
-            : q.choices;
-
-          const isCorrect = Boolean(ans?.isCorrect);
-          const correctIdx = orderedChoices.findIndex((c) => c.isCorrect);
-          const correctLabel =
-            correctIdx >= 0
-              ? displayLabels[correctIdx]
-              : q.correctOptionLabel;
-
-          return {
-            id: q.id,
-            questionNumber: idx + 1,
-            questionType: q.questionType as QuestionKind,
-            content: q.content,
-            explanation: q.explanation,
-            isCorrect,
-            readingPassage: q.readingPassage,
-            imageUrl: q.imageFileKey
-              ? `/api/question-image?attemptId=${encodeURIComponent(
-                  full.id
-                )}&questionId=${encodeURIComponent(q.id)}`
-              : null,
-            choices: orderedChoices.map((c, cIdx) => ({
-              id: c.id,
-              label: displayLabels[cIdx] || c.label,
-              content: c.content,
-              isCorrect: c.isCorrect,
-              isPicked: ans?.selectedChoiceId === c.id,
-            })),
-            hasSelectedChoice: Boolean(ans?.selectedChoiceId),
-            correctLabel,
-            studentAnswerSummary:
-              orderedChoices.find((c) => c.id === ans?.selectedChoiceId)
-                ?.content || "",
-          };
-        })
-      : [];
 
   return (
     <>
@@ -483,20 +582,20 @@ export default async function StudentResultPage({
             ) : (
               <>
                 <StudentResultStatsGrid
-                  score={full.score ?? breakdown.totalScore}
-                  correctCount={full.correctCount ?? breakdown.correctCount}
+                  score={full.score ?? finalScore}
+                  correctCount={full.correctCount ?? expectedCorrectCount}
                   totalQuestions={full.totalQuestions}
                   percent={percent}
                   durationFormatted={formatDuration(full.durationSeconds)}
                   initialIsMobile={initialIsMobile}
                 />
 
-                {(breakdown.sectionBreakdown.length > 1 ||
-                  breakdown.sectionBreakdown.some(
+                {(sectionBreakdown.length > 1 ||
+                  sectionBreakdown.some(
                     (s) => s.type !== "MULTIPLE_CHOICE"
                   )) && (
                   <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-5 sm:gap-3 lg:grid-cols-5">
-                    {breakdown.sectionBreakdown.map((sec) => (
+                    {sectionBreakdown.map((sec) => (
                       <div
                         key={sec.type}
                         className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"

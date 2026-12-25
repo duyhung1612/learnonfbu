@@ -31,8 +31,7 @@ export interface ActiveGiftNotification {
   createdAt: string;
 }
 
-const POLL_INTERVAL_MS = 600_000; // 10 phút (SSR đã cấp dữ liệu ban đầu; giảm mạnh Vercel Function Invocations & CPU)
-const MIN_FOCUS_REFETCH_GAP_MS = 300_000; // Tối thiểu 5 phút giữa các lần làm mới khi chuyển tab/focus
+const MIN_FOCUS_REFETCH_GAP_MS = 300_000; // Tối thiểu 5 phút giữa các lần làm mới khi chuyển tab/focus (không polling nền)
 
 function isActiveExamAttemptPath(path: string): boolean {
   return /^\/student\/attempts\/[^/]+$/.test(path);
@@ -207,32 +206,12 @@ export function GiftNotificationCenter({
   useEffect(() => {
     if (!userId) return;
     // Dữ liệu ban đầu đã được SSR RootLayout truyền sẵn qua initialNotifications.
-    // Không gọi lại /api/notifications ngay khi mount hay mỗi lần đổi trang (pathname).
+    // Không polling định kỳ (setInterval) khi tab đứng yên; chỉ làm mới khi người dùng quay lại tab/cửa sổ (giãn cách >= 5 phút).
     lastFetchedAtRef.current = Date.now();
-
-    let timer: number | null = null;
-    const stopTimer = () => {
-      if (timer !== null) {
-        window.clearInterval(timer);
-        timer = null;
-      }
-    };
-    const startTimer = () => {
-      if (timer !== null) return;
-      if (document.visibilityState !== "visible") return;
-      timer = window.setInterval(() => {
-        if (document.visibilityState === "visible") {
-          void fetchNotifications(false);
-        }
-      }, POLL_INTERVAL_MS);
-    };
 
     const onVisible = () => {
       if (document.visibilityState === "visible") {
         void fetchNotifications(false);
-        startTimer();
-      } else {
-        stopTimer();
       }
     };
     const onFocus = () => {
@@ -241,12 +220,10 @@ export function GiftNotificationCenter({
       }
     };
 
-    startTimer();
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
 
     return () => {
-      stopTimer();
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
     };

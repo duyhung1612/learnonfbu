@@ -67,8 +67,6 @@ export async function GET(
       totalQuestions: true,
       status: true,
       deletedAt: true,
-      questionOrder: true,
-      choiceOrders: true,
       exam: {
         select: {
           id: true,
@@ -106,7 +104,11 @@ export async function GET(
 
   let formattedQuestions: Array<Record<string, unknown>> = [];
   if (canReturnQuestions) {
-    const [examQuestions, attemptAnswers] = await Promise.all([
+    const [orderMeta, examQuestions, attemptAnswers] = await Promise.all([
+      prisma.attempt.findUnique({
+        where: { id: summary.id },
+        select: { questionOrder: true, choiceOrders: true },
+      }),
       prisma.question.findMany({
         where: { examId: summary.exam.id },
         orderBy: { orderIndex: "asc" },
@@ -140,8 +142,8 @@ export async function GET(
     ]);
 
     const qById = new Map(examQuestions.map((q) => [q.id, q]));
-    const storedOrder = Array.isArray(summary.questionOrder)
-      ? (summary.questionOrder as string[])
+    const storedOrder = Array.isArray(orderMeta?.questionOrder)
+      ? (orderMeta.questionOrder as string[])
       : examQuestions.map((q) => q.id);
 
     const orderedQuestions = storedOrder
@@ -149,8 +151,8 @@ export async function GET(
       .filter((q): q is NonNullable<typeof q> => Boolean(q));
 
     const choiceOrderMap =
-      summary.choiceOrders && typeof summary.choiceOrders === "object"
-        ? (summary.choiceOrders as Record<string, string[]>)
+      orderMeta?.choiceOrders && typeof orderMeta.choiceOrders === "object"
+        ? (orderMeta.choiceOrders as Record<string, string[]>)
         : {};
 
     const answerMap = new Map(attemptAnswers.map((a) => [a.questionId, a]));

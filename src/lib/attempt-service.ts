@@ -64,17 +64,70 @@ export async function finalizeAttempt(
 
       const attempt = await tx.attempt.findUnique({
         where: { id: attemptId },
-        include: {
+        select: {
+          id: true,
+          attemptNumber: true,
+          studentId: true,
+          examId: true,
+          status: true,
+          startedAt: true,
+          expiresAt: true,
+          submittedAt: true,
+          durationSeconds: true,
+          score: true,
+          correctCount: true,
+          totalQuestions: true,
+          essayGradingStatus: true,
+          deletedAt: true,
+          tabSwitchCount: true,
+          tabSwitchLogs: true,
+          unsureQuestionIds: true,
           student: { select: { id: true, isPremium: true } },
           exam: {
-            include: {
-              sections: { orderBy: { orderIndex: "asc" } },
+            select: {
+              title: true,
+              maxAttempts: true,
+              language: true,
+              subject: true,
+              revealMode: true,
+              closeAt: true,
+              sections: {
+                orderBy: { orderIndex: "asc" },
+                select: {
+                  id: true,
+                  type: true,
+                  title: true,
+                  points: true,
+                  orderIndex: true,
+                },
+              },
               questions: {
-                include: { choices: true },
+                select: {
+                  id: true,
+                  sectionId: true,
+                  questionType: true,
+                  essaySampleAnswer: true,
+                  essayAcceptableAnswers: true,
+                  matchingPairs: true,
+                  choices: { select: { id: true, isCorrect: true } },
+                },
               },
             },
           },
-          answers: true,
+          answers: {
+            select: {
+              questionId: true,
+              selectedChoiceId: true,
+              textAnswer: true,
+              matchingAnswers: true,
+              isCorrect: true,
+              autoScoreRatio: true,
+              manualScoreRatio: true,
+              essayStatus: true,
+              timeSpentSeconds: true,
+              answeredAt: true,
+            },
+          },
         },
       });
 
@@ -390,6 +443,19 @@ export async function finalizeAttempt(
 
     const finalAttempt = await tx.attempt.findUnique({
       where: { id: attemptId },
+      select: {
+        id: true,
+        attemptNumber: true,
+        status: true,
+        startedAt: true,
+        expiresAt: true,
+        submittedAt: true,
+        durationSeconds: true,
+        score: true,
+        correctCount: true,
+        totalQuestions: true,
+        essayGradingStatus: true,
+      },
     });
 
     const reviewItems = isAwaitingEssayReview
@@ -537,7 +603,21 @@ export async function buildActiveAttemptRunnerData(
 ): Promise<RunnerAttemptData | null> {
   const attempt = await prisma.attempt.findUnique({
     where: { id: attemptId },
-    include: {
+    select: {
+      id: true,
+      attemptNumber: true,
+      studentId: true,
+      examId: true,
+      status: true,
+      startedAt: true,
+      expiresAt: true,
+      deletedAt: true,
+      tabSwitchCount: true,
+      questionOrder: true,
+      choiceOrders: true,
+      shuffleQuestionsApplied: true,
+      shuffleChoicesApplied: true,
+      unsureQuestionIds: true,
       student: {
         select: {
           isPremium: true,
@@ -546,16 +626,78 @@ export async function buildActiveAttemptRunnerData(
         },
       },
       exam: {
-        include: {
-          sections: { orderBy: { orderIndex: "asc" } },
+        select: {
+          id: true,
+          title: true,
+          subject: true,
+          language: true,
+          durationMinutes: true,
+          maxAttempts: true,
+          displayMode: true,
+          revealMode: true,
+          antiCheatMode: true,
+          blockCopyPaste: true,
+          allowPremiumShuffle: true,
+          sections: {
+            orderBy: { orderIndex: "asc" },
+            select: {
+              id: true,
+              type: true,
+              title: true,
+              points: true,
+              orderIndex: true,
+            },
+          },
           questions: {
             orderBy: { orderIndex: "asc" },
-            include: { choices: { orderBy: { orderIndex: "asc" } } },
+            select: {
+              id: true,
+              questionType: true,
+              readingPassage: true,
+              content: true,
+              essaySubtype: true,
+              essayPromptHint: true,
+              essaySampleAnswer: true,
+              essayAcceptableAnswers: true,
+              matchingPairs: true,
+              correctOptionLabel: true,
+              explanation: true,
+              audioFileKey: true,
+              audioFileName: true,
+              imageFileKey: true,
+              imageFileName: true,
+              choices: {
+                orderBy: { orderIndex: "asc" },
+                select: {
+                  id: true,
+                  label: true,
+                  content: true,
+                  isCorrect: true,
+                },
+              },
+            },
           },
         },
       },
-      answers: true,
-      audioPlays: true,
+      answers: {
+        select: {
+          questionId: true,
+          selectedChoiceId: true,
+          textAnswer: true,
+          matchingAnswers: true,
+          isCorrect: true,
+          essayStatus: true,
+          timeSpentSeconds: true,
+          answeredAt: true,
+        },
+      },
+      audioPlays: {
+        select: {
+          audioKey: true,
+          questionKey: true,
+          playCount: true,
+        },
+      },
     },
   });
 

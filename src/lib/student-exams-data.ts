@@ -239,53 +239,83 @@ const getCachedExamsSkillAndUnitMeta = unstable_cache(
   ): Promise<Record<string, CachedExamSkillUnitMeta>> => {
     if (sortedExamIds.length === 0) return {};
 
-    const questionMetaRows = await prisma.question.findMany({
-      where: { examId: { in: sortedExamIds } },
-      orderBy: [{ examId: "asc" }, { orderIndex: "asc" }],
-      select: {
-        id: true,
-        examId: true,
-        questionType: true,
-        essaySubtype: true,
-        readingPassage: true,
-        content: true,
-        essayPromptHint: true,
-        explanation: true,
-        audioFileKey: true,
-        audioFileName: true,
-        imageFileName: true,
-      },
-    });
+    // 1) Đếm số câu theo từng kỹ năng ngay trong PostgreSQL (không kéo nội dung câu hỏi/bài đọc qua mạng)
+    // 2) Chỉ tìm những đề thực sự có chứa từ khóa "unit <số>" ở câu hỏi để tính Unit summaries
+    const [groupedCounts, unitCandidateExamRows] = await Promise.all([
+      prisma.$queryRaw<
+        Array<{
+          examId: string;
+          questionType: string;
+          cnt: number;
+          firstOrder: number;
+        }>
+      >(Prisma.sql`
+        SELECT
+          q."examId" AS "examId",
+          q."questionType"::text AS "questionType",
+          COUNT(*)::int AS "cnt",
+          MIN(q."orderIndex")::int AS "firstOrder"
+        FROM "Question" q
+        WHERE q."examId" IN (${Prisma.join(sortedExamIds)})
+        GROUP BY q."examId", q."questionType"
+        ORDER BY q."examId" ASC, MIN(q."orderIndex") ASC
+      `),
+      prisma.$queryRaw<Array<{ examId: string }>>(Prisma.sql`
+        SELECT DISTINCT q."examId" AS "examId"
+        FROM "Question" q
+        WHERE q."examId" IN (${Prisma.join(sortedExamIds)})
+          AND (
+            COALESCE(q."readingPassage", '') ~* 'unit[[:space:]]*0*[1-9]'
+            OR COALESCE(q."content", '') ~* 'unit[[:space:]]*0*[1-9]'
+            OR COALESCE(q."essayPromptHint", '') ~* 'unit[[:space:]]*0*[1-9]'
+            OR COALESCE(q."explanation", '') ~* 'unit[[:space:]]*0*[1-9]'
+          )
+      `),
+    ]);
 
     const countsByExam = new Map<string, Partial<Record<QuestionKind, number>>>();
     const realTypesByExam = new Map<string, QuestionKind[]>();
-    const questionsByExam = new Map<string, UnitAssignableQuestionInput[]>();
-
-    for (const row of questionMetaRows) {
+    for (const row of groupedCounts) {
       const qType = row.questionType as QuestionKind;
       const cur = countsByExam.get(row.examId) ?? {};
-      cur[qType] = (cur[qType] ?? 0) + 1;
+      cur[qType] = Number(row.cnt) || 0;
       countsByExam.set(row.examId, cur);
       const arr = realTypesByExam.get(row.examId) ?? [];
       if (!arr.includes(qType)) {
         arr.push(qType);
       }
       realTypesByExam.set(row.examId, arr);
+    }
 
-      const qList = questionsByExam.get(row.examId) ?? [];
-      qList.push({
-        id: row.id,
-        questionType: qType,
-        essaySubtype: row.essaySubtype,
-        readingPassage: row.readingPassage,
-        content: row.content,
-        essayPromptHint: row.essayPromptHint,
-        explanation: row.explanation,
-        audioFileKey: row.audioFileKey,
-        audioFileName: row.audioFileName,
-        imageFileName: row.imageFileName,
+    const questionsByExam = new Map<string, UnitAssignableQuestionInput[]>();
+    const unitCandidateIds = unitCandidateExamRows.map((r) => r.examId);
+    if (unitCandidateIds.length > 0) {
+      // Chỉ tải tối thiểu các trường cần thiết cho những đề thực sự có nhãn "Unit N"
+      const unitMetaRows = await prisma.question.findMany({
+        where: { examId: { in: unitCandidateIds } },
+        orderBy: [{ examId: "asc" }, { orderIndex: "asc" }],
+        select: {
+          id: true,
+          examId: true,
+          questionType: true,
+          readingPassage: true,
+          content: true,
+          essayPromptHint: true,
+          explanation: true,
+        },
       });
-      questionsByExam.set(row.examId, qList);
+      for (const row of unitMetaRows) {
+        const qList = questionsByExam.get(row.examId) ?? [];
+        qList.push({
+          id: row.id,
+          questionType: row.questionType as QuestionKind,
+          readingPassage: row.readingPassage,
+          content: row.content,
+          essayPromptHint: row.essayPromptHint,
+          explanation: row.explanation,
+        });
+        questionsByExam.set(row.examId, qList);
+      }
     }
 
     const result: Record<string, CachedExamSkillUnitMeta> = {};
@@ -299,7 +329,7 @@ const getCachedExamsSkillAndUnitMeta = unstable_cache(
     }
     return result;
   },
-  ["student-exams-skill-unit-meta-v1"],
+  ["student-exams-skill-unit-meta-v2"],
   {
     revalidate: CACHE_TTL_SECONDS.examMeta,
     tags: [CACHE_TAGS.examMeta],
