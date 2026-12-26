@@ -162,7 +162,7 @@ export const CLASS_ALIAS_TO_CODE: Record<string, string> = {
   "lop th1": "TIN1",
   "lop th 1": "TIN1",
 
-  // Tin học 2 -> TIN2 (chỉ dùng cho Admin import / nhận diện đúng mã; Google Form KHÔNG tự duyệt TIN2 vì lớp có phí 20.000đ)
+  // Tin học 2 -> TIN2
   tin2: "TIN2",
   "tin 2": "TIN2",
   tin02: "TIN2",
@@ -171,6 +171,7 @@ export const CLASS_ALIAS_TO_CODE: Record<string, string> = {
   "th 2": "TIN2",
   th02: "TIN2",
   "th 02": "TIN2",
+  tinhoc2: "TIN2",
   "tin hoc 2": "TIN2",
   "tin hoc 02": "TIN2",
   "lop tin hoc 2": "TIN2",

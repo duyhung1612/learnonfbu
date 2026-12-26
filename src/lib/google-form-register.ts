@@ -24,6 +24,7 @@ export const GOOGLE_FORM_ALLOWED_CLASS_CODES = new Set([
   "CN02",
   "CN-CNTT1",
   "TIN1",
+  "TIN2",
 ]);
 
 export const GOOGLE_FORM_ALLOWED_EMAIL_DOMAINS = new Set([

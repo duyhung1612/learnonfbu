@@ -41,6 +41,8 @@ const SAMPLE_CLASSES: ImportableClassOption[] = [
   { id: "c_cntt1", code: "CN-CNTT1", name: "Chuyên ngành Công nghệ thông tin 1", isOpen: true, maxCapacity: 1000, teacherId: "t1" },
   { id: "c_tin1", code: "TIN1", name: "Tin học 1", isOpen: true, maxCapacity: 1000, teacherId: "t1" },
   { id: "c_tin2", code: "TIN2", name: "Tin học 2", isOpen: true, maxCapacity: 1000, teacherId: "t1" },
+  { id: "c_toeic", code: "TOEIC", name: "TOEIC", isOpen: true, maxCapacity: 1000, teacherId: "t1" },
+  { id: "c_tapaid", code: "TA-PAID", name: "Tiếng Anh thu phí", isOpen: true, maxCapacity: 1000, teacherId: "t1" },
 ];
 
 const EXPECTED_MAJORS = [
@@ -96,23 +98,25 @@ test("Chấp nhận biến thể ngành học cũ (Tài chính Ngân hàng, Ngô
   assert.equal(validateAllowedGoogleFormMajor("=CMD('calc')").ok, false);
 });
 
-test("Danh sách lớp cho phép tự duyệt Google Form có TIN1 và 6 lớp cũ, KHÔNG có TIN2", () => {
-  for (const code of ["TA1", "TA2", "TA3", "CN01", "CN02", "CN-CNTT1", "TIN1"]) {
+test("Danh sách lớp cho phép tự duyệt Google Form có đủ 8 lớp (gồm TIN1, TIN2), KHÔNG có lớp thu phí", () => {
+  for (const code of ["TA1", "TA2", "TA3", "CN01", "CN02", "CN-CNTT1", "TIN1", "TIN2"]) {
     assert.equal(
       GOOGLE_FORM_ALLOWED_CLASS_CODES.has(code),
       true,
       `Phải cho phép tự duyệt lớp ${code}`
     );
   }
-  assert.equal(
-    GOOGLE_FORM_ALLOWED_CLASS_CODES.has("TIN2"),
-    false,
-    "TUYỆT ĐỐI không cho phép tự duyệt TIN2 (Tin học 2 có phí 20.000đ) qua Google Form"
-  );
-  assert.equal(GOOGLE_FORM_ALLOWED_CLASS_CODES.size, 7);
+  for (const paidCode of ["TOEIC", "TA-PAID"]) {
+    assert.equal(
+      GOOGLE_FORM_ALLOWED_CLASS_CODES.has(paidCode),
+      false,
+      `KHÔNG cho phép tự duyệt lớp thu phí ${paidCode} qua Google Form chung`
+    );
+  }
+  assert.equal(GOOGLE_FORM_ALLOWED_CLASS_CODES.size, 8);
 });
 
-test("Nhận diện đúng Tin học 1 (TIN1) và các lớp cũ, không mất lớp khi chọn nhiều lớp", () => {
+test("Nhận diện đúng Tin học 1 (TIN1), Tin học 2 (TIN2) và các lớp cũ, không mất lớp khi chọn nhiều lớp", () => {
   for (const input of [
     "Tin học 1",
     "tin học 1",
@@ -135,15 +139,38 @@ test("Nhận diện đúng Tin học 1 (TIN1) và các lớp cũ, không mất l
     }
   }
 
+  for (const input of [
+    "Tin học 2",
+    "tin học 2",
+    "TIN2",
+    "Tin 2",
+    "TIN02",
+    "TH2",
+    "Lớp Tin học 2",
+    "Tin học 2 (TIN2)",
+    "tinhoc2",
+  ]) {
+    const res = resolveImportClassTokens(input, SAMPLE_CLASSES);
+    assert.equal(res.ok, true, `Phải khớp "${input}"`);
+    if (res.ok) {
+      assert.deepEqual(
+        res.classes.map((c) => c.code),
+        ["TIN2"],
+        `"${input}" phải khớp đúng mã TIN2`
+      );
+      assert.equal(GOOGLE_FORM_ALLOWED_CLASS_CODES.has(res.classes[0].code), true);
+    }
+  }
+
   const multi = resolveImportClassTokens(
-    "Tiếng Anh 1, Tiếng Anh 2, Tiếng Anh 3, Tiếng Anh chuyên ngành 1, Tiếng Anh chuyên ngành 2, Tiếng Anh chuyên ngành CNTT, Tin học 1",
+    "Tiếng Anh 1, Tiếng Anh 2, Tiếng Anh 3, Tiếng Anh chuyên ngành 1, Tiếng Anh chuyên ngành 2, Tiếng Anh chuyên ngành CNTT, Tin học 1, Tin học 2",
     SAMPLE_CLASSES
   );
   assert.equal(multi.ok, true);
   if (multi.ok) {
     assert.deepEqual(
       multi.classes.map((c) => c.code),
-      ["TA1", "TA2", "TA3", "CN01", "CN02", "CN-CNTT1", "TIN1"]
+      ["TA1", "TA2", "TA3", "CN01", "CN02", "CN-CNTT1", "TIN1", "TIN2"]
     );
     assert.equal(
       multi.classes.every((c) => GOOGLE_FORM_ALLOWED_CLASS_CODES.has(c.code)),
@@ -152,20 +179,19 @@ test("Nhận diện đúng Tin học 1 (TIN1) và các lớp cũ, không mất l
   }
 });
 
-test("Tin học 2 (TIN2) nhận diện đúng mã nhưng bị chặn khỏi tự duyệt Google Form (kể cả khi chọn kèm lớp khác)", () => {
-  for (const input of ["Tin học 2", "TIN2", "tin 2", "TH2", "Lớp Tin học 2", "Tin học 2 (TIN2)"]) {
+test("Lớp thu phí (TOEIC) bị chặn khỏi tự duyệt Google Form chung (kể cả khi chọn kèm Tin học 2)", () => {
+  for (const input of ["TOEIC", "TA-PAID"]) {
     const res = resolveImportClassTokens(input, SAMPLE_CLASSES);
-    assert.equal(res.ok, true, `Admin import vẫn nhận diện đúng "${input}"`);
+    assert.equal(res.ok, true, `Nhận diện được lớp "${input}"`);
     if (res.ok) {
-      assert.deepEqual(res.classes.map((c) => c.code), ["TIN2"]);
       const disallowed = res.classes.filter(
         (c) => !GOOGLE_FORM_ALLOWED_CLASS_CODES.has(c.code.toUpperCase())
       );
-      assert.equal(disallowed.length, 1, `Google Form phải chặn "${input}"`);
+      assert.equal(disallowed.length, 1, `Google Form chung phải chặn "${input}"`);
     }
   }
 
-  const mixed = resolveImportClassTokens("Tin học 1, Tin học 2", SAMPLE_CLASSES);
+  const mixed = resolveImportClassTokens("Tin học 2, TOEIC", SAMPLE_CLASSES);
   assert.equal(mixed.ok, true);
   if (mixed.ok) {
     const disallowed = mixed.classes.filter(
@@ -173,7 +199,7 @@ test("Tin học 2 (TIN2) nhận diện đúng mã nhưng bị chặn khỏi tự
     );
     assert.deepEqual(
       disallowed.map((c) => c.code),
-      ["TIN2"]
+      ["TOEIC"]
     );
   }
 });
@@ -226,8 +252,7 @@ test("Kiểm tra quy tắc webhook Google Form và đăng ký trực tiếp trê
   const findExistingIdx = gformRoute.indexOf("const existingByUsername = await prisma.user.findFirst");
   const createUserIdx = gformRoute.indexOf("const user = await tx.user.create");
   assert.ok(disallowedIdx > 0 && findExistingIdx > disallowedIdx && createUserIdx > findExistingIdx);
-  assert.ok(gformRoute.includes('c.code.toUpperCase() === "TIN2"'));
-  assert.ok(gformRoute.includes("20.000đ"));
+  assert.equal(gformRoute.includes("Tin học 2 có phí"), false);
 
   // Không tạo trùng, chỉ thêm lớp còn thiếu (giữ nguyên lớp cũ)
   assert.ok(gformRoute.includes("const missingClasses = classResolution.classes.filter"));
@@ -262,6 +287,7 @@ test("Apps Script (google-form-auto-register.gs) chạy tốt trong VM, không c
     ["Dấu thời gian", "Họ và tên", "MSV", "Gmail", "Ngành học", "Lớp học muốn chọn", "Trạng thái tạo tài khoản"],
     ["2026-12-22T08:00:00Z", "Nguyễn Văn An", "2454800111", "an@gmail.com", "Tài chính - Ngân hàng", "Tin học 1", "Đã tạo"],
     ["2026-12-22T08:05:00Z", "Lê Thị Chi", "2454800222", "chi@gmail.com", "Logistics và Quản lý chuỗi cung ứng", "Tin học 1", ""],
+    ["2026-12-27T08:10:00Z", "Hoàng Văn Dũng", "2454800444", "dung@gmail.com", "Công nghệ thông tin", "Tin học 2", ""],
   ];
 
   const makeMockSheet = (name = "Form Responses 1") => ({
@@ -377,16 +403,18 @@ test("Apps Script (google-form-auto-register.gs) chạy tốt trong VM, không c
     );
   }
 
-  // 2. Chạy backfillPendingRows: dòng 2 là SKIPPED (trước đây bị crash ReferenceError: data is not defined), dòng 3 gửi TIN1
+  // 2. Chạy backfillPendingRows: dòng 2 là SKIPPED, dòng 3 gửi TIN1, dòng 4 gửi nguyên văn "Tin học 2"
   (sandbox as unknown as { backfillPendingRows: () => void }).backfillPendingRows();
   assert.equal(
     fetchedPayloads.length,
-    1,
-    `Phải gửi đúng 1 dòng mới, alerts=${JSON.stringify(alerts)}`
+    2,
+    `Phải gửi đúng 2 dòng mới (TIN1 và Tin học 2), alerts=${JSON.stringify(alerts)}`
   );
   assert.equal(fetchedPayloads[0].payload.classes, "Tin học 1");
   assert.equal(fetchedPayloads[0].payload.major, "Logistics và Quản lý chuỗi cung ứng");
   assert.equal(sheetData[2][6], "Đã tạo");
+  assert.equal(fetchedPayloads[1].payload.classes, "Tin học 2");
+  assert.equal(sheetData[3][6], "Đã tạo");
   assert.equal(alerts.length, 1);
   assert.ok(alerts[0].includes("Bỏ qua (đã xử lý trước đó hoặc dòng trống): 1 dòng"));
 
