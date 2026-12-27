@@ -1,4 +1,3 @@
-import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
@@ -8,7 +7,7 @@ import { buildBuyerNameEmailLookup } from "@/lib/batch-queries";
 import { extractEmailFromContact } from "@/lib/email-utils";
 import { normalizeUsername } from "@/lib/auth/password";
 import { parseBuyerContact } from "@/lib/class-materials";
-import { getActionablePendingOrderCondSql } from "@/lib/pending-orders-sql";
+import { queryAdminWorkCounts } from "@/lib/layout-request-cache";
 import type { FeedbackItemRow } from "@/components/FeedbackManageClient";
 import {
   AdminMaterialOrderRow,
@@ -42,7 +41,7 @@ export default async function AdminFeedbackManagePage({
     ticketRows,
     classes,
     settings,
-    exactCountsRaw,
+    workCounts,
   ] = await Promise.all([
     prisma.feedbackReport.findMany({
       orderBy: { createdAt: "desc" },
@@ -106,22 +105,7 @@ export default async function AdminFeedbackManagePage({
       select: { id: true, code: true, name: true },
     }),
     getAppSettings(),
-    prisma
-      .$queryRaw<
-        Array<{
-          pendingOrders: number;
-          newTickets: number;
-          newReports: number;
-          toeicIssues: number;
-        }>
-      >(Prisma.sql`
-        SELECT
-          (SELECT COUNT(*)::int FROM "ClassMaterialOrder" o WHERE ${getActionablePendingOrderCondSql()}) AS "pendingOrders",
-          (SELECT COUNT(*)::int FROM "SupportMessage" WHERE "status" = 'NEW') AS "newTickets",
-          (SELECT COUNT(*)::int FROM "FeedbackReport" WHERE "status" = 'NEW') AS "newReports",
-          (SELECT COUNT(*)::int FROM "ToeicOrder" WHERE "toeicStatus" IN ('NEEDS_SUPPORT', 'WRONG_AMOUNT', 'EMAIL_FAILED')) AS "toeicIssues"
-      `)
-      .catch(() => null),
+    queryAdminWorkCounts().catch(() => null),
   ]);
 
   const orderRowsMap = new Map<string, (typeof recentOrderRows)[number]>();
@@ -358,9 +342,9 @@ export default async function AdminFeedbackManagePage({
             className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-800 shadow-2xs transition hover:bg-blue-100"
           >
             <span>Đơn lớp TOEIC (30.000đ) riêng</span>
-            {(exactCountsRaw?.[0]?.toeicIssues ?? 0) > 0 && (
+            {(workCounts?.toeicIssues ?? 0) > 0 && (
               <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
-                {exactCountsRaw?.[0]?.toeicIssues}
+                {workCounts?.toeicIssues}
               </span>
             )}
             <span>→</span>
@@ -371,7 +355,15 @@ export default async function AdminFeedbackManagePage({
           initialOrders={initialOrders}
           initialTickets={initialTickets}
           initialReports={initialReports}
-          exactCounts={exactCountsRaw?.[0] ?? undefined}
+          exactCounts={
+            workCounts
+              ? {
+                  pendingOrders: workCounts.pendingOrders,
+                  newTickets: workCounts.newSupport,
+                  newReports: workCounts.newFeedback,
+                }
+              : undefined
+          }
           classes={classes}
           zaloPhone={settings.supportZaloPhone}
           initialTab={

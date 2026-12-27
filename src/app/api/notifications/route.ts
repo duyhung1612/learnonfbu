@@ -24,6 +24,7 @@ export async function GET() {
       announcements: announcementPayload.items,
       unreadAnnouncementCount: announcementPayload.unreadCount,
       bellActionItems: summary.bellActionItems,
+      ...(summary.workCounts ? { workCounts: summary.workCounts } : {}),
       ...(guard.user.role === "ADMIN"
         ? { adminInboxCount: summary.adminInboxCount }
         : {}),

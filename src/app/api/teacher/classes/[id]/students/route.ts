@@ -11,6 +11,7 @@ import {
   validateAndCheckStudentOrder,
 } from "@/lib/class-service";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import { getLiveBellWorkSummary } from "@/lib/layout-request-cache";
 
 const postStudentSchema = z.discriminatedUnion("action", [
   z.object({
@@ -213,9 +214,15 @@ export async function POST(
         ...extractClientIpInfo(request),
       });
 
+      const bellSummary =
+        result.previousStatus === "PENDING"
+          ? await getLiveBellWorkSummary(guard.user.id, guard.user.role)
+          : undefined;
+
       return NextResponse.json({
         ok: true,
         student: result.student,
+        ...(bellSummary ? { bellSummary } : {}),
         message:
           result.previousStatus === "PENDING"
             ? `Đã duyệt và thêm học sinh ${result.student.fullName} (${result.student.username}) vào lớp ${result.cls.code}.`

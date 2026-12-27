@@ -14,6 +14,7 @@ import {
   sendAccountApprovedEmail,
   sendApprovalRejectedEmail,
 } from "@/lib/email";
+import { getLiveBellWorkSummary } from "@/lib/layout-request-cache";
 
 const updateStudentStatusSchema = z.object({
   status: z.enum([UserStatus.ACTIVE, UserStatus.PENDING, UserStatus.LOCKED]),
@@ -241,11 +242,17 @@ export async function PATCH(
     ...extractClientIpInfo(request),
   });
 
+  const bellSummary = await getLiveBellWorkSummary(
+    guard.user.id,
+    guard.user.role
+  );
+
   return NextResponse.json({
     student: updated,
     approvalEmailSent,
     approvalEmailStatus,
     approvalEmailTarget,
+    bellSummary,
     message: isPendingApprove
       ? `Đã duyệt tài khoản ${updated.username} (${updated.fullName}).`
       : isSetPending
@@ -379,9 +386,15 @@ export async function DELETE(
     ...extractClientIpInfo(request),
   });
 
+  const bellSummary = await getLiveBellWorkSummary(
+    guard.user.id,
+    guard.user.role
+  );
+
   return NextResponse.json({
     ok: true,
     rejectedId: target.id,
+    bellSummary,
     message: `Đã từ chối yêu cầu đăng ký của ${target.username} (${target.fullName}).`,
   });
 }

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { maskDisplayName, maskStudentCode } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { dispatchNotificationSummary } from "@/lib/notification-sync";
 import type { CachedClassLite } from "@/lib/shared-cached-queries";
 import type {
   TeacherStudentPageRow,
@@ -275,6 +276,7 @@ export function TeacherStudentsClient(props: {
           : `Đã cập nhật trạng thái ${student.username}.`);
       setBanner({ type: "ok", text: okText });
       showToast(okText, "ok");
+      dispatchNotificationSummary(data?.bellSummary);
       await fetchPage();
     } catch {
       const errText = "Lỗi kết nối máy chủ. Vui lòng thử lại.";
@@ -304,6 +306,7 @@ export function TeacherStudentsClient(props: {
       }
       setBanner({ type: "ok", text: data.message });
       showToast(data.message, "ok");
+      dispatchNotificationSummary(data?.bellSummary);
       await fetchPage();
     } catch {
       const errText = "Lỗi kết nối máy chủ khi duyệt hàng loạt.";
@@ -356,6 +359,7 @@ export function TeacherStudentsClient(props: {
       setRejectModal(null);
       setBanner({ type: "ok", text: data.message });
       showToast(data.message, "ok");
+      dispatchNotificationSummary(data?.bellSummary);
       await fetchPage();
     } catch {
       const errText = "Lỗi kết nối máy chủ khi từ chối tài khoản.";

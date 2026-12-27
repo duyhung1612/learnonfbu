@@ -29,6 +29,7 @@ import {
   maskStudentCode,
 } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { dispatchNotificationSummary } from "@/lib/notification-sync";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { PaginationBar } from "./PaginationBar";
 import { useToast } from "./ToastProvider";
@@ -228,6 +229,7 @@ export function AdminToeicOrdersClient() {
         return;
       }
       showToast(data?.message || "Đã duyệt tay đơn TOEIC thành công.", "ok");
+      dispatchNotificationSummary(data?.bellSummary);
       await loadData();
     } catch {
       showToast("Lỗi kết nối máy chủ.", "err");
@@ -259,6 +261,7 @@ export function AdminToeicOrdersClient() {
         return;
       }
       showToast(data?.message || "Đã gửi lại Gmail.", "ok");
+      dispatchNotificationSummary(data?.bellSummary);
       await loadData();
     } catch {
       showToast("Lỗi kết nối máy chủ.", "err");
@@ -286,6 +289,7 @@ export function AdminToeicOrdersClient() {
         return;
       }
       showToast(data?.message || "Đã cập nhật Gmail.", "ok");
+      dispatchNotificationSummary(data?.bellSummary);
       setEditingEmailOrderId(null);
       setEmailDraft("");
       await loadData();
@@ -315,6 +319,7 @@ export function AdminToeicOrdersClient() {
         return;
       }
       showToast(data?.message || "Đã đánh dấu bỏ qua.", "ok");
+      dispatchNotificationSummary(data?.bellSummary);
       await loadData();
     } catch {
       showToast("Lỗi kết nối máy chủ.", "err");

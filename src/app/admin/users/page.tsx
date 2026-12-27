@@ -6,9 +6,9 @@ import { buildPageMetadata } from "@/lib/seo";
 import { AdminUsersClient } from "@/components/AdminUsersClient";
 import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
 import {
-  getTodayVietnamDateKey,
-  shiftVietnamDateKey,
-} from "@/lib/dashboard-analytics";
+  AUTO_PASSWORD_RESET_DETAIL_PREFIX,
+  getPendingPasswordResetSince,
+} from "@/lib/pending-orders-sql";
 import { FBU_MAJOR_OPTIONS } from "@/lib/admin-user-shared";
 import {
   ADMIN_USERS_ROW_SELECT,
@@ -42,9 +42,7 @@ export default async function AdminUsersPage({
     page?: string;
   }>;
 }) {
-  const sevenDaysAgo = new Date(
-    `${shiftVietnamDateKey(getTodayVietnamDateKey(), -6)}T00:00:00.000+07:00`
-  );
+  const sevenDaysAgo = getPendingPasswordResetSince();
   const [user, resolvedParams] = await Promise.all([
     requireRole(["ADMIN"]),
     searchParams,
@@ -72,9 +70,12 @@ export default async function AdminUsersPage({
       where: {
         action: "PASSWORD_RESET_REQUEST",
         createdAt: { gte: sevenDaysAgo },
+        NOT: {
+          detail: { startsWith: AUTO_PASSWORD_RESET_DETAIL_PREFIX },
+        },
       },
       orderBy: { createdAt: "desc" },
-      take: 25,
+      take: 50,
       select: {
         id: true,
         userId: true,

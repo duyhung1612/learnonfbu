@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db/prisma";
 import { CurrentUser } from "@/lib/auth/session";
 import { canUserManageClass } from "@/lib/class-service";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import { getLiveBellWorkSummary } from "@/lib/layout-request-cache";
 
 const patchSupportSchema = z.object({
   ticketId: z.string().trim().min(1, "Thiếu mã yêu cầu CSKH."),
@@ -84,11 +85,14 @@ export async function handlePatchSupportTicket(
     ...extractClientIpInfo(request),
   });
 
+  const bellSummary = await getLiveBellWorkSummary(user.id, user.role);
+
   return NextResponse.json({
     ticket: {
       ...updated,
       repliedAt: updated.repliedAt?.toISOString() ?? null,
     },
+    bellSummary,
     message: `Đã cập nhật yêu cầu CSKH ${updated.ticketCode}.`,
   });
 }

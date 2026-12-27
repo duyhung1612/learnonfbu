@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExamStatus, RevealMode, UserStatus } from "@prisma/client";
 import { useScrollLock } from "@/lib/scroll-lock";
+import { dispatchNotificationSummary } from "@/lib/notification-sync";
 import {
   AnimatePresence,
   motion,
@@ -624,6 +625,7 @@ export function TeacherClassesClient(props: {
         }))
       );
       showToast(data.message || "Đã duyệt đơn thành công!", "ok");
+      dispatchNotificationSummary(data?.bellSummary);
       router.refresh();
     } catch {
       showToast("Lỗi kết nối máy chủ.", "err");
@@ -692,7 +694,7 @@ export function TeacherClassesClient(props: {
       setRejectReason("");
       setRejectModalErr("");
       showToast(data.message || "Đã từ chối yêu cầu vào lớp.", "ok");
-      router.refresh();
+      dispatchNotificationSummary(data?.bellSummary);
     } catch {
       const msg = "Lỗi kết nối máy chủ.";
       setRejectModalErr(msg);
@@ -1021,6 +1023,7 @@ export function TeacherClassesClient(props: {
       setAddStudentOrder("");
       setBanner({ type: "ok", text: data.message });
       showToast(data.message, "ok");
+      dispatchNotificationSummary(data?.bellSummary);
     } catch {
       setModalErr("Lỗi kết nối máy chủ.");
     } finally {
@@ -1192,6 +1195,7 @@ export function TeacherClassesClient(props: {
           : `Đã chuyển ${student.fullName} về trạng thái chờ duyệt.`);
       setBanner({ type: "ok", text: okMsg });
       showToast(okMsg, "ok");
+      dispatchNotificationSummary(data?.bellSummary);
     } catch {
       setModalErr("Lỗi kết nối máy chủ.");
     } finally {
@@ -1238,6 +1242,7 @@ export function TeacherClassesClient(props: {
         data.message || `Đã duyệt ${pendingIds.length} sinh viên xin vào lớp.`;
       setBanner({ type: "ok", text: okMsg });
       showToast(okMsg, "ok");
+      dispatchNotificationSummary(data?.bellSummary);
     } catch {
       setModalErr("Lỗi kết nối máy chủ.");
     } finally {

@@ -31,6 +31,7 @@ import {
   fulfillToeicOrderTransaction,
   ToeicOrderError,
 } from "@/lib/toeic-orders";
+import { getLiveBellWorkSummary } from "@/lib/layout-request-cache";
 
 const patchOrderSchema = z.object({
   orderId: z.string().trim().min(1, "Thiếu mã đơn đăng ký."),
@@ -235,10 +236,15 @@ export async function PATCH(
           reviewerId: guard.user.id,
           manualNote: "Admin duyệt tay 1 chạm dự phòng",
         });
+        const bellSummary = await getLiveBellWorkSummary(
+          guard.user.id,
+          guard.user.role
+        );
         return NextResponse.json({
           ok: true,
           message: toeicRes.message,
           toeicStatus: toeicRes.toeicStatus,
+          bellSummary,
         });
       }
       if (!cls) {
@@ -331,6 +337,11 @@ export async function PATCH(
         refreshed.user?.role !== "TEACHER" &&
         refreshed.user?.role !== "ADMIN";
 
+      const bellSummary = await getLiveBellWorkSummary(
+        guard.user.id,
+        guard.user.role
+      );
+
       return NextResponse.json({
         order: {
           id: refreshed.id,
@@ -376,6 +387,7 @@ export async function PATCH(
         enrolledClassCodes: fulfillRes.enrolledClassCodes,
         extraAttemptsGranted: fulfillRes.extraAttemptsGranted,
         accountMissing: !fulfillRes.studentId,
+        bellSummary,
         message: fulfillRes.alreadyFulfilled
           ? `Đơn ${refreshed.orderCode} đã được xác nhận trước đó.`
           : fulfillRes.studentId
@@ -836,6 +848,10 @@ export async function PATCH(
     });
 
     const updatedSourceMeta = resolveOrderSourceMeta(result.updated);
+    const bellSummary = await getLiveBellWorkSummary(
+      guard.user.id,
+      guard.user.role
+    );
 
     return NextResponse.json({
       order: {
@@ -867,6 +883,7 @@ export async function PATCH(
         userRole: result.updated.user?.role ?? null,
         ...updatedSourceMeta,
       },
+      bellSummary,
       message: result.keptPaidOrder
         ? `Đã từ chối mở lớp cho đơn ${result.updated.orderCode}. Đơn ĐÃ thanh toán vẫn được giữ nguyên lịch sử để Admin xử lý hoàn/đổi.`
         : `Đã cập nhật trạng thái đơn ${result.updated.orderCode}.`,

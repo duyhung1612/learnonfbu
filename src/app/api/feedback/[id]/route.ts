@@ -9,6 +9,7 @@ import {
   BUG_REPORT_BONUS_POINTS,
 } from "@/lib/gamification";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
+import { getLiveBellWorkSummary } from "@/lib/layout-request-cache";
 import {
   ADMIN_FEEDBACK_REPLY_TYPE,
   FEEDBACK_REPLY_NOTIFICATION_TYPES,
@@ -242,9 +243,15 @@ export async function PATCH(
     ...extractClientIpInfo(request),
   });
 
+  const bellSummary = await getLiveBellWorkSummary(
+    guard.user.id,
+    guard.user.role
+  );
+
   return NextResponse.json({
     report: updated,
     awardedPoints,
+    bellSummary,
     message:
       bonusNote || "Đã cập nhật trạng thái và nội dung phản hồi.",
   });

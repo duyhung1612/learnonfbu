@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import {
   Award,
   Bug,
@@ -17,6 +16,7 @@ import {
   maskStudentCode,
 } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { dispatchNotificationSummary } from "@/lib/notification-sync";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { PageFadeIn, StaggerCard } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
@@ -111,7 +111,6 @@ function buildQuickEditHref(r: FeedbackItemRow): {
 }
 
 export function FeedbackManageClient(props: FeedbackManageClientProps) {
-  const router = useRouter();
   const { showToast } = useToast();
   const { masked: piiMasked } = useAdminPiiMask({
     defaultMasked: props.defaultMasked,
@@ -317,8 +316,10 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
             : item
         )
       );
+      if (data?.bellSummary) {
+        dispatchNotificationSummary(data.bellSummary);
+      }
       showToast(data.message || "Đã phản hồi thành công!", "ok");
-      router.refresh();
     } catch {
       showToast("Lỗi kết nối khi lưu phản hồi.", "err");
     } finally {

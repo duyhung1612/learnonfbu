@@ -13,6 +13,7 @@ import {
   sendAccountApprovedEmail,
   sendApprovalRejectedEmail,
 } from "@/lib/email";
+import { getLiveBellWorkSummary } from "@/lib/layout-request-cache";
 
 const batchReviewSchema = z.object({
   action: z.enum(["APPROVE", "REJECT"]),
@@ -296,11 +297,17 @@ export async function POST(request: Request) {
     ...extractClientIpInfo(request),
   });
 
+  const bellSummary = await getLiveBellWorkSummary(
+    guard.user.id,
+    guard.user.role
+  );
+
   return NextResponse.json({
     ok: true,
     action,
     count: processedIds.length,
     processedIds,
+    bellSummary,
     ...(action === "APPROVE"
       ? {
           emailSentCount: approvalEmailsSent,

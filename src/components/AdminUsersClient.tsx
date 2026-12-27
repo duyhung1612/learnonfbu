@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
 import { Role, UserStatus } from "@prisma/client";
 import {
   AlertCircle,
@@ -60,6 +59,7 @@ import {
   maskStudentCode,
 } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { dispatchNotificationSummary } from "@/lib/notification-sync";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 
 export interface AdminUserRow {
@@ -186,7 +186,6 @@ export function AdminUsersClient(props: {
   pageSize: number;
   recentResetRequests?: PasswordResetRequestLog[];
 }) {
-  const router = useRouter();
   const { showToast } = useToast();
   const { masked } = useAdminPiiMask();
   const [search, setSearch] = useState(props.initialSearch || "");
@@ -926,8 +925,8 @@ export function AdminUsersClient(props: {
           : `Đã duyệt tài khoản ${user.username}.`,
         "ok"
       );
+      dispatchNotificationSummary(data?.bellSummary);
       await refreshUsers();
-      router.refresh();
     });
   }
 
@@ -949,8 +948,8 @@ export function AdminUsersClient(props: {
         text: okMsg,
       });
       showToast(okMsg, "ok");
+      dispatchNotificationSummary(data?.bellSummary);
       await refreshUsers();
-      router.refresh();
     });
   }
 
@@ -1271,6 +1270,7 @@ export function AdminUsersClient(props: {
       setBanner({ type: "ok", text: successMsg });
       showToast(successMsg, "ok");
       setEditUser(null);
+      dispatchNotificationSummary(data?.bellSummary);
       await refreshUsers();
     } catch {
       setEditError("Lỗi kết nối khi lưu thông tin tài khoản.");
@@ -1333,8 +1333,8 @@ export function AdminUsersClient(props: {
           : `Mật khẩu tạm của ${user.username}: ${data.resetPassword}`,
         "ok"
       );
+      dispatchNotificationSummary(data?.bellSummary);
       await refreshUsers();
-      router.refresh();
     });
   }
 
@@ -1388,8 +1388,8 @@ export function AdminUsersClient(props: {
           "Đã hủy yêu cầu (không cấp mật khẩu mới và không gửi Gmail).",
         "ok"
       );
+      dispatchNotificationSummary(data?.bellSummary);
       await refreshUsers();
-      router.refresh();
     } catch {
       showToast("Lỗi kết nối khi hủy yêu cầu quên mật khẩu.", "err");
     } finally {
@@ -1418,6 +1418,7 @@ export function AdminUsersClient(props: {
         data.message || `Đã chuyển tài khoản ${user.username} vào thùng rác 30 ngày.`;
       setBanner({ type: "ok", text: okMsg });
       showToast(okMsg, "ok");
+      dispatchNotificationSummary(data?.bellSummary);
       await refreshUsers();
     });
   }
@@ -1443,8 +1444,8 @@ export function AdminUsersClient(props: {
       setBatchRejectModal(null);
       setBanner({ type: "ok", text: data.message });
       showToast(data.message, "ok");
+      dispatchNotificationSummary(data?.bellSummary);
       await refreshUsers();
-      router.refresh();
     } catch {
       const msg = "Lỗi kết nối máy chủ khi xử lý hàng loạt.";
       setBanner({ type: "err", text: msg });

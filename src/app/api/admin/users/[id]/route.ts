@@ -46,6 +46,11 @@ import {
   ADMIN_USERS_ROW_SELECT,
   serializeAdminUserRow,
 } from "@/lib/admin-users-query";
+import { getPendingPasswordResetSince } from "@/lib/pending-orders-sql";
+import {
+  dismissAdminPasswordResetNotifications,
+  getLiveBellWorkSummary,
+} from "@/lib/layout-request-cache";
 
 const USERNAME_CHAR_RE = /^[A-Za-z0-9._-]{2,30}$/;
 
@@ -603,8 +608,10 @@ export async function PATCH(
     let resetEmailTargetMasked: string | null = null;
     let resetEmailStatus: string | undefined;
 
+    let dismissedResetNotificationIds: string[] = [];
+
     if (parsed.data.resetToDefaultPassword && newPlainPassword) {
-      const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const sevenDaysAgo = getPendingPasswordResetSince();
       if (parsed.data.resetRequestId) {
         await prisma.accessLog
           .updateMany({
@@ -623,12 +630,23 @@ export async function PATCH(
             createdAt: { gte: sevenDaysAgo },
             OR: [
               { userId: updated.id },
-              { username: updated.username },
+              {
+                username: {
+                  equals: updated.username,
+                  mode: "insensitive",
+                },
+              },
             ],
           },
           data: { action: "PASSWORD_RESET_REQUEST_DONE" },
         })
         .catch(() => null);
+
+      dismissedResetNotificationIds =
+        await dismissAdminPasswordResetNotifications(
+          [updated.username],
+          guard.user.id
+        );
 
       const savedGmail = await resolveUserSavedGmail(updated.id, updated.email);
       if (savedGmail) {
@@ -935,6 +953,16 @@ export async function PATCH(
       await createDedupedUserNotifications(classNotifs);
     }
 
+    const shouldRefreshBell =
+      Boolean(parsed.data.resetToDefaultPassword) ||
+      (parsed.data.status !== undefined &&
+        (target.status === "PENDING" || parsed.data.status === "PENDING"));
+    const bellSummary = shouldRefreshBell
+      ? await getLiveBellWorkSummary(guard.user.id, guard.user.role, {
+          dismissedNotificationIds: dismissedResetNotificationIds,
+        })
+      : undefined;
+
     return NextResponse.json({
       user: updated,
       premiumBonusGranted,
@@ -949,6 +977,7 @@ export async function PATCH(
       approvalEmailSent,
       approvalEmailStatus,
       approvalEmailTarget,
+      ...(bellSummary ? { bellSummary } : {}),
       message:
         target.status === "PENDING" && updated.status === "ACTIVE"
           ? `Đã duyệt tài khoản ${updated.username} thành công.`
@@ -1068,10 +1097,16 @@ export async function DELETE(
     ...extractClientIpInfo(request),
   });
 
+  const bellSummary = await getLiveBellWorkSummary(
+    guard.user.id,
+    guard.user.role
+  );
+
   return NextResponse.json({
     ok: true,
     deletedAt: trashed.deletedAt.toISOString(),
     purgeAt: trashed.purgeAt.toISOString(),
+    bellSummary,
     message: `Đã chuyển tài khoản ${trashed.originalUsername} (${trashed.fullName}) vào thùng rác. Admin có thể khôi phục trong 30 ngày (tự xóa vĩnh viễn vào ${purgeAtText}).`,
   });
 }

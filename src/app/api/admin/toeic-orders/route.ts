@@ -12,6 +12,7 @@ import {
   ToeicOrderError,
 } from "@/lib/toeic-orders";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import { getLiveBellWorkSummary } from "@/lib/layout-request-cache";
 
 export const runtime = "nodejs";
 
@@ -323,9 +324,14 @@ export async function PATCH(request: NextRequest) {
         },
         select: { id: true, gatewayTxId: true, status: true },
       });
+      const bellSummary = await getLiveBellWorkSummary(
+        guard.user.id,
+        guard.user.role
+      );
       return NextResponse.json({
         ok: true,
         inbox: updated,
+        bellSummary,
         message: `Đã đánh dấu bỏ qua giao dịch ${updated.gatewayTxId}.`,
       });
     }
@@ -391,9 +397,15 @@ export async function PATCH(request: NextRequest) {
         ...extractClientIpInfo(request),
       });
 
+      const bellSummary = await getLiveBellWorkSummary(
+        guard.user.id,
+        guard.user.role
+      );
+
       return NextResponse.json({
         ok: true,
         email: cleanEmail,
+        bellSummary,
         message: `Đã cập nhật Gmail cho đơn ${order.orderCode}. Giờ bạn có thể bấm Gửi lại Gmail.`,
       });
     }
@@ -410,7 +422,11 @@ export async function PATCH(request: NextRequest) {
         detail: `Admin gửi lại Gmail (${parsed.data.kind}) cho đơn TOEIC id=${parsed.data.orderId}: ${res.status}`,
         ...extractClientIpInfo(request),
       });
-      return NextResponse.json(res);
+      const bellSummary = await getLiveBellWorkSummary(
+        guard.user.id,
+        guard.user.role
+      );
+      return NextResponse.json({ ...res, bellSummary });
     }
 
     // action === "approve_manual" (duyệt tay 1 chạm dự phòng của Admin)
@@ -470,7 +486,12 @@ export async function PATCH(request: NextRequest) {
       ...extractClientIpInfo(request),
     });
 
-    return NextResponse.json(res);
+    const bellSummary = await getLiveBellWorkSummary(
+      guard.user.id,
+      guard.user.role
+    );
+
+    return NextResponse.json({ ...res, bellSummary });
   } catch (err) {
     if (err instanceof ToeicOrderError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

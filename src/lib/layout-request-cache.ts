@@ -11,9 +11,14 @@ import {
 } from "@/lib/bell-notifications";
 import {
   getActionablePendingOrderCondSql,
+  getPendingPasswordResetCondSql,
   getStandalonePendingEnrollmentCondSql,
   getStudentActivePendingEnrollmentCondSql,
 } from "@/lib/pending-orders-sql";
+import type {
+  LiveBellSummaryPayload,
+  LiveWorkCounts,
+} from "@/lib/notification-sync";
 
 export interface LayoutGiftNotificationItem {
   id: string;
@@ -37,6 +42,7 @@ export interface LayoutUserSummary {
   adminInboxCount: number;
   teacherOrderCount: number;
   bellActionItems: BellActionItem[];
+  workCounts?: Partial<LiveWorkCounts>;
 }
 
 interface RawNotificationJsonRow {
@@ -216,7 +222,6 @@ export const getReqLayoutUserSummary = cache(
       }
 
       if (role === "ADMIN") {
-        const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
         const rows = await prisma.$queryRaw<
           Array<{
             notificationsJson: unknown;
@@ -305,8 +310,7 @@ export const getReqLayoutUserSummary = cache(
             (
               SELECT COUNT(*)::int
               FROM "AccessLog"
-              WHERE "action" = 'PASSWORD_RESET_REQUEST'
-                AND "createdAt" >= ${sevenDaysAgo}
+              WHERE ${getPendingPasswordResetCondSql()}
             ) AS "pendingPasswordResets",
             (
               SELECT COUNT(*)::int
@@ -323,6 +327,15 @@ export const getReqLayoutUserSummary = cache(
         const pendingUsers = Number(row.pendingUsers) || 0;
         const pendingPasswordResets = Number(row.pendingPasswordResets) || 0;
         const toeicIssues = Number(row.toeicIssues) || 0;
+        const workCounts: LiveWorkCounts = {
+          pendingOrders,
+          pendingEnrollments,
+          newFeedback,
+          newSupport,
+          pendingUsers,
+          pendingPasswordResets,
+          toeicIssues,
+        };
         return {
           notifications: parseNotificationsJson(row.notificationsJson),
           unreadFeedbackReplyCount: Number(row.unreadFeedbackReplyCount) || 0,
@@ -332,15 +345,8 @@ export const getReqLayoutUserSummary = cache(
           averageScore: null,
           adminInboxCount: pendingOrders + newSupport + newFeedback,
           teacherOrderCount: 0,
-          bellActionItems: buildBellActionItems("ADMIN", {
-            pendingOrders,
-            pendingEnrollments,
-            newFeedback,
-            newSupport,
-            pendingUsers,
-            pendingPasswordResets,
-            toeicIssues,
-          }),
+          bellActionItems: buildBellActionItems("ADMIN", workCounts),
+          workCounts,
         };
       }
 
@@ -464,6 +470,15 @@ export const getReqLayoutUserSummary = cache(
           pendingUsers,
           newFeedback,
         }),
+        workCounts: {
+          pendingOrders: teacherOrderCount,
+          pendingEnrollments,
+          newFeedback,
+          newSupport: 0,
+          pendingUsers,
+          pendingPasswordResets: 0,
+          toeicIssues: 0,
+        },
       };
     } catch {
       return EMPTY_LAYOUT_SUMMARY;
@@ -494,3 +509,234 @@ export const getReqUserDiligenceSum = cache(
     return agg._sum.points ?? 0;
   }
 );
+
+/**
+ * Nguồn SQL duy nhất (không bọc React.cache) để đếm toàn bộ công việc cần xử lý của Admin.
+ * Dùng chung cho /admin/feedback SSR và trả kèm JSON sau mỗi mutation.
+ */
+export async function queryAdminWorkCounts(): Promise<LiveWorkCounts> {
+  const rows = await prisma.$queryRaw<
+    Array<{
+      pendingOrders: number;
+      pendingEnrollments: number;
+      newFeedback: number;
+      newSupport: number;
+      pendingUsers: number;
+      pendingPasswordResets: number;
+      toeicIssues: number;
+    }>
+  >(Prisma.sql`
+    SELECT
+      (
+        SELECT COUNT(*)::int
+        FROM "ClassMaterialOrder" o
+        WHERE ${getActionablePendingOrderCondSql()}
+      ) AS "pendingOrders",
+      (
+        SELECT COUNT(*)::int
+        FROM "ClassEnrollment" ce
+        INNER JOIN "User" u ON u."id" = ce."studentId"
+        WHERE ${getStandalonePendingEnrollmentCondSql()}
+      ) AS "pendingEnrollments",
+      (
+        SELECT COUNT(*)::int
+        FROM "FeedbackReport"
+        WHERE "status" = 'NEW'
+      ) AS "newFeedback",
+      (
+        SELECT COUNT(*)::int
+        FROM "SupportMessage"
+        WHERE "status" = 'NEW'
+      ) AS "newSupport",
+      (
+        SELECT COUNT(*)::int
+        FROM "User"
+        WHERE "role" = 'STUDENT'
+          AND "status" = 'PENDING'
+          AND "isTestAccount" = false
+          AND "deletedAt" IS NULL
+      ) AS "pendingUsers",
+      (
+        SELECT COUNT(*)::int
+        FROM "AccessLog"
+        WHERE ${getPendingPasswordResetCondSql()}
+      ) AS "pendingPasswordResets",
+      (
+        SELECT COUNT(*)::int
+        FROM "ToeicOrder"
+        WHERE "toeicStatus" IN ('NEEDS_SUPPORT', 'WRONG_AMOUNT', 'EMAIL_FAILED')
+      ) AS "toeicIssues"
+  `);
+  const row = rows[0];
+  return {
+    pendingOrders: Number(row?.pendingOrders) || 0,
+    pendingEnrollments: Number(row?.pendingEnrollments) || 0,
+    newFeedback: Number(row?.newFeedback) || 0,
+    newSupport: Number(row?.newSupport) || 0,
+    pendingUsers: Number(row?.pendingUsers) || 0,
+    pendingPasswordResets: Number(row?.pendingPasswordResets) || 0,
+    toeicIssues: Number(row?.toeicIssues) || 0,
+  };
+}
+
+/**
+ * Đọc tươi số đếm chuông & badge menu ngay sau khi 1 mutation vừa cập nhật DB.
+ * Tuyệt đối không ném lỗi để tránh làm hỏng kết quả API chính.
+ */
+export async function getLiveBellWorkSummary(
+  userId: string,
+  role: Role,
+  options?: { dismissedNotificationIds?: string[] }
+): Promise<LiveBellSummaryPayload> {
+  const dismissedNotificationIds = options?.dismissedNotificationIds?.filter(
+    (id): id is string => typeof id === "string" && id.length > 0
+  );
+  const dismissedPatch =
+    dismissedNotificationIds && dismissedNotificationIds.length > 0
+      ? { dismissedNotificationIds }
+      : {};
+
+  try {
+    if (role === "ADMIN") {
+      const workCounts = await queryAdminWorkCounts();
+      return {
+        adminInboxCount:
+          workCounts.pendingOrders +
+          workCounts.newSupport +
+          workCounts.newFeedback,
+        bellActionItems: buildBellActionItems("ADMIN", workCounts),
+        workCounts,
+        ...dismissedPatch,
+      };
+    }
+
+    if (role === "TEACHER") {
+      const rows = await prisma.$queryRaw<
+        Array<{
+          teacherOrderCount: number;
+          pendingEnrollments: number;
+          pendingUsers: number;
+          newFeedback: number;
+        }>
+      >(Prisma.sql`
+        SELECT
+          (
+            SELECT COUNT(*)::int
+            FROM "ClassMaterialOrder" o
+            LEFT JOIN "Class" c1 ON c1."id" = o."classId"
+            LEFT JOIN "Class" c2 ON c2."id" = o."extraClassId"
+            WHERE ${getActionablePendingOrderCondSql()}
+              AND (c1."teacherId" = ${userId} OR c2."teacherId" = ${userId})
+          ) AS "teacherOrderCount",
+          (
+            SELECT COUNT(*)::int
+            FROM "ClassEnrollment" ce
+            INNER JOIN "Class" c ON c."id" = ce."classId"
+            INNER JOIN "User" u ON u."id" = ce."studentId"
+            WHERE ${getStandalonePendingEnrollmentCondSql()}
+              AND c."teacherId" = ${userId}
+          ) AS "pendingEnrollments",
+          (
+            SELECT COUNT(*)::int
+            FROM "User" u
+            WHERE u."role" = 'STUDENT'
+              AND u."status" = 'PENDING'
+              AND u."isTestAccount" = false
+              AND u."deletedAt" IS NULL
+              AND EXISTS (
+                SELECT 1
+                FROM "ClassEnrollment" ce
+                INNER JOIN "Class" c ON c."id" = ce."classId"
+                WHERE ce."studentId" = u."id" AND c."teacherId" = ${userId}
+              )
+          ) AS "pendingUsers",
+          (
+            SELECT COUNT(*)::int
+            FROM "FeedbackReport" fr
+            INNER JOIN "Exam" ex ON ex."id" = fr."examId"
+            WHERE fr."status" = 'NEW'
+              AND (
+                ex."creatorId" = ${userId}
+                OR EXISTS (
+                  SELECT 1
+                  FROM "ExamCollaborator" ec
+                  WHERE ec."examId" = ex."id" AND ec."teacherId" = ${userId}
+                )
+              )
+          ) AS "newFeedback"
+      `);
+      const row = rows[0];
+      const teacherOrderCount = Number(row?.teacherOrderCount) || 0;
+      const pendingEnrollments = Number(row?.pendingEnrollments) || 0;
+      const pendingUsers = Number(row?.pendingUsers) || 0;
+      const newFeedback = Number(row?.newFeedback) || 0;
+      const workCounts: LiveWorkCounts = {
+        pendingOrders: teacherOrderCount,
+        pendingEnrollments,
+        newFeedback,
+        newSupport: 0,
+        pendingUsers,
+        pendingPasswordResets: 0,
+        toeicIssues: 0,
+      };
+      return {
+        teacherOrderCount,
+        bellActionItems: buildBellActionItems("TEACHER", workCounts),
+        workCounts,
+        ...dismissedPatch,
+      };
+    }
+
+    return dismissedPatch;
+  } catch {
+    return dismissedPatch;
+  }
+}
+
+/**
+ * Gỡ các thông báo ADMIN_PASSWORD_RESET_MISMATCH chưa đọc của tài khoản vừa được xử lý quên mật khẩu
+ * (cấp mật khẩu tạm hoặc hủy yêu cầu). Trả về danh sách id thuộc actorAdminId để gỡ tức thì trên UI.
+ */
+export async function dismissAdminPasswordResetNotifications(
+  usernames: Array<string | null | undefined>,
+  actorAdminId: string
+): Promise<string[]> {
+  try {
+    const cleanSet = new Set<string>();
+    for (const raw of usernames) {
+      const trimmed = (raw || "").trim();
+      if (!trimmed) continue;
+      cleanSet.add(trimmed);
+      cleanSet.add(trimmed.toUpperCase());
+    }
+    const targets = Array.from(cleanSet);
+    if (targets.length === 0) return [];
+
+    const matched = await prisma.userNotification.findMany({
+      where: {
+        type: "ADMIN_PASSWORD_RESET_MISMATCH",
+        dismissedAt: null,
+        OR: targets.map((u) => ({
+          refId: {
+            startsWith: `pwd_reset_mismatch:${u}:`,
+            mode: "insensitive" as const,
+          },
+        })),
+      },
+      select: { id: true, userId: true },
+    });
+
+    if (matched.length === 0) return [];
+
+    await prisma.userNotification.updateMany({
+      where: { id: { in: matched.map((m) => m.id) } },
+      data: { dismissedAt: new Date() },
+    });
+
+    return matched
+      .filter((m) => m.userId === actorAdminId)
+      .map((m) => m.id);
+  } catch {
+    return [];
+  }
+}

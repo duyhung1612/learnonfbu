@@ -29,6 +29,7 @@ import {
   maskPiiInText,
 } from "@/lib/mask-pii";
 import { useAdminPiiMask } from "@/lib/use-admin-pii-mask";
+import { dispatchNotificationSummary } from "@/lib/notification-sync";
 import { AdminPiiMaskToggle } from "./AdminPiiMaskToggle";
 import { BillPreviewModal, type BillPreviewTarget } from "./BillPreviewModal";
 import { BuyerContactBadges } from "./BuyerContactBadges";
@@ -334,11 +335,8 @@ export function TeacherClassMaterialsSection({
             : o
         ),
       });
-      if (
-        action === "approve_and_enroll" ||
-        action === "reject_approval" ||
-        action === "cancel"
-      ) {
+      dispatchNotificationSummary(data?.bellSummary);
+      if (action === "approve_and_enroll") {
         router.refresh();
       }
       showToast(data.message || "Đã cập nhật đơn mua tài liệu.", "ok");

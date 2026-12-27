@@ -5,6 +5,10 @@ import { prisma } from "@/lib/db/prisma";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import { notifyStudentAndClassTeachers } from "@/lib/account-lifecycle";
 import { resolveImportClassTokens } from "@/lib/admin-user-import";
+import {
+  dismissAdminPasswordResetNotifications,
+  getLiveBellWorkSummary,
+} from "@/lib/layout-request-cache";
 
 export async function POST(
   request: Request,
@@ -54,11 +58,22 @@ export async function POST(
   }
 
   if (log.action === "PASSWORD_RESET_REQUEST_CANCELLED") {
+    const dismissedNotificationIds =
+      await dismissAdminPasswordResetNotifications(
+        [log.username],
+        guard.user.id
+      );
+    const bellSummary = await getLiveBellWorkSummary(
+      guard.user.id,
+      guard.user.role,
+      { dismissedNotificationIds }
+    );
     return NextResponse.json({
       ok: true,
       id: log.id,
       requestStatus: "CANCELLED",
       kickedClasses: [],
+      bellSummary,
       message:
         "Yêu cầu này đã được hủy trước đó (không cấp mật khẩu và không gửi Gmail).",
     });
@@ -237,6 +252,17 @@ export async function POST(
     ...extractClientIpInfo(request),
   });
 
+  const dismissedNotificationIds =
+    await dismissAdminPasswordResetNotifications(
+      [log.username, student?.username],
+      guard.user.id
+    );
+  const bellSummary = await getLiveBellWorkSummary(
+    guard.user.id,
+    guard.user.role,
+    { dismissedNotificationIds }
+  );
+
   return NextResponse.json({
     ok: true,
     id: log.id,
@@ -246,6 +272,7 @@ export async function POST(
       code,
       name,
     })),
+    bellSummary,
     message:
       kickedCodesText.length > 0
         ? `Đã hủy yêu cầu quên mật khẩu và gỡ sinh viên khỏi lớp ${kickedCodesText} (không gửi Gmail).`

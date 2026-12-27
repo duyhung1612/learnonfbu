@@ -1,4 +1,32 @@
 import { Prisma } from "@prisma/client";
+import {
+  getTodayVietnamDateKey,
+  shiftVietnamDateKey,
+} from "@/lib/dashboard-analytics";
+
+export const AUTO_PASSWORD_RESET_DETAIL_PREFIX =
+  "Đã tự động sinh mật khẩu tạm";
+
+export function getPendingPasswordResetSince(): Date {
+  return new Date(
+    `${shiftVietnamDateKey(getTodayVietnamDateKey(), -6)}T00:00:00.000+07:00`
+  );
+}
+
+/**
+ * Điều kiện chuẩn duy nhất cho yêu cầu quên mật khẩu đang chờ Admin xử lý thủ công
+ * (loại trừ các dòng hệ thống đã tự động sinh mật khẩu tạm qua Gmail).
+ */
+export function getPendingPasswordResetCondSql(
+  since: Date = getPendingPasswordResetSince()
+): Prisma.Sql {
+  const autoPattern = `${AUTO_PASSWORD_RESET_DETAIL_PREFIX}%`;
+  return Prisma.sql`
+    "action" = 'PASSWORD_RESET_REQUEST'
+    AND "createdAt" >= ${since}
+    AND COALESCE("detail", '') NOT LIKE ${autoPattern}
+  `;
+}
 
 /**
  * Điều kiện chuẩn duy nhất cho 1 đơn mua/đăng ký lớp thực sự đang CHỜ DUYỆT

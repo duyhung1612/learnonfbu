@@ -510,6 +510,7 @@ export function GiftNotificationCenter({
           adminInboxCount?: number;
           teacherOrderCount?: number;
           bellActionItems?: unknown[];
+          workCounts?: Record<string, number>;
           announcements?: unknown[];
         };
         if (
@@ -518,6 +519,7 @@ export function GiftNotificationCenter({
             typeof data.adminInboxCount === "number" ||
             typeof data.teacherOrderCount === "number" ||
             Array.isArray(data.bellActionItems) ||
+            Boolean(data.workCounts) ||
             Array.isArray(data.notifications) ||
             Array.isArray(data.announcements))
         ) {
@@ -530,6 +532,7 @@ export function GiftNotificationCenter({
                 ...(Array.isArray(data.bellActionItems)
                   ? { bellActionItems: data.bellActionItems }
                   : {}),
+                ...(data.workCounts ? { workCounts: data.workCounts } : {}),
                 ...(Array.isArray(data.notifications)
                   ? { notifications: data.notifications }
                   : {}),

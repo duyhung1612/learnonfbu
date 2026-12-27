@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MaterialOrderStatus, SupportMessageStatus, SupportTopic } from "@prisma/client";
 import {
@@ -25,6 +25,10 @@ import {
   MATERIAL_ORDER_STATUS_META,
 } from "@/lib/class-materials";
 import { resolveZaloChatHref } from "@/lib/cskh";
+import {
+  dispatchNotificationSummary,
+  type LiveWorkCounts,
+} from "@/lib/notification-sync";
 import {
   maskContact,
   maskDisplayName,
@@ -165,26 +169,65 @@ export function AdminSupportHubClient({
   const initialNewReportsCount = initialReports.filter(
     (r) => r.status === "NEW"
   ).length;
-  const pendingOrdersBaseDelta = Math.max(
-    0,
-    (exactCounts?.pendingOrders ?? initialPendingOrdersCount) -
-      initialPendingOrdersCount
+  const serverPendingOrdersCount =
+    exactCounts?.pendingOrders ?? initialPendingOrdersCount;
+  const serverNewTicketsCount =
+    exactCounts?.newTickets ?? initialNewTicketsCount;
+  const serverNewReportsCount =
+    exactCounts?.newReports ?? initialNewReportsCount;
+
+  const [syncedExactKey, setSyncedExactKey] = useState(
+    `${serverPendingOrdersCount}:${serverNewTicketsCount}:${serverNewReportsCount}`
   );
-  const newTicketsBaseDelta = Math.max(
-    0,
-    (exactCounts?.newTickets ?? initialNewTicketsCount) - initialNewTicketsCount
-  );
-  const newReportsCount = exactCounts?.newReports ?? initialNewReportsCount;
+  const [liveCounts, setLiveCounts] = useState({
+    pendingOrders: serverPendingOrdersCount,
+    newSupport: serverNewTicketsCount,
+    newFeedback: serverNewReportsCount,
+  });
+  const nextExactKey = `${serverPendingOrdersCount}:${serverNewTicketsCount}:${serverNewReportsCount}`;
+  if (syncedExactKey !== nextExactKey) {
+    setSyncedExactKey(nextExactKey);
+    setLiveCounts({
+      pendingOrders: serverPendingOrdersCount,
+      newSupport: serverNewTicketsCount,
+      newFeedback: serverNewReportsCount,
+    });
+  }
+
+  useEffect(() => {
+    const onNotifUpdated = (event: Event) => {
+      const wc = (
+        event as CustomEvent<{ workCounts?: Partial<LiveWorkCounts> }>
+      )?.detail?.workCounts;
+      if (!wc) return;
+      setLiveCounts((prev) => ({
+        pendingOrders:
+          typeof wc.pendingOrders === "number"
+            ? wc.pendingOrders
+            : prev.pendingOrders,
+        newSupport:
+          typeof wc.newSupport === "number" ? wc.newSupport : prev.newSupport,
+        newFeedback:
+          typeof wc.newFeedback === "number"
+            ? wc.newFeedback
+            : prev.newFeedback,
+      }));
+    };
+    window.addEventListener("fbu-notifications-updated", onNotifUpdated);
+    return () => {
+      window.removeEventListener("fbu-notifications-updated", onNotifUpdated);
+    };
+  }, []);
 
   const [syncedInitialTab, setSyncedInitialTab] = useState(initialTab);
   const [activeTab, setActiveTab] = useState<"orders" | "tickets" | "feedback">(
     initialTab
       ? initialTab
-      : initialPendingOrdersCount + pendingOrdersBaseDelta > 0
+      : serverPendingOrdersCount > 0
       ? "orders"
-      : initialNewTicketsCount + newTicketsBaseDelta > 0
+      : serverNewTicketsCount > 0
       ? "tickets"
-      : newReportsCount > 0
+      : serverNewReportsCount > 0
       ? "feedback"
       : "orders"
   );
@@ -194,7 +237,12 @@ export function AdminSupportHubClient({
   }
 
   // Orders state
+  const [syncedOrdersProp, setSyncedOrdersProp] = useState(initialOrders);
   const [orders, setOrders] = useState<AdminMaterialOrderRow[]>(initialOrders);
+  if (syncedOrdersProp !== initialOrders) {
+    setSyncedOrdersProp(initialOrders);
+    setOrders(initialOrders);
+  }
   const [orderClassFilter, setOrderClassFilter] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState("");
   const [orderPage, setOrderPage] = useState(1);
@@ -205,7 +253,12 @@ export function AdminSupportHubClient({
   >({});
 
   // Tickets state
+  const [syncedTicketsProp, setSyncedTicketsProp] = useState(initialTickets);
   const [tickets, setTickets] = useState<AdminSupportTicketRow[]>(initialTickets);
+  if (syncedTicketsProp !== initialTickets) {
+    setSyncedTicketsProp(initialTickets);
+    setTickets(initialTickets);
+  }
   const [ticketStatusFilter, setTicketStatusFilter] = useState("");
   const [ticketPage, setTicketPage] = useState(1);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
@@ -213,10 +266,9 @@ export function AdminSupportHubClient({
 
   const HUB_PAGE_SIZE = 20;
 
-  const pendingOrdersCount =
-    orders.filter(isPendingApprovalOrder).length + pendingOrdersBaseDelta;
-  const newTicketsCount =
-    tickets.filter((t) => t.status === "NEW").length + newTicketsBaseDelta;
+  const pendingOrdersCount = liveCounts.pendingOrders;
+  const newTicketsCount = liveCounts.newSupport;
+  const newReportsCount = liveCounts.newFeedback;
 
   const zaloDigits = resolveZaloChatHref(zaloPhone).digits;
 
@@ -287,33 +339,57 @@ export function AdminSupportHubClient({
       }
 
       setOrders((prev) =>
-        prev.map((row) =>
-          row.id === order.id
-            ? {
-                ...row,
-                status: data.order.status,
-                approvalStatus: data.order.approvalStatus ?? row.approvalStatus,
-                rejectionReason:
-                  data.order.rejectionReason !== undefined
-                    ? data.order.rejectionReason
-                    : row.rejectionReason,
-                paymentConfirmed: Boolean(data.order.paymentConfirmed),
-                enrolledAt: data.order.enrolledAt ?? row.enrolledAt,
-                matchedStudent: data.enrolledStudent
-                  ? {
-                      id: data.enrolledStudent.id,
-                      username: data.enrolledStudent.username,
-                      fullName: data.enrolledStudent.fullName,
-                      status: "ACTIVE",
-                      alreadyInClass: true,
-                    }
-                  : row.matchedStudent,
-              }
-            : row
-        )
+        prev.map((row) => {
+          if (row.id === order.id) {
+            return {
+              ...row,
+              status: data.order.status,
+              approvalStatus: data.order.approvalStatus ?? row.approvalStatus,
+              rejectionReason:
+                data.order.rejectionReason !== undefined
+                  ? data.order.rejectionReason
+                  : row.rejectionReason,
+              paymentConfirmed: Boolean(data.order.paymentConfirmed),
+              enrolledAt: data.order.enrolledAt ?? row.enrolledAt,
+              matchedStudent: data.enrolledStudent
+                ? {
+                    id: data.enrolledStudent.id,
+                    username: data.enrolledStudent.username,
+                    fullName: data.enrolledStudent.fullName,
+                    status: "ACTIVE",
+                    alreadyInClass: true,
+                  }
+                : row.matchedStudent,
+            };
+          }
+          if (
+            data.enrolledStudent &&
+            row.matchedStudent &&
+            row.classId === order.classId &&
+            (row.extraClassId ?? null) === (order.extraClassId ?? null) &&
+            row.matchedStudent.id === data.enrolledStudent.id &&
+            !row.matchedStudent.alreadyInClass
+          ) {
+            return {
+              ...row,
+              matchedStudent: {
+                ...row.matchedStudent,
+                alreadyInClass: true,
+              },
+            };
+          }
+          return row;
+        })
       );
+      if (data?.bellSummary) {
+        dispatchNotificationSummary(data.bellSummary);
+      } else if (isPendingApprovalOrder(order)) {
+        setLiveCounts((prev) => ({
+          ...prev,
+          pendingOrders: Math.max(0, prev.pendingOrders - 1),
+        }));
+      }
       showToast(data.message || "Đã cập nhật đơn mua lớp.", "ok");
-      router.refresh();
     } catch {
       showToast("Lỗi kết nối máy chủ.", "err");
     } finally {
@@ -404,8 +480,20 @@ export function AdminSupportHubClient({
             : t
         )
       );
+      if (data?.bellSummary) {
+        dispatchNotificationSummary(data.bellSummary);
+      } else if (ticket.status === "NEW" && data.ticket.status !== "NEW") {
+        setLiveCounts((prev) => ({
+          ...prev,
+          newSupport: Math.max(0, prev.newSupport - 1),
+        }));
+      } else if (ticket.status !== "NEW" && data.ticket.status === "NEW") {
+        setLiveCounts((prev) => ({
+          ...prev,
+          newSupport: prev.newSupport + 1,
+        }));
+      }
       showToast(data.message || "Đã cập nhật tin nhắn CSKH.", "ok");
-      router.refresh();
     } catch {
       showToast("Lỗi kết nối máy chủ.", "err");
     } finally {
