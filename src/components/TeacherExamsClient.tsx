@@ -17,7 +17,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
+import { SUPPORTED_LANGUAGES } from "@/lib/app-settings-shared";
 import { AnimatedModal, PageFadeIn, StaggerRow } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
 import { PaginationBar } from "./PaginationBar";

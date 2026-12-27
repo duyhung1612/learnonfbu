@@ -18,7 +18,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
+import { SUPPORTED_LANGUAGES } from "@/lib/app-settings-shared";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
 import { RouteActionLink } from "./RouteActionLink";

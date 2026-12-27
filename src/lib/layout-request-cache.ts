@@ -10,9 +10,9 @@ import {
   type BellActionItem,
 } from "@/lib/bell-notifications";
 import {
-  ACTIONABLE_PENDING_ORDER_COND_SQL,
-  STANDALONE_PENDING_ENROLLMENT_COND_SQL,
-  STUDENT_ACTIVE_PENDING_ENROLLMENT_COND_SQL,
+  getActionablePendingOrderCondSql,
+  getStandalonePendingEnrollmentCondSql,
+  getStudentActivePendingEnrollmentCondSql,
 } from "@/lib/pending-orders-sql";
 
 export interface LayoutGiftNotificationItem {
@@ -190,7 +190,7 @@ export const getReqLayoutUserSummary = cache(
               SELECT COUNT(*)::int
               FROM "ClassEnrollment" ce
               WHERE ce."studentId" = ${userId}
-                AND ${STUDENT_ACTIVE_PENDING_ENROLLMENT_COND_SQL}
+                AND ${getStudentActivePendingEnrollmentCondSql()}
             ) AS "studentPendingEnrollments"
         `);
         const row = rows[0];
@@ -276,13 +276,13 @@ export const getReqLayoutUserSummary = cache(
             (
               SELECT COUNT(*)::int
               FROM "ClassMaterialOrder" o
-              WHERE ${ACTIONABLE_PENDING_ORDER_COND_SQL}
+              WHERE ${getActionablePendingOrderCondSql()}
             ) AS "pendingOrders",
             (
               SELECT COUNT(*)::int
               FROM "ClassEnrollment" ce
               INNER JOIN "User" u ON u."id" = ce."studentId"
-              WHERE ${STANDALONE_PENDING_ENROLLMENT_COND_SQL}
+              WHERE ${getStandalonePendingEnrollmentCondSql()}
             ) AS "pendingEnrollments",
             (
               SELECT COUNT(*)::int
@@ -403,7 +403,7 @@ export const getReqLayoutUserSummary = cache(
             FROM "ClassMaterialOrder" o
             LEFT JOIN "Class" c1 ON c1."id" = o."classId"
             LEFT JOIN "Class" c2 ON c2."id" = o."extraClassId"
-            WHERE ${ACTIONABLE_PENDING_ORDER_COND_SQL}
+            WHERE ${getActionablePendingOrderCondSql()}
               AND (c1."teacherId" = ${userId} OR c2."teacherId" = ${userId})
           ) AS "teacherOrderCount",
           (
@@ -411,7 +411,7 @@ export const getReqLayoutUserSummary = cache(
             FROM "ClassEnrollment" ce
             INNER JOIN "Class" c ON c."id" = ce."classId"
             INNER JOIN "User" u ON u."id" = ce."studentId"
-            WHERE ${STANDALONE_PENDING_ENROLLMENT_COND_SQL}
+            WHERE ${getStandalonePendingEnrollmentCondSql()}
               AND c."teacherId" = ${userId}
           ) AS "pendingEnrollments",
           (

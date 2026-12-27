@@ -21,8 +21,8 @@ import { getTestAccountStatsSummaryRealtime } from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import { AdminRecentLogsSection } from "@/components/AdminRecentLogsSection";
 import {
-  ACTIONABLE_PENDING_ORDER_COND_SQL,
-  STANDALONE_PENDING_ENROLLMENT_COND_SQL,
+  getActionablePendingOrderCondSql,
+  getStandalonePendingEnrollmentCondSql,
 } from "@/lib/pending-orders-sql";
 
 export const dynamic = "force-dynamic";
@@ -114,12 +114,12 @@ export default async function AdminDashboardPage() {
             SELECT COUNT(*)::int
             FROM "ClassEnrollment" ce
             INNER JOIN "User" u ON u."id" = ce."studentId"
-            WHERE ${STANDALONE_PENDING_ENROLLMENT_COND_SQL}
+            WHERE ${getStandalonePendingEnrollmentCondSql()}
           ) AS "pendingEnrollments",
           (
             SELECT COUNT(*)::int
             FROM "ClassMaterialOrder" o
-            WHERE ${ACTIONABLE_PENDING_ORDER_COND_SQL}
+            WHERE ${getActionablePendingOrderCondSql()}
           ) AS "pendingApprovalOrders"
       `)
       .catch(() => [

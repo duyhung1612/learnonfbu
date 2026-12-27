@@ -54,7 +54,7 @@ import {
   PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
   STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
 } from "@/lib/daily-attempts";
-import { STREAK_MILESTONES } from "@/lib/gamification";
+import { STREAK_MILESTONES } from "@/lib/gamification-constants";
 import { dispatchPetEquippedChange } from "@/lib/pet-events";
 import {
   AVATAR_ITEM_BY_KEY,

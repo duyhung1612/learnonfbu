@@ -8,7 +8,7 @@ import { buildBuyerNameEmailLookup } from "@/lib/batch-queries";
 import { extractEmailFromContact } from "@/lib/email-utils";
 import { normalizeUsername } from "@/lib/auth/password";
 import { parseBuyerContact } from "@/lib/class-materials";
-import { ACTIONABLE_PENDING_ORDER_COND_SQL } from "@/lib/pending-orders-sql";
+import { getActionablePendingOrderCondSql } from "@/lib/pending-orders-sql";
 import type { FeedbackItemRow } from "@/components/FeedbackManageClient";
 import {
   AdminMaterialOrderRow,
@@ -116,7 +116,7 @@ export default async function AdminFeedbackManagePage({
         }>
       >(Prisma.sql`
         SELECT
-          (SELECT COUNT(*)::int FROM "ClassMaterialOrder" o WHERE ${ACTIONABLE_PENDING_ORDER_COND_SQL}) AS "pendingOrders",
+          (SELECT COUNT(*)::int FROM "ClassMaterialOrder" o WHERE ${getActionablePendingOrderCondSql()}) AS "pendingOrders",
           (SELECT COUNT(*)::int FROM "SupportMessage" WHERE "status" = 'NEW') AS "newTickets",
           (SELECT COUNT(*)::int FROM "FeedbackReport" WHERE "status" = 'NEW') AS "newReports",
           (SELECT COUNT(*)::int FROM "ToeicOrder" WHERE "toeicStatus" IN ('NEEDS_SUPPORT', 'WRONG_AMOUNT', 'EMAIL_FAILED')) AS "toeicIssues"

@@ -3,7 +3,7 @@ import {
   DEFAULT_SUPPORT_DISPLAY_NAME,
   DEFAULT_SUPPORT_MESSENGER_URL,
   DEFAULT_SUPPORT_ZALO_PHONE,
-} from "./app-settings";
+} from "./app-settings-shared";
 import { formatMaterialPriceVnd } from "./class-materials";
 
 export interface SupportContactConfig {

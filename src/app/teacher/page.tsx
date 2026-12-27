@@ -11,8 +11,8 @@ import {
 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import {
-  ACTIONABLE_PENDING_ORDER_COND_SQL,
-  STANDALONE_PENDING_ENROLLMENT_COND_SQL,
+  getActionablePendingOrderCondSql,
+  getStandalonePendingEnrollmentCondSql,
 } from "@/lib/pending-orders-sql";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
@@ -147,7 +147,7 @@ export default async function TeacherDashboardPage() {
         FROM "ClassMaterialOrder" o
         LEFT JOIN "Class" c1 ON c1."id" = o."classId"
         LEFT JOIN "Class" c2 ON c2."id" = o."extraClassId"
-        WHERE ${ACTIONABLE_PENDING_ORDER_COND_SQL}
+        WHERE ${getActionablePendingOrderCondSql()}
           ${teacherOrderScopeSql}
         ORDER BY o."paymentConfirmed" DESC, o."createdAt" DESC
       `)
@@ -199,7 +199,7 @@ export default async function TeacherDashboardPage() {
           FROM "ClassEnrollment" ce
           INNER JOIN "Class" c ON c."id" = ce."classId"
           INNER JOIN "User" u ON u."id" = ce."studentId"
-          WHERE ${STANDALONE_PENDING_ENROLLMENT_COND_SQL}
+          WHERE ${getStandalonePendingEnrollmentCondSql()}
             ${isAdmin ? Prisma.empty : Prisma.sql`AND c."teacherId" = ${user.id}`}
         `)
         .then((r) => Number(r[0]?.cnt) || 0)

@@ -41,7 +41,7 @@ import {
   validateParsedQuestion,
 } from "@/lib/parsers/types";
 import type { WebValidationReport } from "@/lib/parsers/classified-normalizer";
-import { SUPPORTED_LANGUAGES } from "@/lib/app-settings";
+import { SUPPORTED_LANGUAGES } from "@/lib/app-settings-shared";
 import {
   PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
   STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,

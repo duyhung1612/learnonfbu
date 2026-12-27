@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Award, BookOpenCheck, Coins, Crown, EyeOff, Flame, Layers, RotateCcw, Sparkles, Trophy } from "lucide-react";
-import { STREAK_MILESTONES } from "@/lib/gamification";
+import { STREAK_MILESTONES } from "@/lib/gamification-constants";
 import { UX_EASE } from "./MotionPrimitives";
 
 interface ProgressProps {
