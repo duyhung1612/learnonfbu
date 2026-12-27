@@ -347,10 +347,14 @@ export function AnnouncementProvider({
     const onProfileCompleted = () => {
       setProfileCheckCleared(true);
     };
+    const onOpenBell = () => {
+      setBellOpen(true);
+    };
     window.addEventListener("fbu-notifications-updated", onNotifUpdated);
     window.addEventListener("fbu-notification-dismissed", onNotifDismissed);
     window.addEventListener("fbu-attempt-submitted", onAttemptSubmitted);
     window.addEventListener("fbu-profile-review-completed", onProfileCompleted);
+    window.addEventListener("fbu-open-notification-bell", onOpenBell);
     return () => {
       window.removeEventListener("fbu-notifications-updated", onNotifUpdated);
       window.removeEventListener("fbu-notification-dismissed", onNotifDismissed);
@@ -359,8 +363,9 @@ export function AnnouncementProvider({
         "fbu-profile-review-completed",
         onProfileCompleted
       );
+      window.removeEventListener("fbu-open-notification-bell", onOpenBell);
     };
-  }, [userId]);
+  }, [userId, setBellOpen]);
 
   const dismissUserNotification = useCallback(
     async (id: string) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -15,16 +15,14 @@ import {
   Lock,
   MessageSquareCheck,
   ShieldAlert,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import {
   dedupeActiveNotifications,
   isFeedbackReplyNotificationType,
-  TEACHER_FEEDBACK_REPLY_TYPE,
 } from "@/lib/feedback-notifications";
-import { UX_SPRING } from "./MotionPrimitives";
+import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { dispatchPetReaction } from "@/lib/pet-events";
 
 export interface ActiveGiftNotification {
@@ -40,9 +38,333 @@ export interface ActiveGiftNotification {
 }
 
 const MIN_FOCUS_REFETCH_GAP_MS = 300_000; // Tối thiểu 5 phút giữa các lần làm mới khi chuyển tab/focus (không polling nền)
+const AUTO_DISMISS_MS = 6000;
+const MAX_SESSION_HIDDEN_IDS = 100;
+
+const PERSISTENT_NOTIFICATION_TYPES = new Set([
+  "ADMIN_ANTI_CHEAT_LOCK",
+  "ACCOUNT_LOCKED",
+  "ACCOUNT_DELETED_TRASH",
+  "CLASS_REMOVED",
+  "ADMIN_COIN_GIFT",
+  "PREMIUM_GRANTED",
+]);
+
+function isPersistentFloatingNotification(type: string): boolean {
+  return (
+    isFeedbackReplyNotificationType(type) ||
+    PERSISTENT_NOTIFICATION_TYPES.has(type)
+  );
+}
 
 function isActiveExamAttemptPath(path: string): boolean {
   return /^\/student\/attempts\/[^/]+$/.test(path);
+}
+
+function getSessionHiddenStorageKey(userId: string): string {
+  return `fbu_floating_autohidden:${userId}`;
+}
+
+function readSessionHiddenIds(userId: string | null): Set<string> {
+  if (!userId || typeof window === "undefined") return new Set();
+  try {
+    const raw = window.sessionStorage.getItem(getSessionHiddenStorageKey(userId));
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(
+      parsed.filter((v): v is string => typeof v === "string").slice(-MAX_SESSION_HIDDEN_IDS)
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+function writeSessionHiddenIds(userId: string | null, ids: Set<string>) {
+  if (!userId || typeof window === "undefined") return;
+  try {
+    const arr = Array.from(ids).slice(-MAX_SESSION_HIDDEN_IDS);
+    window.sessionStorage.setItem(getSessionHiddenStorageKey(userId), JSON.stringify(arr));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function mergeIncomingNotifications(
+  prev: ActiveGiftNotification[],
+  incoming: ActiveGiftNotification[],
+  dismissedIds: Set<string>
+): ActiveGiftNotification[] {
+  const merged = new Map<string, ActiveGiftNotification>();
+  for (const n of incoming) {
+    if (!dismissedIds.has(n.id)) merged.set(n.id, n);
+  }
+  for (const n of prev) {
+    if (!dismissedIds.has(n.id) && !merged.has(n.id)) {
+      merged.set(n.id, n);
+    }
+  }
+  return dedupeActiveNotifications(Array.from(merged.values()));
+}
+
+function getNotificationTone(type: string) {
+  const isFeedbackReply = isFeedbackReplyNotificationType(type);
+  const isAlertTone =
+    type === "ADMIN_ANTI_CHEAT_LOCK" ||
+    type === "ACCOUNT_LOCKED" ||
+    type === "ACCOUNT_DELETED_TRASH" ||
+    type === "CLASS_REMOVED";
+  const isGoldTone = type === "PREMIUM_GRANTED" || type === "ADMIN_COIN_GIFT";
+  const isSuccessTone =
+    type === "CLASS_ENROLLED" ||
+    type === "ACCOUNT_UNLOCKED" ||
+    type === "ACCOUNT_RESTORED" ||
+    type === "ACCOUNT_APPROVED";
+
+  if (isFeedbackReply || isAlertTone) {
+    return {
+      border: "border-rose-200",
+      bar: "bg-rose-500",
+      title: "text-rose-900",
+      icon: "text-rose-600",
+      link: "text-rose-700",
+    };
+  }
+  if (isGoldTone) {
+    return {
+      border: "border-amber-200",
+      bar: "bg-amber-400",
+      title: "text-amber-950",
+      icon: "text-amber-600",
+      link: "text-amber-800",
+    };
+  }
+  if (isSuccessTone) {
+    return {
+      border: "border-emerald-200",
+      bar: "bg-emerald-500",
+      title: "text-emerald-900",
+      icon: "text-emerald-600",
+      link: "text-emerald-700",
+    };
+  }
+  return {
+    border: "border-blue-200",
+    bar: "bg-blue-600",
+    title: "text-slate-900",
+    icon: "text-blue-700",
+    link: "text-blue-700",
+  };
+}
+
+function renderNotificationIcon(type: string, className: string) {
+  if (isFeedbackReplyNotificationType(type)) {
+    return <MessageSquareCheck className={className} />;
+  }
+  if (type === "ADMIN_ANTI_CHEAT_LOCK") return <ShieldAlert className={className} />;
+  if (type === "ACCOUNT_LOCKED") return <Lock className={className} />;
+  if (type === "ACCOUNT_DELETED_TRASH") return <Trash2 className={className} />;
+  if (type === "PREMIUM_GRANTED") return <Crown className={className} />;
+  if (
+    type === "ADMIN_PASSWORD_RESET_AUTO" ||
+    type === "ADMIN_PASSWORD_RESET_MISMATCH"
+  ) {
+    return <KeyRound className={className} />;
+  }
+  if (type === "CLASS_ENROLLED" || type === "ADMIN_GOOGLE_FORM_ADD_CLASS") {
+    return <BookOpenCheck className={className} />;
+  }
+  if (
+    type === "ACCOUNT_UNLOCKED" ||
+    type === "ACCOUNT_RESTORED" ||
+    type === "ACCOUNT_APPROVED"
+  ) {
+    return <CheckCircle2 className={className} />;
+  }
+  if (type === "ADMIN_COIN_GIFT") return <Gift className={className} />;
+  return <Bell className={className} />;
+}
+
+function FloatingNotificationCard({
+  item,
+  exitDir,
+  onDismiss,
+  onAutoHide,
+  onOpenFeedback,
+  onOpenAction,
+}: {
+  item: ActiveGiftNotification;
+  exitDir: number;
+  onDismiss: (id: string, direction?: -1 | 1) => void;
+  onAutoHide: (id: string) => void;
+  onOpenFeedback: (item: ActiveGiftNotification) => void;
+  onOpenAction: (item: ActiveGiftNotification) => void;
+}) {
+  const isFeedbackReply = isFeedbackReplyNotificationType(item.type);
+  const isPersistent = isPersistentFloatingNotification(item.type);
+  const tone = getNotificationTone(item.type);
+
+  const [paused, setPaused] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  const remainingRef = useRef(AUTO_DISMISS_MS);
+  const hiddenRef = useRef(false);
+
+  useEffect(() => {
+    if (isPersistent || paused) return;
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const tick = (now: number) => {
+      const delta = now - lastTime;
+      lastTime = now;
+      remainingRef.current = Math.max(0, remainingRef.current - delta);
+      const ratio = remainingRef.current / AUTO_DISMISS_MS;
+      if (barRef.current) {
+        barRef.current.style.transform = `scaleX(${ratio})`;
+      }
+      if (remainingRef.current <= 0) {
+        if (!hiddenRef.current) {
+          hiddenRef.current = true;
+          onAutoHide(item.id);
+        }
+        return;
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isPersistent, paused, item.id, onAutoHide]);
+
+  const hasCoinBadge =
+    !isFeedbackReply && typeof item.amountCoins === "number" && item.amountCoins > 0;
+  const hasAction = isFeedbackReply || Boolean(item.actionUrl);
+
+  return (
+    <motion.div
+      data-testid={
+        isFeedbackReply ? "feedback-reply-notification" : "admin-gift-notification"
+      }
+      data-notification-type={item.type}
+      data-ref-id={item.refId || undefined}
+      layout
+      role="alert"
+      drag={isFeedbackReply ? false : "x"}
+      dragConstraints={isFeedbackReply ? undefined : { left: 0, right: 0 }}
+      dragElastic={isFeedbackReply ? undefined : 0.65}
+      onDragStart={isFeedbackReply ? undefined : () => setPaused(true)}
+      onDragEnd={
+        isFeedbackReply
+          ? undefined
+          : (_, info) => {
+              setPaused(false);
+              if (Math.abs(info.offset.x) > 80 || Math.abs(info.velocity.x) > 400) {
+                onDismiss(item.id, info.offset.x >= 0 ? 1 : -1);
+              }
+            }
+      }
+      onMouseEnter={isPersistent ? undefined : () => setPaused(true)}
+      onMouseLeave={isPersistent ? undefined : () => setPaused(false)}
+      initial={{ opacity: 0, y: 18, scale: 0.96 }}
+      animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+      exit={{
+        opacity: 0,
+        x: exitDir * 300,
+        scale: 0.95,
+        transition: { duration: 0.18, ease: "easeIn" },
+      }}
+      transition={{
+        duration: 0.24,
+        ease: UX_SPRING,
+        opacity: { duration: 0.18, ease: UX_EASE },
+      }}
+      className={`pointer-events-auto relative w-full overflow-hidden rounded-2xl border bg-white shadow-lg ${
+        isFeedbackReply
+          ? "cursor-default select-text"
+          : "cursor-grab select-none touch-pan-y active:cursor-grabbing"
+      } ${tone.border}`}
+    >
+      <div className="flex items-start gap-2.5 px-3.5 pt-2.5 pb-3">
+        {renderNotificationIcon(
+          item.type,
+          `mt-0.5 h-4.5 w-4.5 shrink-0 ${tone.icon}`
+        )}
+
+        <div className="min-w-0 flex-1">
+          <div className={`text-xs font-bold leading-snug line-clamp-1 break-words ${tone.title}`}>
+            {item.title}
+          </div>
+          <p className="mt-0.5 text-[11.5px] leading-snug text-slate-600 line-clamp-2 break-words">
+            {item.message}
+          </p>
+
+          {item.note && (
+            <div
+              data-testid="notification-reply-content"
+              className="mt-1.5 max-h-20 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700 whitespace-pre-line break-words"
+            >
+              {item.note}
+            </div>
+          )}
+
+          {(hasCoinBadge || hasAction) && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              {hasCoinBadge && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                  <Coins className="h-3 w-3 shrink-0 text-amber-600" />+
+                  {item.amountCoins!.toLocaleString("vi-VN")} Xu
+                </span>
+              )}
+              {isFeedbackReply ? (
+                <button
+                  type="button"
+                  data-testid="feedback-reply-view-now-btn"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => onOpenFeedback(item)}
+                  className={`inline-flex items-center gap-1 text-[11px] font-bold hover:underline ${tone.link}`}
+                >
+                  <span>Xem phản hồi</span>
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              ) : item.actionUrl ? (
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => onOpenAction(item)}
+                  className={`inline-flex items-center gap-1 text-[11px] font-bold hover:underline ${tone.link}`}
+                >
+                  <span>Xem chi tiết</span>
+                  <ArrowRight className="h-3 w-3" />
+                </button>
+              ) : null}
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          data-testid={
+            isFeedbackReply ? "feedback-reply-close-btn" : "admin-gift-close-btn"
+          }
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={() => onDismiss(item.id, 1)}
+          aria-label="Đóng thông báo"
+          title="Đóng thông báo"
+          className="shrink-0 rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="h-1 w-full bg-slate-100">
+        <div
+          ref={barRef}
+          className={`h-full w-full origin-left will-change-transform ${tone.bar}`}
+          style={{ transform: "scaleX(1)" }}
+        />
+      </div>
+    </motion.div>
+  );
 }
 
 export function GiftNotificationCenter({
@@ -54,19 +376,43 @@ export function GiftNotificationCenter({
 }) {
   const pathname = usePathname() || "";
   const router = useRouter();
+
+  const [syncedUserId, setSyncedUserId] = useState<string | null>(userId);
+  const [syncedInitial, setSyncedInitial] =
+    useState<ActiveGiftNotification[]>(initialNotifications);
   const [items, setItems] = useState<ActiveGiftNotification[]>(() =>
     userId ? dedupeActiveNotifications(initialNotifications) : []
   );
-  const [exitDirections, setExitDirections] = useState<Record<string, number>>(
-    {}
+  const [exitDirections, setExitDirections] = useState<Record<string, number>>({});
+  const [sessionHiddenIds, setSessionHiddenIds] = useState<Set<string>>(
+    () => new Set()
   );
+  const [isCompactViewport, setIsCompactViewport] = useState(false);
+
   const itemsRef = useRef<ActiveGiftNotification[]>(items);
   const dismissedIdsRef = useRef<Set<string>>(new Set());
   const celebratedGiftIdsRef = useRef<Set<string>>(new Set());
-  const prevUserIdRef = useRef<string | null>(userId);
   const lastFetchedAtRef = useRef<number>(0);
   const inFlightRef = useRef<boolean>(false);
   const pathnameRef = useRef<string>(pathname);
+
+  // Đồng bộ prop từ SSR khi đổi tài khoản hoặc tải lại trang (tránh setState đồng bộ trong effect)
+  if (syncedUserId !== userId) {
+    setSyncedUserId(userId);
+    setSyncedInitial(initialNotifications);
+    setExitDirections({});
+    setSessionHiddenIds(new Set());
+    setItems(userId ? dedupeActiveNotifications(initialNotifications) : []);
+  } else if (syncedInitial !== initialNotifications) {
+    setSyncedInitial(initialNotifications);
+    if (!userId) {
+      setItems([]);
+    } else if (initialNotifications.length > 0) {
+      setItems((prev) =>
+        mergeIncomingNotifications(prev, initialNotifications, dismissedIdsRef.current)
+      );
+    }
+  }
 
   useEffect(() => {
     pathnameRef.current = pathname;
@@ -75,6 +421,31 @@ export function GiftNotificationCenter({
   useEffect(() => {
     itemsRef.current = items;
   }, [items]);
+
+  // Theo dõi viewport nhỏ để chỉ hiện 1 thẻ gọn trên điện thoại, 2 thẻ trên laptop
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mql = window.matchMedia("(max-width: 639px)");
+    const sync = () => setIsCompactViewport(mql.matches);
+    sync();
+    mql.addEventListener?.("change", sync);
+    return () => mql.removeEventListener?.("change", sync);
+  }, []);
+
+  // Nạp danh sách thông báo thông thường đã tự ẩn trong phiên (giữ nguyên trong Chuông, 0 API)
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      if (syncedUserId !== userId) return;
+      dismissedIdsRef.current = new Set();
+      celebratedGiftIdsRef.current = new Set();
+      setSessionHiddenIds(readSessionHiddenIds(userId));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, syncedUserId]);
 
   const celebrateCoinGift = useCallback((rows: ActiveGiftNotification[]) => {
     const newGift = rows.find(
@@ -105,128 +476,106 @@ export function GiftNotificationCenter({
   }, []);
 
   useEffect(() => {
-    if (prevUserIdRef.current !== userId) {
-      prevUserIdRef.current = userId;
-      dismissedIdsRef.current.clear();
-      celebratedGiftIdsRef.current.clear();
-      setExitDirections({});
-      setItems(userId ? dedupeActiveNotifications(initialNotifications) : []);
-    } else if (!userId) {
-      setItems([]);
-    } else if (initialNotifications.length > 0) {
-      setItems((prev) => {
-        const merged = new Map<string, ActiveGiftNotification>();
-        for (const n of initialNotifications) {
-          if (!dismissedIdsRef.current.has(n.id)) merged.set(n.id, n);
-        }
-        for (const n of prev) {
-          if (!dismissedIdsRef.current.has(n.id) && !merged.has(n.id)) {
-            merged.set(n.id, n);
-          }
-        }
-        return dedupeActiveNotifications(Array.from(merged.values()));
-      });
-    }
     if (userId && initialNotifications.length > 0) {
       celebrateCoinGift(initialNotifications);
     }
   }, [userId, initialNotifications, celebrateCoinGift]);
 
-  const fetchNotifications = useCallback(async (force = false) => {
-    if (!userId) return;
-    // Không gọi nền /api/notifications khi đang trong phòng thi (UI cũng đang ẩn để tránh làm phiền & tốn CPU)
-    if (isActiveExamAttemptPath(pathnameRef.current)) return;
-    if (typeof document !== "undefined" && document.visibilityState !== "visible") {
-      return;
-    }
-    if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      return;
-    }
-    if (inFlightRef.current) return;
-    const now = Date.now();
-    if (!force && now - lastFetchedAtRef.current < MIN_FOCUS_REFETCH_GAP_MS) {
-      return;
-    }
-    inFlightRef.current = true;
-    lastFetchedAtRef.current = now;
-    try {
-      const res = await fetch("/api/notifications", {
-        cache: "no-store",
-        credentials: "same-origin",
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as {
-        notifications?: ActiveGiftNotification[];
-        unreadFeedbackReplyCount?: number;
-        adminInboxCount?: number;
-        teacherOrderCount?: number;
-        bellActionItems?: unknown[];
-        announcements?: unknown[];
-      };
-      if (
-        typeof window !== "undefined" &&
-        (typeof data.unreadFeedbackReplyCount === "number" ||
-          typeof data.adminInboxCount === "number" ||
-          typeof data.teacherOrderCount === "number" ||
-          Array.isArray(data.bellActionItems) ||
-          Array.isArray(data.notifications) ||
-          Array.isArray(data.announcements))
-      ) {
-        window.dispatchEvent(
-          new CustomEvent("fbu-notifications-updated", {
-            detail: {
-              unreadFeedbackReplyCount: data.unreadFeedbackReplyCount,
-              adminInboxCount: data.adminInboxCount,
-              teacherOrderCount: data.teacherOrderCount,
-              ...(Array.isArray(data.bellActionItems)
-                ? { bellActionItems: data.bellActionItems }
-                : {}),
-              ...(Array.isArray(data.notifications)
-                ? { notifications: data.notifications }
-                : {}),
-              ...(Array.isArray(data.announcements)
-                ? { announcements: data.announcements }
-                : {}),
-            },
-          })
-        );
+  const fetchNotifications = useCallback(
+    async (force = false) => {
+      if (!userId) return;
+      if (isActiveExamAttemptPath(pathnameRef.current)) return;
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
       }
-      if (!Array.isArray(data.notifications)) return;
-      const incoming = dedupeActiveNotifications(
-        data.notifications.filter((n) => !dismissedIdsRef.current.has(n.id))
-      );
-      celebrateCoinGift(incoming);
-      setItems((prev) => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        return;
+      }
+      if (inFlightRef.current) return;
+      const now = Date.now();
+      if (!force && now - lastFetchedAtRef.current < MIN_FOCUS_REFETCH_GAP_MS) {
+        return;
+      }
+      inFlightRef.current = true;
+      lastFetchedAtRef.current = now;
+      try {
+        const res = await fetch("/api/notifications", {
+          cache: "no-store",
+          credentials: "same-origin",
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          notifications?: ActiveGiftNotification[];
+          unreadFeedbackReplyCount?: number;
+          adminInboxCount?: number;
+          teacherOrderCount?: number;
+          bellActionItems?: unknown[];
+          announcements?: unknown[];
+        };
         if (
-          prev.length === incoming.length &&
-          prev.every((p, idx) => {
-            const next = incoming[idx];
-            return (
-              next &&
-              p.id === next.id &&
-              p.type === next.type &&
-              p.title === next.title &&
-              p.message === next.message &&
-              p.note === next.note &&
-              p.createdAt === next.createdAt
-            );
-          })
+          typeof window !== "undefined" &&
+          (typeof data.unreadFeedbackReplyCount === "number" ||
+            typeof data.adminInboxCount === "number" ||
+            typeof data.teacherOrderCount === "number" ||
+            Array.isArray(data.bellActionItems) ||
+            Array.isArray(data.notifications) ||
+            Array.isArray(data.announcements))
         ) {
-          return prev;
+          window.dispatchEvent(
+            new CustomEvent("fbu-notifications-updated", {
+              detail: {
+                unreadFeedbackReplyCount: data.unreadFeedbackReplyCount,
+                adminInboxCount: data.adminInboxCount,
+                teacherOrderCount: data.teacherOrderCount,
+                ...(Array.isArray(data.bellActionItems)
+                  ? { bellActionItems: data.bellActionItems }
+                  : {}),
+                ...(Array.isArray(data.notifications)
+                  ? { notifications: data.notifications }
+                  : {}),
+                ...(Array.isArray(data.announcements)
+                  ? { announcements: data.announcements }
+                  : {}),
+              },
+            })
+          );
         }
-        return incoming;
-      });
-    } catch {
-      // Giữ nguyên danh sách hiện tại nếu mạng chập chờn
-    } finally {
-      inFlightRef.current = false;
-    }
-  }, [userId, celebrateCoinGift]);
+        if (!Array.isArray(data.notifications)) return;
+        const incoming = dedupeActiveNotifications(
+          data.notifications.filter((n) => !dismissedIdsRef.current.has(n.id))
+        );
+        celebrateCoinGift(incoming);
+        setItems((prev) => {
+          if (
+            prev.length === incoming.length &&
+            prev.every((p, idx) => {
+              const next = incoming[idx];
+              return (
+                next &&
+                p.id === next.id &&
+                p.type === next.type &&
+                p.title === next.title &&
+                p.message === next.message &&
+                p.note === next.note &&
+                p.createdAt === next.createdAt
+              );
+            })
+          ) {
+            return prev;
+          }
+          return incoming;
+        });
+      } catch {
+        // Giữ nguyên danh sách hiện tại nếu mạng chập chờn
+      } finally {
+        inFlightRef.current = false;
+      }
+    },
+    [userId, celebrateCoinGift]
+  );
 
   useEffect(() => {
     if (!userId) return;
-    // Dữ liệu ban đầu đã được SSR RootLayout truyền sẵn qua initialNotifications.
-    // Không polling định kỳ (setInterval) khi tab đứng yên; chỉ làm mới khi người dùng quay lại tab/cửa sổ (giãn cách >= 5 phút).
     lastFetchedAtRef.current = Date.now();
 
     const onVisible = () => {
@@ -239,9 +588,6 @@ export function GiftNotificationCenter({
         void fetchNotifications(false);
       }
     };
-
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisible);
     const onExternalDismiss = (event: Event) => {
       const id = (event as CustomEvent<{ id?: string }>)?.detail?.id;
       if (typeof id === "string" && id) {
@@ -249,6 +595,9 @@ export function GiftNotificationCenter({
         setItems((prev) => prev.filter((item) => item.id !== id));
       }
     };
+
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("fbu-notification-dismissed", onExternalDismiss);
 
     return () => {
@@ -257,6 +606,32 @@ export function GiftNotificationCenter({
       window.removeEventListener("fbu-notification-dismissed", onExternalDismiss);
     };
   }, [userId, fetchNotifications]);
+
+  const handleAutoHide = useCallback(
+    (id: string) => {
+      setSessionHiddenIds((prev) => {
+        if (prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.add(id);
+        writeSessionHiddenIds(userId, next);
+        return next;
+      });
+    },
+    [userId]
+  );
+
+  const handleHideAllRoutine = useCallback(() => {
+    setSessionHiddenIds((prev) => {
+      const next = new Set(prev);
+      for (const item of itemsRef.current) {
+        if (!isPersistentFloatingNotification(item.type)) {
+          next.add(item.id);
+        }
+      }
+      writeSessionHiddenIds(userId, next);
+      return next;
+    });
+  }, [userId]);
 
   const handleDismiss = useCallback(
     async (id: string, direction: -1 | 1 = 1) => {
@@ -284,7 +659,6 @@ export function GiftNotificationCenter({
           throw new Error("DISMISS_FAILED");
         }
       } catch {
-        // Nếu lưu đóng vào máy chủ thất bại thì hiện lại để người dùng bấm X đóng lại.
         dismissedIdsRef.current.delete(id);
         if (removedItem) {
           setItems((prev) =>
@@ -300,7 +674,6 @@ export function GiftNotificationCenter({
 
   const handleOpenFeedbackAction = useCallback(
     (item: ActiveGiftNotification) => {
-      // Không tự đóng thông báo khi bấm Xem phản hồi; thông báo chỉ mất khi người dùng bấm nút X.
       const targetUrl =
         item.actionUrl ||
         (item.refId
@@ -321,273 +694,91 @@ export function GiftNotificationCenter({
     [pathname, router]
   );
 
-  // Không hiện thông báo nổi giữa lúc đang làm bài kiểm tra
+  const handleOpenAction = useCallback(
+    (item: ActiveGiftNotification) => {
+      if (!isPersistentFloatingNotification(item.type)) {
+        handleAutoHide(item.id);
+      }
+      if (item.actionUrl) {
+        router.push(item.actionUrl);
+      }
+    },
+    [handleAutoHide, router]
+  );
+
+  const visibleItems = useMemo(() => {
+    return items
+      .filter(
+        (n) =>
+          isPersistentFloatingNotification(n.type) || !sessionHiddenIds.has(n.id)
+      )
+      .sort((a, b) => {
+        const ap = isPersistentFloatingNotification(a.type) ? 1 : 0;
+        const bp = isPersistentFloatingNotification(b.type) ? 1 : 0;
+        if (ap !== bp) return bp - ap;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+  }, [items, sessionHiddenIds]);
+
+  const maxVisible = isCompactViewport ? 1 : 2;
+  const shownItems = visibleItems.slice(0, maxVisible);
+  const hiddenCount = Math.max(0, visibleItems.length - shownItems.length);
+  const hasRoutineVisible = visibleItems.some(
+    (item) => !isPersistentFloatingNotification(item.type)
+  );
+
   const isExamAttemptRoute = isActiveExamAttemptPath(pathname);
-  if (!userId || items.length === 0 || isExamAttemptRoute) return null;
+  if (!userId || visibleItems.length === 0 || isExamAttemptRoute) return null;
 
   return (
     <div
-      aria-live="assertive"
+      aria-live="polite"
       data-testid="gift-notification-center"
-      className="no-print pointer-events-none fixed top-[4.25rem] left-1/2 z-[80] flex max-h-[calc(100vh-5rem)] w-[calc(100vw-1.5rem)] max-w-sm -translate-x-1/2 flex-col gap-2.5 overflow-x-hidden overflow-y-auto p-1 sm:top-[4.5rem] sm:left-auto sm:right-4 sm:w-[24rem] sm:max-w-[24rem] sm:translate-x-0"
+      className="no-print pointer-events-none fixed left-1/2 bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] z-[80] flex w-[calc(100vw-1.5rem)] max-w-[20.5rem] -translate-x-1/2 flex-col gap-2 sm:left-auto sm:right-4 sm:bottom-[4.75rem] sm:w-[20.5rem] sm:translate-x-0"
     >
-      <AnimatePresence initial={false}>
-        {items.map((item) => {
-          const exitDir = exitDirections[item.id] ?? 1;
-          const isFeedbackReply = isFeedbackReplyNotificationType(item.type);
-          const isTeacherReply = item.type === TEACHER_FEEDBACK_REPLY_TYPE;
-
-          const isAlertTone =
-            item.type === "ADMIN_ANTI_CHEAT_LOCK" ||
-            item.type === "ACCOUNT_LOCKED" ||
-            item.type === "ACCOUNT_DELETED_TRASH" ||
-            item.type === "CLASS_REMOVED";
-          const isGoldTone =
-            item.type === "PREMIUM_GRANTED" || item.type === "ADMIN_COIN_GIFT";
-          const isSuccessTone =
-            item.type === "CLASS_ENROLLED" ||
-            item.type === "ACCOUNT_UNLOCKED" ||
-            item.type === "ACCOUNT_RESTORED" ||
-            item.type === "ACCOUNT_APPROVED";
-
-          const headerLabel = isFeedbackReply
-            ? isTeacherReply
-              ? "Phản hồi góp ý từ Giáo viên"
-              : "Phản hồi góp ý từ Quản trị viên"
-            : item.type === "ADMIN_ANTI_CHEAT_LOCK"
-            ? "Cảnh báo chống gian lận"
-            : item.type === "ACCOUNT_LOCKED"
-            ? "Thông báo khóa tài khoản"
-            : item.type === "ACCOUNT_DELETED_TRASH"
-            ? "Thông báo xóa tài khoản"
-            : item.type === "CLASS_REMOVED"
-            ? "Thay đổi lớp học"
-            : item.type === "PREMIUM_GRANTED"
-            ? "Nâng cấp Premium"
-            : item.type === "ACCOUNT_UNLOCKED"
-            ? "Mở khóa tài khoản"
-            : item.type === "ACCOUNT_RESTORED"
-            ? "Khôi phục tài khoản"
-            : item.type === "ACCOUNT_APPROVED"
-            ? "Duyệt tài khoản"
-            : item.type === "CLASS_ENROLLED"
-            ? "Lớp học mới"
-            : item.type === "ADMIN_PASSWORD_RESET_AUTO"
-            ? "Quên mật khẩu tự động"
-            : item.type === "ADMIN_PASSWORD_RESET_MISMATCH"
-            ? "Quên MK chưa khớp Gmail"
-            : item.type === "ADMIN_GOOGLE_FORM_ADD_CLASS"
-            ? "Google Form thêm lớp"
-            : item.type === "ADMIN_GOOGLE_FORM_REVIEW"
-            ? "Google Form cần kiểm tra"
-            : item.type === "TEACHER_STUDENT_STATUS_NOTICE"
-            ? "Cập nhật học sinh"
-            : isGoldTone
-            ? "Quà từ Quản trị viên"
-            : "Thông báo hệ thống";
-
-          const tone =
-            isFeedbackReply || isAlertTone
-              ? {
-                  border: "border-rose-200",
-                  bar: "bg-rose-500",
-                  iconWrap: "border-rose-200/80 bg-rose-50 text-rose-600",
-                  label: "text-rose-700",
-                  btn: "bg-rose-600 hover:bg-rose-700",
-                }
-              : isGoldTone
-              ? {
-                  border: "border-amber-200",
-                  bar: "bg-amber-400",
-                  iconWrap: "border-amber-200/80 bg-amber-50 text-amber-600",
-                  label: "text-amber-700",
-                  btn: "bg-amber-600 hover:bg-amber-700",
-                }
-              : isSuccessTone
-              ? {
-                  border: "border-emerald-200",
-                  bar: "bg-emerald-500",
-                  iconWrap: "border-emerald-200/80 bg-emerald-50 text-emerald-600",
-                  label: "text-emerald-700",
-                  btn: "bg-emerald-600 hover:bg-emerald-700",
-                }
-              : {
-                  border: "border-blue-200",
-                  bar: "bg-blue-600",
-                  iconWrap: "border-blue-200/80 bg-blue-50 text-blue-700",
-                  label: "text-blue-700",
-                  btn: "bg-blue-700 hover:bg-blue-800",
-                };
-
-          const renderIcon = () => {
-            if (isFeedbackReply) return <MessageSquareCheck className="h-4.5 w-4.5" />;
-            if (item.type === "ADMIN_ANTI_CHEAT_LOCK") return <ShieldAlert className="h-4.5 w-4.5" />;
-            if (item.type === "ACCOUNT_LOCKED") return <Lock className="h-4.5 w-4.5" />;
-            if (item.type === "ACCOUNT_DELETED_TRASH") return <Trash2 className="h-4.5 w-4.5" />;
-            if (item.type === "PREMIUM_GRANTED") return <Crown className="h-4.5 w-4.5" />;
-            if (item.type === "ADMIN_PASSWORD_RESET_AUTO" || item.type === "ADMIN_PASSWORD_RESET_MISMATCH") {
-              return <KeyRound className="h-4.5 w-4.5" />;
-            }
-            if (item.type === "CLASS_ENROLLED" || item.type === "ADMIN_GOOGLE_FORM_ADD_CLASS") {
-              return <BookOpenCheck className="h-4.5 w-4.5" />;
-            }
-            if (
-              item.type === "ACCOUNT_UNLOCKED" ||
-              item.type === "ACCOUNT_RESTORED" ||
-              item.type === "ACCOUNT_APPROVED"
-            ) {
-              return <CheckCircle2 className="h-4.5 w-4.5" />;
-            }
-            if (isGoldTone) return <Gift className="h-4.5 w-4.5" />;
-            return <Bell className="h-4.5 w-4.5" />;
-          };
-
-          return (
-            <motion.div
-              key={item.id}
-              data-testid={
-                isFeedbackReply
-                  ? "feedback-reply-notification"
-                  : "admin-gift-notification"
-              }
-              data-notification-type={item.type}
-              data-ref-id={item.refId || undefined}
-              layout
-              role="alert"
-              drag={isFeedbackReply ? false : "x"}
-              dragConstraints={isFeedbackReply ? undefined : { left: 0, right: 0 }}
-              dragElastic={isFeedbackReply ? undefined : 0.85}
-              onDragEnd={
-                isFeedbackReply
-                  ? undefined
-                  : (_, info) => {
-                      if (
-                        Math.abs(info.offset.x) > 80 ||
-                        Math.abs(info.velocity.x) > 420
-                      ) {
-                        void handleDismiss(item.id, info.offset.x >= 0 ? 1 : -1);
-                      }
-                    }
-              }
-              initial={{ opacity: 0, y: -18, scale: 0.96 }}
-              animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
-              exit={{
-                opacity: 0,
-                x: exitDir * 360,
-                scale: 0.95,
-                transition: { duration: 0.2, ease: "easeIn" },
-              }}
-              transition={{ duration: 0.24, ease: UX_SPRING }}
-              whileDrag={isFeedbackReply ? undefined : { scale: 1.015 }}
-              className={`pointer-events-auto relative w-full overflow-hidden rounded-2xl border bg-white shadow-xl ${
-                isFeedbackReply
-                  ? "cursor-default select-text"
-                  : "cursor-grab select-none touch-pan-y active:cursor-grabbing"
-              } ${tone.border}`}
+      {hiddenCount > 0 && (
+        <div
+          data-testid="floating-notif-overflow-pill"
+          className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-1.5 text-[11px] shadow-md backdrop-blur-xs"
+        >
+          <button
+            type="button"
+            data-testid="floating-notif-open-bell-btn"
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent("fbu-open-notification-bell"));
+            }}
+            className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-blue-700 hover:underline"
+          >
+            <Bell className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">
+              +{hiddenCount} thông báo khác · Mở chuông
+            </span>
+          </button>
+          {hasRoutineVisible && (
+            <button
+              type="button"
+              data-testid="floating-notif-hide-all-btn"
+              onClick={handleHideAllRoutine}
+              className="shrink-0 rounded-md px-1.5 py-0.5 font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
             >
-              <div className={`h-1 w-full ${tone.bar}`} />
-              <div className="flex items-start gap-3 p-4">
-                <div
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${tone.iconWrap}`}
-                >
-                  {renderIcon()}
-                </div>
+              Ẩn tạm
+            </button>
+          )}
+        </div>
+      )}
 
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide ${tone.label}`}
-                    >
-                      {isGoldTone && <Sparkles className="h-3 w-3 shrink-0" />}
-                      {headerLabel}
-                    </span>
-                    <button
-                      type="button"
-                      data-testid={
-                        isFeedbackReply
-                          ? "feedback-reply-close-btn"
-                          : "admin-gift-close-btn"
-                      }
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={() => void handleDismiss(item.id, 1)}
-                      aria-label="Đóng thông báo"
-                      title="Đóng thông báo"
-                      className="-mr-1 -mt-1 shrink-0 rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  <div className="text-sm font-bold leading-snug text-slate-900 break-words">
-                    {item.title}
-                  </div>
-
-                  {!isFeedbackReply &&
-                    typeof item.amountCoins === "number" &&
-                    item.amountCoins > 0 && (
-                      <div className="pt-0.5">
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800">
-                          <Coins className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                          +{item.amountCoins.toLocaleString("vi-VN")} Xu Chăm
-                        </span>
-                      </div>
-                    )}
-
-                  <p className="text-xs leading-relaxed text-slate-600 break-words">
-                    {item.message}
-                  </p>
-
-                  {item.note && (
-                    <div
-                      data-testid="notification-reply-content"
-                      className="max-h-36 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs leading-relaxed text-slate-700 whitespace-pre-line break-words"
-                    >
-                      <span className={`font-semibold ${tone.label}`}>
-                        {isFeedbackReply ? "Nội dung phản hồi: " : "Lời nhắn: "}
-                      </span>
-                      <span>{item.note}</span>
-                    </div>
-                  )}
-
-                  {isFeedbackReply ? (
-                    <div className="flex items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        data-testid="feedback-reply-view-now-btn"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={() => handleOpenFeedbackAction(item)}
-                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white transition active:scale-[0.97] ${tone.btn}`}
-                      >
-                        <span>Xem phản hồi</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ) : item.actionUrl ? (
-                    <div className="flex items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={() => {
-                          router.push(item.actionUrl!);
-                        }}
-                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white transition active:scale-[0.97] ${tone.btn}`}
-                      >
-                        <span>Xem chi tiết</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ) : null}
-
-                  {isFeedbackReply && (
-                    <div className="pt-0.5 text-[11px] text-slate-500">
-                      Thông báo chỉ đóng khi bạn bấm nút X.
-                    </div>
-                  )}
-                </div>
-              </div>
-            </motion.div>
-          );
-        })}
+      <AnimatePresence initial={false}>
+        {shownItems.map((item) => (
+          <FloatingNotificationCard
+            key={item.id}
+            item={item}
+            exitDir={exitDirections[item.id] ?? 1}
+            onDismiss={(id, dir) => void handleDismiss(id, dir)}
+            onAutoHide={handleAutoHide}
+            onOpenFeedback={handleOpenFeedbackAction}
+            onOpenAction={handleOpenAction}
+          />
+        ))}
       </AnimatePresence>
     </div>
   );
