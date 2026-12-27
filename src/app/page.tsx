@@ -32,11 +32,12 @@ async function loadHomePublicDataWithRetry() {
 }
 
 export default async function HomePage() {
-  const [user, publicData, settings] = await Promise.all([
-    getCurrentUser().catch((err) => {
-      console.error("[HomePage] Không thể đọc phiên đăng nhập tạm thời:", err);
-      return null;
-    }),
+  const user = await getCurrentUser().catch((err) => {
+    console.error("[HomePage] Không thể đọc phiên đăng nhập tạm thời:", err);
+    return null;
+  });
+  const now = new Date();
+  const [publicData, settings, studentEnrollments, managedRows] = await Promise.all([
     loadHomePublicDataWithRetry(),
     getAppSettings().catch((err) => {
       console.error("[HomePage] Không thể đọc cấu hình hệ thống tạm thời:", err);
@@ -50,25 +51,31 @@ export default async function HomePage() {
         supportBankInfo: "",
       };
     }),
+    user?.role === "STUDENT"
+      ? prisma.classEnrollment.findMany({
+          where: { studentId: user.id },
+          select: {
+            classId: true,
+            approvalStatus: true,
+            expiresAt: true,
+            batch: { select: { endsAt: true, isActive: true } },
+          },
+        })
+      : Promise.resolve(null),
+    user?.role === "TEACHER"
+      ? prisma.class.findMany({
+          where: { teacherId: user.id },
+          select: { id: true },
+        })
+      : Promise.resolve(null),
   ]);
   const targetHref = user ? getHomePathForRole(user.role) : null;
 
   const enrolledClassIds: string[] = [];
   const pendingClassIds: string[] = [];
   const expiredClassIds: string[] = [];
-  let managedClassIds: string[] = [];
-  if (user?.role === "STUDENT") {
-    const now = new Date();
-    const myEnrollments = await prisma.classEnrollment.findMany({
-      where: { studentId: user.id },
-      select: {
-        classId: true,
-        approvalStatus: true,
-        expiresAt: true,
-        batch: { select: { endsAt: true, isActive: true } },
-      },
-    });
-    for (const enr of myEnrollments) {
+  if (studentEnrollments) {
+    for (const enr of studentEnrollments) {
       if (enr.approvalStatus === "APPROVED") {
         if (isEnrollmentExpired(enr, now)) {
           expiredClassIds.push(enr.classId);
@@ -79,13 +86,8 @@ export default async function HomePage() {
         pendingClassIds.push(enr.classId);
       }
     }
-  } else if (user?.role === "TEACHER") {
-    const managedRows = await prisma.class.findMany({
-      where: { teacherId: user.id },
-      select: { id: true },
-    });
-    managedClassIds = managedRows.map((c) => c.id);
   }
+  const managedClassIds = managedRows ? managedRows.map((c) => c.id) : [];
 
   const prefillBuyer = user
     ? {

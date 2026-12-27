@@ -1,6 +1,8 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { Gender } from "@prisma/client";
 import {
   ArrowRight,
@@ -22,6 +24,7 @@ import {
   type HomeClassesSupportContact,
   type PrefillBuyerInfo,
 } from "./HomeClassesSection";
+import { prefetchRouteOnce, scheduleIdlePrefetch } from "@/lib/route-prefetch";
 
 export interface HeroTopThreeItem {
   rank: 1 | 2 | 3;
@@ -104,8 +107,10 @@ const WORKFLOW_STEPS = [
 
 function HeroTopThreePodium({
   items,
+  onPrefetchLeaderboard,
 }: {
   items: HeroTopThreeItem[];
+  onPrefetchLeaderboard?: () => void;
 }) {
   const slotFor = (rank: 1 | 2 | 3): HeroTopThreeItem =>
     items.find((x) => x.rank === rank) || {
@@ -129,6 +134,8 @@ function HeroTopThreePodium({
         {/* Thẻ tiêu đề gọn (không lộ điểm số/lớp/MSSV) + link sang Bảng Phong Thần */}
         <Link
           href="/leaderboard"
+          onMouseEnter={onPrefetchLeaderboard}
+          onFocus={onPrefetchLeaderboard}
           className="fbu-char-float mb-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/40 bg-white/95 px-2.5 py-2 text-slate-900 shadow-lg transition hover:bg-white sm:px-4 sm:py-2.5"
         >
           <span className="flex min-w-0 items-center gap-2">
@@ -386,6 +393,13 @@ export function HomeClient({
   premiumEnabled?: boolean;
   supportContact?: HomeClassesSupportContact;
 }) {
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!targetHref) return;
+    return scheduleIdlePrefetch(router, [targetHref], 220);
+  }, [router, targetHref]);
+
   return (
     <main className="flex-1 overflow-x-hidden">
       {/* 1. HERO RỰC RỠ & MINH HỌA SINH ĐỘNG */}
@@ -471,6 +485,9 @@ export function HomeClient({
               <div className="mt-6 flex flex-wrap items-center gap-3">
                 <Link
                   href={targetHref}
+                  onMouseEnter={() => prefetchRouteOnce(router, targetHref)}
+                  onFocus={() => prefetchRouteOnce(router, targetHref)}
+                  onTouchStart={() => prefetchRouteOnce(router, targetHref)}
                   className="ux-sheen-btn group inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-amber-950/20 hover:bg-amber-300 active:scale-[0.97] sm:w-auto"
                 >
                   <BookOpenCheck className="h-4 w-4 shrink-0" />
@@ -482,7 +499,10 @@ export function HomeClient({
           </div>
 
           <div>
-            <HeroTopThreePodium items={topThreeHero} />
+            <HeroTopThreePodium
+              items={topThreeHero}
+              onPrefetchLeaderboard={() => prefetchRouteOnce(router, "/leaderboard")}
+            />
           </div>
         </div>
       </section>

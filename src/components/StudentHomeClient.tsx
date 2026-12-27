@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Crown, Flame, Globe, RotateCcw, Sprout } from "lucide-react";
+import { prefetchRouteOnce, scheduleIdlePrefetch } from "@/lib/route-prefetch";
 import type { QuestionKind } from "@/lib/parsers/types";
 import type {
   NormalizedStudentExamItem,
@@ -34,6 +36,7 @@ export function StudentHomeClient({
   effectiveStreak?: number;
   showStreakAndMiniTests?: boolean;
 }) {
+  const router = useRouter();
   const [selectedClassId, setSelectedClassId] = useState<string>("ALL");
   const [selectedLang, setSelectedLang] = useState<string>(initialLang);
   const [skillFilter, setSkillFilter] = useState<QuestionKind | null>(null);
@@ -83,6 +86,16 @@ export function StudentHomeClient({
     [scopedExams]
   );
 
+  // Tải trước tối đa 3 trang sinh viên hay bấm nhất (/student/classes + 2 đề ưu tiên đang làm dở/đang mở)
+  useEffect(() => {
+    const priorityExams = [...exams]
+      .filter((e) => e.activeAttemptId || e.group === "OPEN")
+      .sort((a, b) => (b.activeAttemptId ? 1 : 0) - (a.activeAttemptId ? 1 : 0))
+      .slice(0, 2)
+      .map((e) => `/student/exams/${e.id}`);
+    return scheduleIdlePrefetch(router, ["/student/classes", ...priorityExams], 280);
+  }, [router, exams]);
+
   function handleSelectLang(nextLang: string) {
     setSelectedLang(nextLang);
     setSkillFilter(null);
@@ -122,6 +135,8 @@ export function StudentHomeClient({
           <div className="grid w-full grid-cols-3 gap-2 lg:flex lg:w-auto lg:items-center lg:gap-2">
             <Link
               href="/student/progress"
+              onMouseEnter={() => prefetchRouteOnce(router, "/student/progress")}
+              onFocus={() => prefetchRouteOnce(router, "/student/progress")}
               className="flex min-h-[52px] w-full min-w-0 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-emerald-200/80 bg-emerald-50 px-2.5 py-1.5 text-center text-[11px] font-bold leading-tight text-emerald-800 transition hover:bg-emerald-100 sm:min-h-[36px] sm:flex-row sm:gap-1.5 sm:text-xs lg:h-9 lg:w-auto lg:px-3"
             >
               <Sprout className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
@@ -129,6 +144,8 @@ export function StudentHomeClient({
             </Link>
             <Link
               href="/student/review"
+              onMouseEnter={() => prefetchRouteOnce(router, "/student/review")}
+              onFocus={() => prefetchRouteOnce(router, "/student/review")}
               className="flex min-h-[52px] w-full min-w-0 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-amber-200/80 bg-amber-50 px-2.5 py-1.5 text-center text-[11px] font-bold leading-tight text-amber-800 transition hover:bg-amber-100 sm:min-h-[36px] sm:flex-row sm:gap-1.5 sm:text-xs lg:h-9 lg:w-auto lg:px-3"
             >
               <RotateCcw className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
@@ -139,6 +156,8 @@ export function StudentHomeClient({
             </Link>
             <Link
               href="/leaderboard"
+              onMouseEnter={() => prefetchRouteOnce(router, "/leaderboard")}
+              onFocus={() => prefetchRouteOnce(router, "/leaderboard")}
               className="flex min-h-[52px] w-full min-w-0 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-blue-200/80 bg-blue-50 px-2.5 py-1.5 text-center text-[11px] font-bold leading-tight text-blue-800 transition hover:bg-blue-100 sm:min-h-[36px] sm:flex-row sm:gap-1.5 sm:text-xs lg:h-9 lg:w-auto lg:px-3"
             >
               <Crown className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
@@ -247,6 +266,9 @@ export function StudentHomeClient({
                       key={`mini-${mt.id}`}
                       href={`/student/exams/${mt.id}`}
                       title={mt.title}
+                      onMouseEnter={() => prefetchRouteOnce(router, `/student/exams/${mt.id}`)}
+                      onFocus={() => prefetchRouteOnce(router, `/student/exams/${mt.id}`)}
+                      onTouchStart={() => prefetchRouteOnce(router, `/student/exams/${mt.id}`)}
                       className="flex min-h-[70px] w-full min-w-0 max-w-full items-center justify-between gap-2 rounded-xl border border-amber-200 bg-white p-2.5 text-xs shadow-2xs transition hover:border-amber-400 hover:bg-amber-50/50"
                     >
                       <div className="flex min-w-0 flex-1 items-start gap-2.5">

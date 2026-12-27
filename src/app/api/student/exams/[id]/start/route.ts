@@ -53,6 +53,7 @@ export async function POST(
   const access = await canStudentAccessExam({
     studentId: guard.user.id,
     examId: id,
+    verifiedStudent: true,
   });
 
   if (!access.allowed || !access.exam) {
@@ -79,16 +80,34 @@ export async function POST(
     );
   }
 
-  const existingAttempts = await prisma.attempt.findMany({
-    where: { studentId: guard.user.id, examId: exam.id, deletedAt: null },
-    orderBy: { attemptNumber: "asc" },
-    select: {
-      id: true,
-      status: true,
-      startedAt: true,
-      expiresAt: true,
-    },
-  });
+  const dayBounds = getVietnamDayBoundsUtc(now);
+  const [existingAttempts, questions] = await Promise.all([
+    prisma.attempt.findMany({
+      where: { studentId: guard.user.id, examId: exam.id, deletedAt: null },
+      orderBy: { attemptNumber: "asc" },
+      select: {
+        id: true,
+        status: true,
+        startedAt: true,
+        expiresAt: true,
+      },
+    }),
+    prisma.question.findMany({
+      where: { examId: exam.id },
+      orderBy: { orderIndex: "asc" },
+      select: {
+        id: true,
+        questionType: true,
+        essaySubtype: true,
+        readingPassage: true,
+        matchingPairs: true,
+        choices: {
+          orderBy: { orderIndex: "asc" },
+          select: { id: true },
+        },
+      },
+    }),
+  ]);
 
   for (const att of existingAttempts) {
     if (att.status === "IN_PROGRESS") {
@@ -101,23 +120,6 @@ export async function POST(
       }
     }
   }
-
-  const dayBounds = getVietnamDayBoundsUtc(now);
-  const questions = await prisma.question.findMany({
-    where: { examId: exam.id },
-    orderBy: { orderIndex: "asc" },
-    select: {
-      id: true,
-      questionType: true,
-      essaySubtype: true,
-      readingPassage: true,
-      matchingPairs: true,
-      choices: {
-        orderBy: { orderIndex: "asc" },
-        select: { id: true },
-      },
-    },
-  });
 
   if (questions.length === 0) {
     return NextResponse.json(

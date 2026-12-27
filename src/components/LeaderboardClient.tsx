@@ -451,7 +451,7 @@ export function LeaderboardClient(props: Props) {
         });
       }
       const cached = boardCacheRef.current.get(cacheKey);
-      if (cached && Date.now() - cached.savedAt < 30 * 60 * 1000) {
+      if (cached && Date.now() - cached.savedAt < 5 * 60 * 1000) {
         abortRef.current?.abort();
         syncLeaderboardUrl(nextPeriod, nextSortBy, safeClassId, safeNextPage);
         setTopThree(cached.topThree);

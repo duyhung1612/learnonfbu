@@ -77,6 +77,7 @@ export default async function StudentExamDetailPage({
   const access = await canStudentAccessExam({
     studentId: user.id,
     examId: id,
+    verifiedStudent: true,
   });
 
   if ((!access.allowed && !access.expiredByBatch) || !access.exam) {
@@ -86,31 +87,27 @@ export default async function StudentExamDetailPage({
   const expiredByBatch = Boolean(access.expiredByBatch);
   const exam = access.exam;
   const now = new Date();
+  const assignedClassList = access.allowedClasses ?? [];
+  const examAssignedClassIds = new Set(assignedClassList.map((c) => c.id));
+  const directTargetIds = Array.from(new Set(access.allowedStudentIds ?? []));
+  const myEnrollments = access.approvedEnrollments ?? [];
+  const candidateEnrollments =
+    examAssignedClassIds.size > 0
+      ? myEnrollments.filter((enr) => examAssignedClassIds.has(enr.classId))
+      : directTargetIds.length > 0
+      ? myEnrollments
+      : [];
+  const candidateClassIds = candidateEnrollments.map((enr) => enr.classId);
+
   const [
-    examMeta,
-    questionCount,
     examSections,
     questionTypesRaw,
     rawAttempts,
-    myEnrollments,
     bonusAttempts,
     navData,
     appSettings,
+    classAggregateRows,
   ] = await Promise.all([
-    prisma.exam.findUnique({
-      where: { id: exam.id },
-      select: {
-        creator: { select: { fullName: true } },
-        allowedClasses: {
-          select: { class: { select: { id: true, code: true, name: true } } },
-          orderBy: { class: { code: "asc" } },
-        },
-        allowedStudents: {
-          select: { studentId: true },
-        },
-      },
-    }),
-    prisma.question.count({ where: { examId: exam.id } }),
     prisma.examSection.findMany({
       where: { examId: exam.id },
       orderBy: { orderIndex: "asc" },
@@ -139,21 +136,6 @@ export default async function StudentExamDetailPage({
         tabSwitchCount: true,
       },
     }),
-    prisma.classEnrollment.findMany({
-      where: { studentId: user.id },
-      orderBy: { class: { code: "asc" } },
-      select: {
-        classId: true,
-        studentOrder: true,
-        class: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-          },
-        },
-      },
-    }),
     getStudentExtraAttemptsForExam(user.id, exam.id, prisma, now),
     loadStudentCourseNavExams({
       studentId: user.id,
@@ -161,7 +143,65 @@ export default async function StudentExamDetailPage({
       isPremium: user.isPremium,
     }),
     getAppSettings().catch(() => null),
+    candidateClassIds.length > 0
+      ? prisma.$queryRaw<
+          Array<{
+            classId: string;
+            totalStudents: number;
+            completedStudents: number;
+            inProgressStudents: number;
+            avgClassScore: number | null;
+          }>
+        >(Prisma.sql`
+          WITH class_members AS (
+            SELECT ce."classId", ce."studentId"
+            FROM "ClassEnrollment" ce
+            INNER JOIN "User" u ON u."id" = ce."studentId"
+            WHERE ce."classId" IN (${Prisma.join(candidateClassIds)})
+              AND ce."approvalStatus" = 'APPROVED'
+              AND u."role" = 'STUDENT'
+              AND u."status" = 'ACTIVE'
+              AND u."isTestAccount" = false
+              ${
+                examAssignedClassIds.size === 0 && directTargetIds.length > 0
+                  ? Prisma.sql`AND ce."studentId" IN (${Prisma.join(directTargetIds)})`
+                  : Prisma.empty
+              }
+          ),
+          member_stats AS (
+            SELECT
+              cm."classId",
+              cm."studentId",
+              COUNT(a."id") FILTER (WHERE a."status" <> 'IN_PROGRESS')::int AS "submittedCount",
+              BOOL_OR(a."status" = 'IN_PROGRESS' AND a."expiresAt" > ${now}) AS "hasInProgress",
+              MAX(a."score") FILTER (
+                WHERE a."status" <> 'IN_PROGRESS'
+                  AND a."score" IS NOT NULL
+                  AND (a."essayGradingStatus" IS NULL OR a."essayGradingStatus" = 'TEACHER_FINALIZED')
+              ) AS "bestScore"
+            FROM class_members cm
+            LEFT JOIN "Attempt" a
+              ON a."studentId" = cm."studentId"
+             AND a."examId" = ${exam.id}
+             AND a."deletedAt" IS NULL
+            GROUP BY cm."classId", cm."studentId"
+          )
+          SELECT
+            "classId",
+            COUNT(*)::int AS "totalStudents",
+            COUNT(*) FILTER (WHERE "submittedCount" > 0)::int AS "completedStudents",
+            COUNT(*) FILTER (WHERE "submittedCount" = 0 AND COALESCE("hasInProgress", false))::int AS "inProgressStudents",
+            ROUND(AVG("bestScore")::numeric, 2)::double precision AS "avgClassScore"
+          FROM member_stats
+          GROUP BY "classId"
+        `)
+      : Promise.resolve([]),
   ]);
+
+  const questionCount = questionTypesRaw.reduce(
+    (sum, qt) => sum + qt._count._all,
+    0
+  );
 
   const resolvedSections =
     examSections.length > 0
@@ -248,78 +288,7 @@ export default async function StudentExamDetailPage({
     );
   }
 
-  // Tổng hợp thống kê chung của lớp trực tiếp trong PostgreSQL (1 câu SQL thay vì tải toàn bộ danh sách & bài làm của hàng trăm bạn cùng lớp)
-  const examAssignedClassIds = new Set(
-    (examMeta?.allowedClasses || []).map((c) => c.class.id)
-  );
-  const directTargetIds = Array.from(
-    new Set((examMeta?.allowedStudents || []).map((s) => s.studentId))
-  );
-
-  const candidateEnrollments =
-    examAssignedClassIds.size > 0
-      ? myEnrollments.filter((enr) => examAssignedClassIds.has(enr.classId))
-      : directTargetIds.length > 0
-      ? myEnrollments
-      : [];
-
-  const candidateClassIds = candidateEnrollments.map((enr) => enr.classId);
-
-  const classAggregateRows =
-    candidateClassIds.length > 0
-      ? await prisma.$queryRaw<
-          Array<{
-            classId: string;
-            totalStudents: number;
-            completedStudents: number;
-            inProgressStudents: number;
-            avgClassScore: number | null;
-          }>
-        >(Prisma.sql`
-          WITH class_members AS (
-            SELECT ce."classId", ce."studentId"
-            FROM "ClassEnrollment" ce
-            INNER JOIN "User" u ON u."id" = ce."studentId"
-            WHERE ce."classId" IN (${Prisma.join(candidateClassIds)})
-              AND ce."approvalStatus" = 'APPROVED'
-              AND u."role" = 'STUDENT'
-              AND u."status" = 'ACTIVE'
-              AND u."isTestAccount" = false
-              ${
-                examAssignedClassIds.size === 0 && directTargetIds.length > 0
-                  ? Prisma.sql`AND ce."studentId" IN (${Prisma.join(directTargetIds)})`
-                  : Prisma.empty
-              }
-          ),
-          member_stats AS (
-            SELECT
-              cm."classId",
-              cm."studentId",
-              COUNT(a."id") FILTER (WHERE a."status" <> 'IN_PROGRESS')::int AS "submittedCount",
-              BOOL_OR(a."status" = 'IN_PROGRESS' AND a."expiresAt" > ${now}) AS "hasInProgress",
-              MAX(a."score") FILTER (
-                WHERE a."status" <> 'IN_PROGRESS'
-                  AND a."score" IS NOT NULL
-                  AND (a."essayGradingStatus" IS NULL OR a."essayGradingStatus" = 'TEACHER_FINALIZED')
-              ) AS "bestScore"
-            FROM class_members cm
-            LEFT JOIN "Attempt" a
-              ON a."studentId" = cm."studentId"
-             AND a."examId" = ${exam.id}
-             AND a."deletedAt" IS NULL
-            GROUP BY cm."classId", cm."studentId"
-          )
-          SELECT
-            "classId",
-            COUNT(*)::int AS "totalStudents",
-            COUNT(*) FILTER (WHERE "submittedCount" > 0)::int AS "completedStudents",
-            COUNT(*) FILTER (WHERE "submittedCount" = 0 AND COALESCE("hasInProgress", false))::int AS "inProgressStudents",
-            ROUND(AVG("bestScore")::numeric, 2)::double precision AS "avgClassScore"
-          FROM member_stats
-          GROUP BY "classId"
-        `)
-      : [];
-
+  // Tổng hợp thống kê chung của lớp đã tải song song ở Promise.all phía trên
   const classAggMap = new Map(classAggregateRows.map((r) => [r.classId, r]));
 
   // Thống kê của chính học sinh đang đăng nhập (tính trực tiếp từ attempts đã tải)
@@ -397,7 +366,6 @@ export default async function StudentExamDetailPage({
       };
     });
 
-  const assignedClassList = examMeta?.allowedClasses.map((c) => c.class) || [];
   const courseNavExams = navData.courseExams;
   const presentExamTypes = SKILL_NAV_ORDER.filter((t) =>
     questionTypesRaw.some((qt) => qt.questionType === t && qt._count._all > 0)
@@ -519,6 +487,8 @@ export default async function StudentExamDetailPage({
             <img
               src={coverUrl}
               alt={`Ảnh bìa: ${exam.title}`}
+              fetchPriority="high"
+              decoding="async"
               className="h-full w-full object-cover"
             />
             <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/35 to-slate-950/40" />
@@ -582,6 +552,7 @@ export default async function StudentExamDetailPage({
               <StudentExamStartButton
                 examId={exam.id}
                 hasActiveAttempt={Boolean(activeAttempt)}
+                activeAttemptId={activeAttempt?.id ?? null}
                 canStart={canStart}
                 disabledReason={disabledReason}
                 exhausted={exhausted}

@@ -191,6 +191,7 @@ export async function resolveStudentEffectiveEquippedCharacter(params: {
   isPremium: boolean;
   currentStreak: number;
   longestStreak: number;
+  knownDiligenceSum?: number;
 }) {
   const safeGender = params.gender === "FEMALE" ? "FEMALE" : "MALE";
   const candidate = resolveEffectiveEquippedCharacter(
@@ -210,15 +211,19 @@ export async function resolveStudentEffectiveEquippedCharacter(params: {
     return candidate;
   }
 
-  const [purchases, earnedAgg] = await Promise.all([
+  const [purchases, earnedPoints] = await Promise.all([
     prisma.userAvatarPurchase.findMany({
       where: { userId: params.userId, itemId: { in: milestoneKeys } },
       select: { itemId: true },
     }),
-    prisma.diligenceLog.aggregate({
-      where: { userId: params.userId },
-      _sum: { points: true },
-    }),
+    typeof params.knownDiligenceSum === "number"
+      ? Promise.resolve(params.knownDiligenceSum)
+      : prisma.diligenceLog
+          .aggregate({
+            where: { userId: params.userId },
+            _sum: { points: true },
+          })
+          .then((agg) => agg._sum.points ?? 0),
   ]);
   const ownedSet = new Set(purchases.map((p) => p.itemId));
   const needsMilestoneCheck = milestoneKeys.some((k) => !ownedSet.has(k));
@@ -227,7 +232,7 @@ export async function resolveStudentEffectiveEquippedCharacter(params: {
         userId: params.userId,
         currentStreak: params.currentStreak,
         longestStreak: params.longestStreak,
-        totalEarnedCoins: earnedAgg._sum.points ?? 0,
+        totalEarnedCoins: earnedPoints,
       })
     : null;
 

@@ -54,10 +54,25 @@ import {
   type StudentExamUnitInfo,
   type StudentSkillNavExamSummary,
 } from "@/lib/student-skill-nav";
-import { AudioListeningPlayer } from "./AudioListeningPlayer";
+import dynamic from "next/dynamic";
 import { QuestionBugButton } from "./FeedbackModal";
-import { SentenceRewriteInput } from "./SentenceRewriteInput";
 import type { RewritePhraseChip } from "@/lib/sentence-rewrite";
+
+const AudioListeningPlayer = dynamic(
+  () =>
+    import("./AudioListeningPlayer").then((mod) => ({
+      default: mod.AudioListeningPlayer,
+    })),
+  { ssr: false }
+);
+
+const SentenceRewriteInput = dynamic(
+  () =>
+    import("./SentenceRewriteInput").then((mod) => ({
+      default: mod.SentenceRewriteInput,
+    })),
+  { ssr: false }
+);
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
 import { StudentPinnedSkillBar } from "./StudentPinnedSkillBar";
 import { AnimatedSelect } from "./AnimatedSelect";

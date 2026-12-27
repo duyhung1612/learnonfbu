@@ -36,10 +36,18 @@ export async function canTeacherManageExam(params: {
 export async function canStudentAccessExam(params: {
   studentId: string;
   examId: string;
+  verifiedStudent?: boolean;
 }): Promise<{
   allowed: boolean;
   expiredByBatch?: boolean;
   reason?: string;
+  allowedClasses?: Array<{ id: string; code: string; name: string }>;
+  allowedStudentIds?: string[];
+  approvedEnrollments?: Array<{
+    classId: string;
+    studentOrder: number | null;
+    class: { id: string; code: string; name: string };
+  }>;
   exam?: {
     id: string;
     title: string;
@@ -64,11 +72,13 @@ export async function canStudentAccessExam(params: {
     shareCode: string;
   };
 }> {
-  const [student, exam] = await Promise.all([
-    prisma.user.findUnique({
-      where: { id: params.studentId },
-      select: { role: true, status: true },
-    }),
+  const [student, exam, enrollments] = await Promise.all([
+    params.verifiedStudent
+      ? Promise.resolve({ role: "STUDENT" as Role, status: "ACTIVE" as const })
+      : prisma.user.findUnique({
+          where: { id: params.studentId },
+          select: { role: true, status: true },
+        }),
     prisma.exam.findUnique({
       where: { id: params.examId },
       select: {
@@ -94,8 +104,28 @@ export async function canStudentAccessExam(params: {
         status: true,
         shareCode: true,
         deletedAt: true,
-        allowedClasses: { select: { classId: true } },
+        allowedClasses: {
+          orderBy: { class: { code: "asc" } },
+          select: {
+            classId: true,
+            class: { select: { id: true, code: true, name: true } },
+          },
+        },
         allowedStudents: { select: { studentId: true } },
+      },
+    }),
+    prisma.classEnrollment.findMany({
+      where: {
+        studentId: params.studentId,
+        approvalStatus: "APPROVED",
+      },
+      orderBy: { class: { code: "asc" } },
+      select: {
+        classId: true,
+        studentOrder: true,
+        expiresAt: true,
+        batch: { select: { endsAt: true, isActive: true } },
+        class: { select: { id: true, code: true, name: true } },
       },
     }),
   ]);
@@ -115,21 +145,15 @@ export async function canStudentAccessExam(params: {
     return { allowed: false, reason: "Bài kiểm tra này chưa được xuất bản." };
   }
 
-  const enrollments = await prisma.classEnrollment.findMany({
-    where: {
-      studentId: params.studentId,
-      approvalStatus: "APPROVED",
-    },
-    select: {
-      classId: true,
-      expiresAt: true,
-      batch: { select: { endsAt: true, isActive: true } },
-    },
-  });
+  const allowedClasses = exam.allowedClasses.map((ec) => ec.class);
+  const allowedStudentIds = exam.allowedStudents.map((es) => es.studentId);
+  const approvedEnrollments = enrollments.map((e) => ({
+    classId: e.classId,
+    studentOrder: e.studentOrder,
+    class: e.class,
+  }));
 
-  const allowedClassSet = new Set(
-    exam.allowedClasses.map((ec) => ec.classId)
-  );
+  const allowedClassSet = new Set(exam.allowedClasses.map((ec) => ec.classId));
   const now = new Date();
   const matchingEnrollments = enrollments.filter((e) =>
     allowedClassSet.has(e.classId)
@@ -140,9 +164,7 @@ export async function canStudentAccessExam(params: {
   const hasExpiredClassOnly =
     matchingEnrollments.length > 0 && !hasActiveClassAccess;
 
-  const inAllowedStudent = exam.allowedStudents.some(
-    (es) => es.studentId === params.studentId
-  );
+  const inAllowedStudent = allowedStudentIds.includes(params.studentId);
 
   // Nếu chưa được duyệt vào lớp học phần nào thì KHÔNG được vào
   if (!hasActiveClassAccess && !inAllowedStudent) {
@@ -151,6 +173,9 @@ export async function canStudentAccessExam(params: {
         allowed: false,
         expiredByBatch: true,
         exam,
+        allowedClasses,
+        allowedStudentIds,
+        approvedEnrollments,
         reason:
           "Gói học phần đợt này đã hết hạn làm bài. Bạn vẫn có thể xem lại điểm và lịch sử đã làm, hoặc mua gói đợt mới.",
       };
@@ -194,5 +219,12 @@ export async function canStudentAccessExam(params: {
     };
   }
 
-  return { allowed: true, expiredByBatch: false, exam };
+  return {
+    allowed: true,
+    expiredByBatch: false,
+    exam,
+    allowedClasses,
+    allowedStudentIds,
+    approvedEnrollments,
+  };
 }

@@ -21,13 +21,13 @@ function test(name: string, fn: () => void) {
 const root = path.resolve(__dirname, "..");
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("Tất cả TTL số liệu công khai được chuẩn hóa đúng 30 phút (1800 giây)", () => {
-  assert.equal(CACHE_TTL_SECONDS.homePublic, 1800);
-  assert.equal(CACHE_TTL_SECONDS.leaderboard, 1800);
-  assert.equal(CACHE_TTL_SECONDS.registerClasses, 1800);
-  assert.equal(CACHE_TTL_SECONDS.studentStatusCounts, 1800);
-  assert.equal(CACHE_TTL_SECONDS.peerStats, 1800);
-  assert.equal(CACHE_TTL_SECONDS.userSloganStats, 1800);
+test("Tất cả TTL số liệu công khai được chuẩn hóa đúng 5 phút (300 giây) trên Vercel Pro", () => {
+  assert.equal(CACHE_TTL_SECONDS.homePublic, 300);
+  assert.equal(CACHE_TTL_SECONDS.leaderboard, 300);
+  assert.equal(CACHE_TTL_SECONDS.registerClasses, 300);
+  assert.equal(CACHE_TTL_SECONDS.studentStatusCounts, 300);
+  assert.equal(CACHE_TTL_SECONDS.peerStats, 300);
+  assert.equal(CACHE_TTL_SECONDS.userSloganStats, 300);
 });
 
 test("Cache dùng chung trang chủ chứa đủ tổng SV, SV từng lớp, số bài từng lớp, tổng lượt nộp, GV, học phần và Top 3", () => {
@@ -58,26 +58,26 @@ test("Giá lớp, trạng thái mở/đóng lớp và hạn lớp vẫn đọc m
   assert.ok(!registerPage.includes("CACHE_TAGS.saleBatches"));
 });
 
-test("Bảng Phong Thần công khai Top 20 dùng cache server 30 phút và Vercel CDN s-maxage=1800", () => {
+test("Bảng Phong Thần công khai Top 20 dùng cache server 5 phút và Vercel CDN s-maxage=300", () => {
   const gamification = read("src/lib/gamification.ts");
   assert.ok(gamification.includes("revalidate: CACHE_TTL_SECONDS.leaderboard"));
   assert.ok(gamification.includes("tags: [CACHE_TAGS.leaderboard]"));
 
   const publicLb = read("src/app/api/public/leaderboard/route.ts");
-  assert.ok(publicLb.includes("s-maxage=1800"));
-  assert.ok(publicLb.includes("stale-while-revalidate=60"));
-  assert.ok(!publicLb.includes("s-maxage=300"));
+  assert.ok(publicLb.includes("s-maxage=300"));
+  assert.ok(publicLb.includes("stale-while-revalidate=600"));
+  assert.ok(!publicLb.includes("s-maxage=1800"));
   assert.ok(publicLb.includes("LEADERBOARD_TOP_LIMIT"));
 
   const lbRoute = read("src/app/api/leaderboard/route.ts");
-  assert.ok(lbRoute.includes("s-maxage=1800"));
+  assert.ok(lbRoute.includes("s-maxage=300"));
   assert.ok(lbRoute.includes('"private, no-store"'));
 
   const nextConfig = read("next.config.ts");
   assert.ok(nextConfig.includes("public/leaderboard$"));
 
   const lbClient = read("src/components/LeaderboardClient.tsx");
-  assert.ok(lbClient.includes("30 * 60 * 1000"));
+  assert.ok(lbClient.includes("5 * 60 * 1000"));
 });
 
 test("Thao tác thường xuyên không xóa sớm cache 30 phút nhưng vẫn làm mới trạng thái tài khoản & giá/hạn lớp", () => {

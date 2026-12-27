@@ -5,9 +5,9 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 /**
- * Tối ưu connection pooling cho môi trường Vercel Serverless + Supabase PgBouncer:
- * chỉ bổ sung connection_limit=3 & pool_timeout=15 khi dùng PgBouncer (pgbouncer=true hoặc cổng 6543)
- * và chưa được cấu hình sẵn trong DATABASE_URL, tránh giữ thừa kết nối và giảm độ trễ mở pool.
+ * Tối ưu connection pooling cho môi trường Vercel Pro Fluid Compute + Supabase PgBouncer:
+ * bổ sung connection_limit=8 & pool_timeout=15 khi dùng PgBouncer (pgbouncer=true hoặc cổng 6543)
+ * và chưa được cấu hình sẵn trong DATABASE_URL, giúp nhiều SV tải trang song song mượt hơn.
  */
 function resolvePooledDatabaseUrl(): string | undefined {
   const raw = process.env.DATABASE_URL?.trim();
@@ -23,7 +23,7 @@ function resolvePooledDatabaseUrl(): string | undefined {
       parsed.searchParams.set("pgbouncer", "true");
     }
     if (!parsed.searchParams.has("connection_limit")) {
-      parsed.searchParams.set("connection_limit", "3");
+      parsed.searchParams.set("connection_limit", "8");
     }
     if (!parsed.searchParams.has("pool_timeout")) {
       parsed.searchParams.set("pool_timeout", "15");

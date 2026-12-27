@@ -35,11 +35,15 @@ const nextConfig: NextConfig = {
         ? { exclude: ["error", "warn"] }
         : false,
   },
+  images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 2592000,
+  },
   experimental: {
     optimizePackageImports: ["framer-motion", "lucide-react", "recharts"],
     staleTimes: {
-      dynamic: 20,
-      static: 180,
+      dynamic: 30,
+      static: 300,
     },
   },
   serverExternalPackages: ["mammoth", "exceljs", "bcryptjs", "unpdf"],

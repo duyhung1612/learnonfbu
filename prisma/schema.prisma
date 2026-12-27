@@ -446,6 +446,7 @@ model ClassEnrollment {
   @@index([approvalStatus, requestedAt])
   @@index([studentId, approvalStatus])
   @@index([classId, approvalStatus])
+  @@index([classId, approvalStatus, studentId])
   @@index([needsSourceReview, classId])
 }
 
@@ -598,6 +599,7 @@ model ExamClass {
 
   @@unique([examId, classId])
   @@index([classId])
+  @@index([classId, examId])
 }
 
 model ExamStudent {
@@ -722,6 +724,7 @@ model Attempt {
   @@index([deletedAt])
   @@index([examId, deletedAt])
   @@index([studentId, examId, deletedAt])
+  @@index([studentId, examId, deletedAt, startedAt])
   @@index([studentId, deletedAt, status])
   @@index([studentId, deletedAt, startedAt])
   @@index([deletedAt, startedAt])

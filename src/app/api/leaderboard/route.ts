@@ -80,7 +80,7 @@ export async function GET(request: Request) {
     {
       headers: {
         "Cache-Control": isGuest
-          ? "public, max-age=60, s-maxage=1800, stale-while-revalidate=60"
+          ? "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
           : "private, no-store",
       },
     }

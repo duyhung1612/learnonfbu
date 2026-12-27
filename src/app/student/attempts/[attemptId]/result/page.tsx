@@ -57,63 +57,63 @@ export default async function StudentResultPage({
   const initialIsMobile = isMobileUserAgent(headerStore?.get("user-agent"));
   const { attemptId } = await params;
 
-  const base = await prisma.attempt.findUnique({
-    where: { id: attemptId },
-    select: {
-      id: true,
-      examId: true,
-      studentId: true,
-      status: true,
-      expiresAt: true,
-      deletedAt: true,
+  const attemptSelect = {
+    id: true,
+    examId: true,
+    studentId: true,
+    attemptNumber: true,
+    status: true,
+    startedAt: true,
+    expiresAt: true,
+    submittedAt: true,
+    durationSeconds: true,
+    score: true,
+    sectionScores: true,
+    essayGradingStatus: true,
+    correctCount: true,
+    totalQuestions: true,
+    deletedAt: true,
+    exam: {
+      select: {
+        id: true,
+        title: true,
+        subject: true,
+        revealMode: true,
+        closeAt: true,
+      },
     },
+  } as const;
+
+  const initialSummary = await prisma.attempt.findUnique({
+    where: { id: attemptId },
+    select: attemptSelect,
   });
 
-  if (!base || base.deletedAt) notFound();
-  if (base.studentId !== user.id) {
+  if (!initialSummary || initialSummary.deletedAt) notFound();
+  if (initialSummary.studentId !== user.id) {
     redirect("/forbidden");
   }
 
-  if (base.status === "IN_PROGRESS") {
-    if (new Date() >= base.expiresAt) {
-      await finalizeAttempt(base.id, "AUTO_SUBMITTED");
+  let refetchedAfterFinalize = false;
+  if (initialSummary.status === "IN_PROGRESS") {
+    if (new Date() >= initialSummary.expiresAt) {
+      await finalizeAttempt(initialSummary.id, "AUTO_SUBMITTED");
+      refetchedAfterFinalize = true;
     } else {
-      redirect(`/student/attempts/${base.id}`);
+      redirect(`/student/attempts/${initialSummary.id}`);
     }
   }
 
   const [summary, navData] = await Promise.all([
-    prisma.attempt.findUnique({
-      where: { id: attemptId },
-      select: {
-        id: true,
-        examId: true,
-        studentId: true,
-        attemptNumber: true,
-        status: true,
-        startedAt: true,
-        submittedAt: true,
-        durationSeconds: true,
-        score: true,
-        sectionScores: true,
-        essayGradingStatus: true,
-        correctCount: true,
-        totalQuestions: true,
-        deletedAt: true,
-        exam: {
-          select: {
-            id: true,
-            title: true,
-            subject: true,
-            revealMode: true,
-            closeAt: true,
-          },
-        },
-      },
-    }),
+    refetchedAfterFinalize
+      ? prisma.attempt.findUnique({
+          where: { id: attemptId },
+          select: attemptSelect,
+        })
+      : Promise.resolve(initialSummary),
     loadStudentCourseNavExams({
       studentId: user.id,
-      currentExamId: base.examId,
+      currentExamId: initialSummary.examId,
       isPremium: user.isPremium,
     }),
   ]);

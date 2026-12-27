@@ -10,10 +10,8 @@ import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { getTodayVietnamDateKey } from "@/lib/dashboard-analytics";
-import {
-  getEffectiveStreak,
-  getReqDueReviewCount,
-} from "@/lib/gamification";
+import { getEffectiveStreak } from "@/lib/gamification";
+import { getReqLayoutUserSummary } from "@/lib/layout-request-cache";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import { StudentHomeClient } from "@/components/StudentHomeClient";
 import { AvatarCharacter, StyledUserName } from "@/components/AvatarCharacter";
@@ -41,7 +39,7 @@ export default async function StudentHomePage({
   const selectedLang = resolvedSearch.lang?.trim() || "";
   const todayKey = getTodayVietnamDateKey();
 
-  const [catalogData, todayPtsAgg, dueReviewCount] =
+  const [catalogData, todayPtsAgg, layoutSummary] =
     await Promise.all([
       loadStudentClassesAndExams({
         studentId: user.id,
@@ -51,10 +49,11 @@ export default async function StudentHomePage({
         where: { userId: user.id, dateKey: todayKey },
         _sum: { points: true },
       }),
-      getReqDueReviewCount(user.id),
+      getReqLayoutUserSummary(user.id, user.role),
     ]);
 
   const { classes, exams, enrollmentRequests } = catalogData;
+  const dueReviewCount = layoutSummary.dueReviewCount;
   const todayDiligencePoints = todayPtsAgg._sum.points ?? 0;
   const effectiveStreak = getEffectiveStreak(
     user.currentStreak,
@@ -62,14 +61,17 @@ export default async function StudentHomePage({
     todayKey
   );
 
-  const equippedChar = await resolveStudentEffectiveEquippedCharacter({
-    userId: user.id,
-    equippedCharacter: user.equippedCharacter,
-    gender: user.gender,
-    isPremium: user.isPremium,
-    currentStreak: user.currentStreak,
-    longestStreak: user.longestStreak,
-  });
+  const equippedChar = user.isPremium
+    ? await resolveStudentEffectiveEquippedCharacter({
+        userId: user.id,
+        equippedCharacter: user.equippedCharacter,
+        gender: user.gender,
+        isPremium: user.isPremium,
+        currentStreak: user.currentStreak,
+        longestStreak: user.longestStreak,
+        knownDiligenceSum: layoutSummary.diligenceSum,
+      })
+    : null;
 
   return (
     <div
@@ -99,7 +101,7 @@ export default async function StudentHomePage({
                 <div aria-hidden="true" className="fbu-premium-sheen-layer" />
               )}
               <div className="relative z-10 flex items-center gap-3 min-w-0 flex-1">
-                {user.isPremium && (
+                {user.isPremium && equippedChar && (
                   <Link href="/profile" className="shrink-0" title="Tùy chỉnh nhân vật Premium">
                     <AvatarCharacter
                       gender={user.gender}
@@ -112,7 +114,7 @@ export default async function StudentHomePage({
                 <div className="min-w-0">
                   <h1 className="text-lg font-bold tracking-tight text-slate-900 sm:text-xl flex flex-wrap items-center gap-1.5">
                     <span>Xin chào,</span>
-                    {user.isPremium ? (
+                    {user.isPremium && equippedChar ? (
                       <StyledUserName
                         name={user.fullName}
                         effectKey={equippedChar.nameEffect}

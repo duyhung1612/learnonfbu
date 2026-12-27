@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
@@ -81,82 +82,91 @@ const fetchCachedActiveAnnouncementDefinitions = unstable_cache(
   }
 );
 
+const getCachedUserAudienceContext = cache(
+  async (
+    userId: string,
+    role: Role
+  ): Promise<AnnouncementAudienceContext> => {
+    const now = new Date();
+    if (role === "ADMIN") {
+      return { role: "ADMIN", activeClassIds: [], activeSubjects: [] };
+    }
+
+    if (role === "TEACHER") {
+      const [managedClasses, createdExams] = await Promise.all([
+        prisma.class.findMany({
+          where: { teacherId: userId },
+          select: { id: true, code: true, name: true, moduleGroup: true },
+        }),
+        prisma.exam.findMany({
+          where: { creatorId: userId, deletedAt: null },
+          select: { subject: true },
+          distinct: ["subject"],
+        }),
+      ]);
+      const subjectSet = new Set<string>();
+      for (const c of managedClasses) {
+        if (c.moduleGroup) subjectSet.add(c.moduleGroup);
+        if (c.name) subjectSet.add(c.name);
+        if (c.code) subjectSet.add(c.code);
+      }
+      for (const e of createdExams) {
+        if (e.subject) subjectSet.add(e.subject);
+      }
+      return {
+        role: "TEACHER",
+        activeClassIds: managedClasses.map((c) => c.id),
+        activeSubjects: Array.from(subjectSet),
+      };
+    }
+
+    const enrollments = await prisma.classEnrollment.findMany({
+      where: { studentId: userId, approvalStatus: "APPROVED" },
+      select: {
+        classId: true,
+        expiresAt: true,
+        batch: { select: { endsAt: true, isActive: true } },
+        class: {
+          select: {
+            code: true,
+            name: true,
+            moduleGroup: true,
+            examAssignments: {
+              where: { exam: { deletedAt: null, status: { in: ["PUBLISHED", "CLOSED"] } } },
+              select: { exam: { select: { subject: true } } },
+            },
+          },
+        },
+      },
+    });
+
+    const activeClassIds: string[] = [];
+    const subjectSet = new Set<string>();
+    for (const enr of enrollments) {
+      if (isEnrollmentExpired(enr, now)) continue;
+      activeClassIds.push(enr.classId);
+      if (enr.class.moduleGroup) subjectSet.add(enr.class.moduleGroup);
+      if (enr.class.name) subjectSet.add(enr.class.name);
+      if (enr.class.code) subjectSet.add(enr.class.code);
+      for (const ea of enr.class.examAssignments) {
+        if (ea.exam.subject) subjectSet.add(ea.exam.subject);
+      }
+    }
+
+    return {
+      role: "STUDENT",
+      activeClassIds,
+      activeSubjects: Array.from(subjectSet),
+    };
+  }
+);
+
 export async function getUserAudienceContext(params: {
   userId: string;
   role: Role;
   now?: Date;
 }): Promise<AnnouncementAudienceContext> {
-  const now = params.now ?? new Date();
-  if (params.role === "ADMIN") {
-    return { role: "ADMIN", activeClassIds: [], activeSubjects: [] };
-  }
-
-  if (params.role === "TEACHER") {
-    const [managedClasses, createdExams] = await Promise.all([
-      prisma.class.findMany({
-        where: { teacherId: params.userId },
-        select: { id: true, code: true, name: true, moduleGroup: true },
-      }),
-      prisma.exam.findMany({
-        where: { creatorId: params.userId, deletedAt: null },
-        select: { subject: true },
-        distinct: ["subject"],
-      }),
-    ]);
-    const subjectSet = new Set<string>();
-    for (const c of managedClasses) {
-      if (c.moduleGroup) subjectSet.add(c.moduleGroup);
-      if (c.name) subjectSet.add(c.name);
-      if (c.code) subjectSet.add(c.code);
-    }
-    for (const e of createdExams) {
-      if (e.subject) subjectSet.add(e.subject);
-    }
-    return {
-      role: "TEACHER",
-      activeClassIds: managedClasses.map((c) => c.id),
-      activeSubjects: Array.from(subjectSet),
-    };
-  }
-
-  const enrollments = await prisma.classEnrollment.findMany({
-    where: { studentId: params.userId },
-    select: {
-      classId: true,
-      expiresAt: true,
-      batch: { select: { endsAt: true, isActive: true } },
-      class: {
-        select: {
-          code: true,
-          name: true,
-          moduleGroup: true,
-          examAssignments: {
-            where: { exam: { deletedAt: null, status: { in: ["PUBLISHED", "CLOSED"] } } },
-            select: { exam: { select: { subject: true } } },
-          },
-        },
-      },
-    },
-  });
-
-  const activeClassIds: string[] = [];
-  const subjectSet = new Set<string>();
-  for (const enr of enrollments) {
-    if (isEnrollmentExpired(enr, now)) continue;
-    activeClassIds.push(enr.classId);
-    if (enr.class.moduleGroup) subjectSet.add(enr.class.moduleGroup);
-    if (enr.class.name) subjectSet.add(enr.class.name);
-    if (enr.class.code) subjectSet.add(enr.class.code);
-    for (const ea of enr.class.examAssignments) {
-      if (ea.exam.subject) subjectSet.add(ea.exam.subject);
-    }
-  }
-
-  return {
-    role: "STUDENT",
-    activeClassIds,
-    activeSubjects: Array.from(subjectSet),
-  };
+  return getCachedUserAudienceContext(params.userId, params.role);
 }
 
 export async function getActiveAnnouncementsForUser(params: {
@@ -180,13 +190,30 @@ export async function getActiveAnnouncementsForUser(params: {
     const needsAudienceLookup = liveDefs.some(
       (def) => def.targetType === "CLASS" || def.targetType === "SUBJECT"
     );
-    const audienceCtx: AnnouncementAudienceContext = needsAudienceLookup
-      ? await getUserAudienceContext({
+    const [audienceCtx, receipts] = await Promise.all([
+      needsAudienceLookup
+        ? getUserAudienceContext({
+            userId: params.userId,
+            role: params.role,
+            now,
+          })
+        : Promise.resolve<AnnouncementAudienceContext>({
+            role: params.role,
+            activeClassIds: [],
+            activeSubjects: [],
+          }),
+      prisma.announcementReceipt.findMany({
+        where: {
           userId: params.userId,
-          role: params.role,
-          now,
-        })
-      : { role: params.role, activeClassIds: [], activeSubjects: [] };
+          announcementId: { in: liveDefs.map((d) => d.id) },
+        },
+        select: {
+          announcementId: true,
+          readAt: true,
+          ackedAt: true,
+        },
+      }),
+    ]);
 
     const matchingDefs = liveDefs.filter((def) =>
       matchesAnnouncementAudience(def, audienceCtx)
@@ -194,18 +221,6 @@ export async function getActiveAnnouncementsForUser(params: {
     if (matchingDefs.length === 0) {
       return { items: [], unreadCount: 0, urgentUnreadIds: [] };
     }
-
-    const receipts = await prisma.announcementReceipt.findMany({
-      where: {
-        userId: params.userId,
-        announcementId: { in: matchingDefs.map((d) => d.id) },
-      },
-      select: {
-        announcementId: true,
-        readAt: true,
-        ackedAt: true,
-      },
-    });
     const receiptMap = new Map(receipts.map((r) => [r.announcementId, r]));
 
     const items: UserAnnouncementItem[] = matchingDefs.map((def) => {

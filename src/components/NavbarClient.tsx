@@ -8,9 +8,10 @@ import {
   useRef,
   useState,
 } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { useScrollLock } from "@/lib/scroll-lock";
@@ -52,13 +53,21 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { FeedbackComposerModal } from "./FeedbackModal";
 import { NotificationBellButton } from "./AnnouncementCenter";
 import { useColorTheme } from "./ColorThemeProvider";
 import { clearSavedPendingOrderStorage } from "@/lib/pending-order-storage";
 import { MultiColorPremiumCrown } from "./PremiumBadge";
 import { COLOR_THEME_META } from "@/lib/color-theme";
 import { isCskhVisibleOnPath } from "@/lib/cskh";
+import { prefetchRouteOnce } from "@/lib/route-prefetch";
+
+const LazyFeedbackComposerModal = dynamic(
+  () =>
+    import("./FeedbackModal").then((mod) => ({
+      default: mod.FeedbackComposerModal,
+    })),
+  { ssr: false }
+);
 
 export interface NavbarUser {
   id?: string;
@@ -331,6 +340,7 @@ export function NavbarClient({
   supportEnabled?: boolean;
 }) {
   const pathname = usePathname() || "";
+  const router = useRouter();
   const hideNavbar = shouldHidePrimaryNavbar(pathname);
   const showMobileCskhBtn = supportEnabled && isCskhVisibleOnPath(pathname);
   const { theme, colorThemeEnabled, cycleTheme } = useColorTheme();
@@ -1087,7 +1097,9 @@ export function NavbarClient({
                   <Link
                     key={item.href}
                     href={item.href}
-                    prefetch={false}
+                    onMouseEnter={() => prefetchRouteOnce(router, item.href)}
+                    onFocus={() => prefetchRouteOnce(router, item.href)}
+                    onTouchStart={() => prefetchRouteOnce(router, item.href)}
                     onClick={() => {
                       if (pathname !== item.href) {
                         setPendingNav({ href: item.href, fromPath: pathname });
@@ -2091,8 +2103,9 @@ export function NavbarClient({
                         <div className="space-y-0.5">
                           <Link
                             href="/student/profile"
-                            prefetch={false}
                             role="menuitem"
+                            onMouseEnter={() => prefetchRouteOnce(router, "/student/profile")}
+                            onFocus={() => prefetchRouteOnce(router, "/student/profile")}
                             onClick={() => setMobileAccountForPath(null)}
                             className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
                               pathname === "/student/profile"
@@ -2107,8 +2120,9 @@ export function NavbarClient({
                           </Link>
                           <Link
                             href="/student/history"
-                            prefetch={false}
                             role="menuitem"
+                            onMouseEnter={() => prefetchRouteOnce(router, "/student/history")}
+                            onFocus={() => prefetchRouteOnce(router, "/student/history")}
                             onClick={() => setMobileAccountForPath(null)}
                             className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
                               pathname === "/student/history"
@@ -2123,8 +2137,9 @@ export function NavbarClient({
                           </Link>
                           <Link
                             href="/leaderboard"
-                            prefetch={false}
                             role="menuitem"
+                            onMouseEnter={() => prefetchRouteOnce(router, "/leaderboard")}
+                            onFocus={() => prefetchRouteOnce(router, "/leaderboard")}
                             onClick={() => setMobileAccountForPath(null)}
                             className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
                               pathname === "/leaderboard"
@@ -2419,8 +2434,10 @@ export function NavbarClient({
             <Link
               key={tab.key}
               href={tab.href}
-              prefetch={false}
               data-testid={`mobile-bottom-tab-${tab.key}`}
+              onMouseEnter={() => prefetchRouteOnce(router, tab.href)}
+              onFocus={() => prefetchRouteOnce(router, tab.href)}
+              onTouchStart={() => prefetchRouteOnce(router, tab.href)}
               onClick={() => {
                 setMobileAccountForPath(null);
                 setOpenForPath(null);
@@ -2440,8 +2457,8 @@ export function NavbarClient({
     </nav>
     )}
 
-    {user && (
-      <FeedbackComposerModal
+    {user && feedbackOpen && (
+      <LazyFeedbackComposerModal
         open={feedbackOpen}
         onClose={() => setFeedbackOpen(false)}
         unreadFeedbackCount={liveUnreadFeedbackCount}

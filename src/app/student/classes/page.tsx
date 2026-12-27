@@ -27,46 +27,55 @@ export default async function StudentClassesPage({
     requireRole(["STUDENT"]),
     searchParams ?? Promise.resolve({} as { classId?: string }),
   ]);
-  const { classes, exams, enrollmentRequests } = await loadStudentClassesAndExams({
-    studentId: user.id,
-    isPremium: user.isPremium,
-  });
-
-  const activeClassIds = classes.filter((c) => !c.isExpired).map((c) => c.classId);
-  const rawResources =
-    activeClassIds.length > 0
-      ? await prisma.learningResource.findMany({
-          where: {
-            classId: { in: activeClassIds },
-            deletedAt: null,
-          },
-          orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
-          select: {
-            id: true,
-            classId: true,
-            kind: true,
-            title: true,
-            chapter: true,
-            description: true,
-            sortOrder: true,
-            isOpen: true,
-            maxViews: true,
-            maxViewDurationMinutes: true,
-            renderedItemCount: true,
-            views: {
-              where: { studentId: user.id },
-              select: {
-                viewCount: true,
-                totalDurationSeconds: true,
-                lastItemLabel: true,
-                lastViewedAt: true,
-              },
+  const [{ classes, exams, enrollmentRequests }, rawResources] = await Promise.all([
+    loadStudentClassesAndExams({
+      studentId: user.id,
+      isPremium: user.isPremium,
+    }),
+    prisma.learningResource.findMany({
+      where: {
+        deletedAt: null,
+        class: {
+          enrollments: {
+            some: {
+              studentId: user.id,
+              approvalStatus: "APPROVED",
             },
           },
-        })
-      : [];
+        },
+      },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
+      select: {
+        id: true,
+        classId: true,
+        kind: true,
+        title: true,
+        chapter: true,
+        description: true,
+        sortOrder: true,
+        isOpen: true,
+        maxViews: true,
+        maxViewDurationMinutes: true,
+        renderedItemCount: true,
+        views: {
+          where: { studentId: user.id },
+          select: {
+            viewCount: true,
+            totalDurationSeconds: true,
+            lastItemLabel: true,
+            lastViewedAt: true,
+          },
+        },
+      },
+    }),
+  ]);
 
-  const learningResources: StudentClassLearningResourceItem[] = rawResources.map((r) => {
+  const activeClassIdSet = new Set(
+    classes.filter((c) => !c.isExpired).map((c) => c.classId)
+  );
+  const learningResources: StudentClassLearningResourceItem[] = rawResources
+    .filter((r) => activeClassIdSet.has(r.classId))
+    .map((r) => {
     const v = r.views[0];
     return {
       id: r.id,

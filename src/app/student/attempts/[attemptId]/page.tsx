@@ -4,7 +4,7 @@ import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import {
   buildActiveAttemptRunnerData,
-  reconcileAttemptOnStudentReturn,
+  reconcileLoadedAttemptOnStudentReturn,
 } from "@/lib/attempt-service";
 import { loadStudentCourseNavExams } from "@/lib/student-exams-data";
 import {
@@ -46,7 +46,9 @@ export default async function StudentAttemptPage({
       startedAt: true,
       expiresAt: true,
       deletedAt: true,
-      exam: { select: { deletedAt: true } },
+      tabSwitchCount: true,
+      tabSwitchLogs: true,
+      exam: { select: { deletedAt: true, closeAt: true } },
     },
   });
 
@@ -54,7 +56,7 @@ export default async function StudentAttemptPage({
   if (base.studentId !== user.id) redirect("/forbidden");
   if (base.status === "IN_PROGRESS" && base.exam.deletedAt) redirect("/student");
 
-  const reconciled = await reconcileAttemptOnStudentReturn(base.id, new Date());
+  const reconciled = await reconcileLoadedAttemptOnStudentReturn(base, new Date());
   if (reconciled.finalized) {
     redirect(`/student/attempts/${base.id}/result`);
   }
@@ -64,7 +66,10 @@ export default async function StudentAttemptPage({
   }
 
   const [initialAttempt, navData] = await Promise.all([
-    buildActiveAttemptRunnerData(attemptId),
+    buildActiveAttemptRunnerData(attemptId, {
+      studentId: user.id,
+      examId: base.examId,
+    }),
     loadStudentCourseNavExams({
       studentId: user.id,
       currentExamId: base.examId,

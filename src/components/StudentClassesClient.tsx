@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
+import { prefetchRouteOnce, scheduleIdlePrefetch } from "@/lib/route-prefetch";
 import {
   AlertCircle,
   BookOpenCheck,
@@ -103,6 +105,7 @@ export function StudentClassesClient({
   purchaseSection?: React.ReactNode;
   isPremium?: boolean;
 }) {
+  const router = useRouter();
   const [selectedClassId, setSelectedClassId] = useState(
     (initialClassId && classes.some((c) => c.classId === initialClassId)
       ? initialClassId
@@ -128,6 +131,15 @@ export function StudentClassesClient({
       return exam.assignedClassIds.length === 0 && exam.assignedDirectly;
     });
   }, [activeClass, exams]);
+
+  useEffect(() => {
+    const priorityExams = [...classExams]
+      .filter((e) => e.activeAttemptId || e.group === "OPEN")
+      .sort((a, b) => (b.activeAttemptId ? 1 : 0) - (a.activeAttemptId ? 1 : 0))
+      .slice(0, 2)
+      .map((e) => `/student/exams/${e.id}`);
+    return scheduleIdlePrefetch(router, ["/student", ...priorityExams], 280);
+  }, [router, classExams]);
 
   const classGridCols =
     classes.length === 2
@@ -772,7 +784,8 @@ export function StudentClassesClient({
                     ) : reachedLimit ? (
                       <Link
                         href={`/student/resources/${res.id}`}
-                        prefetch={false}
+                        onMouseEnter={() => prefetchRouteOnce(router, `/student/resources/${res.id}`)}
+                        onFocus={() => prefetchRouteOnce(router, `/student/resources/${res.id}`)}
                         className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700"
                       >
                         <Lock className="h-3.5 w-3.5" />
@@ -781,8 +794,10 @@ export function StudentClassesClient({
                     ) : (
                       <Link
                         href={`/student/resources/${res.id}`}
-                        prefetch={false}
                         data-testid={`open-resource-${res.id}`}
+                        onMouseEnter={() => prefetchRouteOnce(router, `/student/resources/${res.id}`)}
+                        onFocus={() => prefetchRouteOnce(router, `/student/resources/${res.id}`)}
+                        onTouchStart={() => prefetchRouteOnce(router, `/student/resources/${res.id}`)}
                         className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold text-white transition ${
                           isPptx
                             ? "bg-amber-600 hover:bg-amber-700"

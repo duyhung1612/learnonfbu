@@ -575,9 +575,12 @@ export function buildOpaqueAudioToken(
 }
 
 export async function buildActiveAttemptRunnerData(
-  attemptId: string
+  attemptId: string,
+  knownScope?: { studentId: string; examId: string }
 ): Promise<RunnerAttemptData | null> {
-  const attempt = await prisma.attempt.findUnique({
+  const nowRunner = new Date();
+  const dayBounds = getVietnamDayBoundsUtc(nowRunner);
+  const attemptPromise = prisma.attempt.findUnique({
     where: { id: attemptId },
     select: {
       id: true,
@@ -679,29 +682,56 @@ export async function buildActiveAttemptRunnerData(
     },
   });
 
+  const [attempt, prefetchedUsedToday, prefetchedExtraAttempts, prefetchedAppSettings] =
+    knownScope
+      ? await Promise.all([
+          attemptPromise,
+          prisma.attempt.count({
+            where: {
+              studentId: knownScope.studentId,
+              examId: knownScope.examId,
+              deletedAt: null,
+              startedAt: { gte: dayBounds.startUtc, lt: dayBounds.nextDayStartUtc },
+            },
+          }),
+          getStudentExtraAttemptsForExam(
+            knownScope.studentId,
+            knownScope.examId,
+            prisma,
+            nowRunner
+          ),
+          getAppSettings().catch(() => null),
+        ])
+      : [await attemptPromise, null, null, null];
+
   if (!attempt || attempt.deletedAt || attempt.status !== "IN_PROGRESS") {
     return null;
   }
 
-  const nowRunner = new Date();
-  const dayBounds = getVietnamDayBoundsUtc(nowRunner);
-  const [usedToday, extraAttempts, appSettings] = await Promise.all([
-    prisma.attempt.count({
-      where: {
-        studentId: attempt.studentId,
-        examId: attempt.examId,
-        deletedAt: null,
-        startedAt: { gte: dayBounds.startUtc, lt: dayBounds.nextDayStartUtc },
-      },
-    }),
-    getStudentExtraAttemptsForExam(
-      attempt.studentId,
-      attempt.examId,
-      prisma,
-      nowRunner
-    ),
-    getAppSettings().catch(() => null),
-  ]);
+  const [usedToday, extraAttempts, appSettings] =
+    knownScope &&
+    knownScope.studentId === attempt.studentId &&
+    knownScope.examId === attempt.examId &&
+    prefetchedUsedToday !== null &&
+    prefetchedExtraAttempts !== null
+      ? [prefetchedUsedToday, prefetchedExtraAttempts, prefetchedAppSettings]
+      : await Promise.all([
+          prisma.attempt.count({
+            where: {
+              studentId: attempt.studentId,
+              examId: attempt.examId,
+              deletedAt: null,
+              startedAt: { gte: dayBounds.startUtc, lt: dayBounds.nextDayStartUtc },
+            },
+          }),
+          getStudentExtraAttemptsForExam(
+            attempt.studentId,
+            attempt.examId,
+            prisma,
+            nowRunner
+          ),
+          getAppSettings().catch(() => null),
+        ]);
   const effectiveIsPremium = isEffectivePremium(
     attempt.student,
     Boolean(appSettings?.premiumEnabled),
@@ -1015,28 +1045,23 @@ export async function buildActiveAttemptRunnerData(
  * - Nếu đã hết giờ (theo hạn làm bài hoặc giờ đóng đề) → tự nộp ngay bằng đáp án đã lưu.
  * - Nếu còn giờ → chốt mốc quay lại & thời gian vắng cho mọi sự kiện thoát trang/rời tab đang mở.
  */
-export async function reconcileAttemptOnStudentReturn(
-  attemptId: string,
+export async function reconcileLoadedAttemptOnStudentReturn(
+  attempt: {
+    id: string;
+    status: AttemptStatus;
+    startedAt: Date;
+    expiresAt: Date;
+    deletedAt: Date | null;
+    tabSwitchCount: number;
+    tabSwitchLogs: unknown;
+    exam: { closeAt: Date | null };
+  } | null,
   now = new Date()
 ): Promise<{
   notFound?: boolean;
   finalized: boolean;
   closedLeaveCount: number;
 }> {
-  const attempt = await prisma.attempt.findUnique({
-    where: { id: attemptId },
-    select: {
-      id: true,
-      status: true,
-      startedAt: true,
-      expiresAt: true,
-      deletedAt: true,
-      tabSwitchCount: true,
-      tabSwitchLogs: true,
-      exam: { select: { closeAt: true } },
-    },
-  });
-
   if (!attempt || attempt.deletedAt) {
     return { notFound: true, finalized: false, closedLeaveCount: 0 };
   }
@@ -1077,6 +1102,31 @@ export async function reconcileAttemptOnStudentReturn(
   }
 
   return { finalized: false, closedLeaveCount: closed.closedCount };
+}
+
+export async function reconcileAttemptOnStudentReturn(
+  attemptId: string,
+  now = new Date()
+): Promise<{
+  notFound?: boolean;
+  finalized: boolean;
+  closedLeaveCount: number;
+}> {
+  const attempt = await prisma.attempt.findUnique({
+    where: { id: attemptId },
+    select: {
+      id: true,
+      status: true,
+      startedAt: true,
+      expiresAt: true,
+      deletedAt: true,
+      tabSwitchCount: true,
+      tabSwitchLogs: true,
+      exam: { select: { closeAt: true } },
+    },
+  });
+
+  return reconcileLoadedAttemptOnStudentReturn(attempt, now);
 }
 
 /**

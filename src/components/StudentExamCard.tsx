@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { prefetchRouteOnce } from "@/lib/route-prefetch";
 import {
   AlertTriangle,
   BookOpen,
@@ -201,6 +203,7 @@ export function StudentExamCard({
   exam: StudentExamCardData;
   seasonalThemeOverride?: ExamTicketSeasonTheme;
 }) {
+  const router = useRouter();
   const cardRef = useRef<HTMLElement | null>(null);
   const spotlightRef = useRef<HTMLDivElement | null>(null);
 
@@ -447,6 +450,11 @@ export function StudentExamCard({
     .map((c) => (c.name && c.name !== c.code ? `${c.code} · ${c.name}` : c.code))
     .join(" · ");
 
+  const examHref = `/student/exams/${exam.id}`;
+  const resultHref = exam.latestSubmittedId
+    ? `/student/attempts/${exam.latestSubmittedId}/result`
+    : null;
+
   return (
     <article
       ref={cardRef}
@@ -454,6 +462,7 @@ export function StudentExamCard({
       data-skill-theme={primarySkill}
       data-ticket-status={primaryStatusMeta.code}
       data-season-theme={activeSeason ?? "default"}
+      onMouseEnter={() => prefetchRouteOnce(router, examHref)}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
       className={`fbu-et-ticket fbu-et-skill-${primarySkill} ${
@@ -825,8 +834,11 @@ export function StudentExamCard({
         >
           {canAttemptNow ? (
             <Link
-              href={`/student/exams/${exam.id}`}
+              href={examHref}
               data-testid={`ticket-primary-btn-${exam.id}`}
+              onMouseEnter={() => prefetchRouteOnce(router, examHref)}
+              onFocus={() => prefetchRouteOnce(router, examHref)}
+              onTouchStart={() => prefetchRouteOnce(router, examHref)}
               className="fbu-et-primary-cta inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-black transition active:scale-[0.98]"
             >
               {exam.activeAttemptId ? (
@@ -861,10 +873,13 @@ export function StudentExamCard({
             </Link>
           )}
 
-          {exam.latestSubmittedId && (
+          {resultHref && (
             <Link
-              href={`/student/attempts/${exam.latestSubmittedId}/result`}
+              href={resultHref}
               data-testid={`ticket-solution-btn-${exam.id}`}
+              onMouseEnter={() => prefetchRouteOnce(router, resultHref)}
+              onFocus={() => prefetchRouteOnce(router, resultHref)}
+              onTouchStart={() => prefetchRouteOnce(router, resultHref)}
               className="fbu-et-solution-cta inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-black transition active:scale-[0.98]"
             >
               <Eye className="h-4 w-4 shrink-0" />

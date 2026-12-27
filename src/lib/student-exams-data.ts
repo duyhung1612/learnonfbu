@@ -411,51 +411,6 @@ export async function loadStudentClassesAndExams(params: {
   const reqOrderIds = rawRequests
     .map((e) => e.sourceOrderId)
     .filter((id): id is string => Boolean(id));
-  const paidOrderIdSet = new Set<string>();
-  const staleCancelledOrderIdSet = new Set<string>();
-  if (reqOrderIds.length > 0) {
-    const relatedOrders = await prisma.classMaterialOrder.findMany({
-      where: {
-        id: { in: reqOrderIds },
-      },
-      select: {
-        id: true,
-        status: true,
-        approvalStatus: true,
-        paymentConfirmed: true,
-        amountVnd: true,
-      },
-    });
-    for (const ro of relatedOrders) {
-      if (ro.paymentConfirmed && (ro.amountVnd ?? 0) > 0) {
-        paidOrderIdSet.add(ro.id);
-      }
-      if (ro.status === "CANCELLED" || ro.approvalStatus === "REJECTED") {
-        staleCancelledOrderIdSet.add(ro.id);
-      }
-    }
-  }
-  const enrollmentRequests: StudentEnrollmentRequestInfo[] = rawRequests
-    .filter(
-      (e) =>
-        !(
-          e.approvalStatus === "PENDING" &&
-          e.sourceOrderId &&
-          staleCancelledOrderIdSet.has(e.sourceOrderId)
-        )
-    )
-    .map((e) => ({
-      enrollmentId: e.id,
-      classId: e.classId,
-      code: e.class.code,
-      name: e.class.name,
-      approvalStatus: e.approvalStatus as "PENDING" | "REJECTED",
-      requestedAt: e.requestedAt.toISOString(),
-      rejectedAt: e.rejectedAt ? e.rejectedAt.toISOString() : null,
-      rejectionReason: e.rejectionReason ?? null,
-      requestSource: e.requestSource ?? null,
-      hasPaidOrder: Boolean(e.sourceOrderId && paidOrderIdSet.has(e.sourceOrderId)),
-    }));
   const isPremium =
     typeof params.isPremium === "boolean"
       ? Boolean(appSettings?.premiumEnabled && params.isPremium)
@@ -498,65 +453,111 @@ export async function loadStudentClassesAndExams(params: {
     };
   });
 
-  const rawExams = await prisma.exam.findMany({
-    where: {
-      deletedAt: null,
-      status: { in: ["PUBLISHED", "CLOSED"] },
-      ...(language ? { language } : {}),
-      OR: [
-        ...(classIds.length > 0
-          ? [{ allowedClasses: { some: { classId: { in: classIds } } } }]
-          : []),
-        { allowedStudents: { some: { studentId } } },
-      ],
-    },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      title: true,
-      subject: true,
-      language: true,
-      description: true,
-      coverImageUrl: true,
-      updatedAt: true,
-      shareCode: true,
-      durationMinutes: true,
-      maxAttempts: true,
-      displayMode: true,
-      revealMode: true,
-      antiCheatMode: true,
-      blockCopyPaste: true,
-      shuffleQuestions: true,
-      shuffleChoices: true,
-      isMiniTest: true,
-      openAt: true,
-      closeAt: true,
-      status: true,
-      sections: { select: { type: true } },
-      allowedClasses: {
-        select: { class: { select: { id: true, code: true, name: true } } },
+  const [relatedOrders, rawExams] = await Promise.all([
+    reqOrderIds.length > 0
+      ? prisma.classMaterialOrder.findMany({
+          where: { id: { in: reqOrderIds } },
+          select: {
+            id: true,
+            status: true,
+            approvalStatus: true,
+            paymentConfirmed: true,
+            amountVnd: true,
+          },
+        })
+      : Promise.resolve([]),
+    prisma.exam.findMany({
+      where: {
+        deletedAt: null,
+        status: { in: ["PUBLISHED", "CLOSED"] },
+        ...(language ? { language } : {}),
+        OR: [
+          ...(classIds.length > 0
+            ? [{ allowedClasses: { some: { classId: { in: classIds } } } }]
+            : []),
+          { allowedStudents: { some: { studentId } } },
+        ],
       },
-      allowedStudents: {
-        where: { studentId },
-        select: { studentId: true },
-      },
-      _count: { select: { questions: true } },
-      attempts: {
-        where: { studentId, deletedAt: null },
-        orderBy: { attemptNumber: "desc" },
-        select: {
-          id: true,
-          attemptNumber: true,
-          status: true,
-          startedAt: true,
-          expiresAt: true,
-          submittedAt: true,
-          score: true,
-          essayGradingStatus: true,
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        title: true,
+        subject: true,
+        language: true,
+        description: true,
+        coverImageUrl: true,
+        updatedAt: true,
+        shareCode: true,
+        durationMinutes: true,
+        maxAttempts: true,
+        displayMode: true,
+        revealMode: true,
+        antiCheatMode: true,
+        blockCopyPaste: true,
+        shuffleQuestions: true,
+        shuffleChoices: true,
+        isMiniTest: true,
+        openAt: true,
+        closeAt: true,
+        status: true,
+        sections: { select: { type: true } },
+        allowedClasses: {
+          select: { class: { select: { id: true, code: true, name: true } } },
+        },
+        allowedStudents: {
+          where: { studentId },
+          select: { studentId: true },
+        },
+        _count: { select: { questions: true } },
+        attempts: {
+          where: { studentId, deletedAt: null },
+          orderBy: { attemptNumber: "desc" },
+          select: {
+            id: true,
+            attemptNumber: true,
+            status: true,
+            startedAt: true,
+            expiresAt: true,
+            submittedAt: true,
+            score: true,
+            essayGradingStatus: true,
+          },
         },
       },
-    },
-  });
+    }),
+  ]);
+
+  const paidOrderIdSet = new Set<string>();
+  const staleCancelledOrderIdSet = new Set<string>();
+  for (const ro of relatedOrders) {
+    if (ro.paymentConfirmed && (ro.amountVnd ?? 0) > 0) {
+      paidOrderIdSet.add(ro.id);
+    }
+    if (ro.status === "CANCELLED" || ro.approvalStatus === "REJECTED") {
+      staleCancelledOrderIdSet.add(ro.id);
+    }
+  }
+  const enrollmentRequests: StudentEnrollmentRequestInfo[] = rawRequests
+    .filter(
+      (e) =>
+        !(
+          e.approvalStatus === "PENDING" &&
+          e.sourceOrderId &&
+          staleCancelledOrderIdSet.has(e.sourceOrderId)
+        )
+    )
+    .map((e) => ({
+      enrollmentId: e.id,
+      classId: e.classId,
+      code: e.class.code,
+      name: e.class.name,
+      approvalStatus: e.approvalStatus as "PENDING" | "REJECTED",
+      requestedAt: e.requestedAt.toISOString(),
+      rejectedAt: e.rejectedAt ? e.rejectedAt.toISOString() : null,
+      rejectionReason: e.rejectionReason ?? null,
+      requestSource: e.requestSource ?? null,
+      hasPaidOrder: Boolean(e.sourceOrderId && paidOrderIdSet.has(e.sourceOrderId)),
+    }));
 
   const examIds = rawExams.map((e) => e.id);
   const sortedClassIds = Array.from(new Set(classIds)).sort();

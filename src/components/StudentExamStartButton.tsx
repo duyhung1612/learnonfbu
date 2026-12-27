@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, CalendarClock, Loader2, Lock, PlayCircle } from "lucide-react";
+import { prefetchRouteOnce, scheduleIdlePrefetch } from "@/lib/route-prefetch";
 import {
   PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
   STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
@@ -14,6 +15,7 @@ import type { QuestionKind } from "@/lib/parsers/types";
 export function StudentExamStartButton(props: {
   examId: string;
   hasActiveAttempt: boolean;
+  activeAttemptId?: string | null;
   canStart: boolean;
   disabledReason?: string;
   exhausted?: boolean;
@@ -55,6 +57,24 @@ export function StudentExamStartButton(props: {
     : "00:00 ngày mai (giờ Việt Nam)";
   const effectiveDisabledReason =
     serverExhaustedState?.reason || props.disabledReason || "";
+
+  const activeAttemptHref = useMemo(() => {
+    if (!props.activeAttemptId) return null;
+    const params = new URLSearchParams();
+    if (props.initialSection) {
+      params.set("section", props.initialSection);
+    }
+    if (props.initialUnit) {
+      params.set("unit", props.initialUnit);
+    }
+    const qs = params.toString();
+    return `/student/attempts/${props.activeAttemptId}${qs ? `?${qs}` : ""}`;
+  }, [props.activeAttemptId, props.initialSection, props.initialUnit]);
+
+  useEffect(() => {
+    if (!activeAttemptHref || !effectiveCanStart) return;
+    return scheduleIdlePrefetch(router, [activeAttemptHref], 260);
+  }, [router, activeAttemptHref, effectiveCanStart]);
 
   async function handleStart() {
     if (loading || !effectiveCanStart) return;
@@ -141,6 +161,9 @@ export function StudentExamStartButton(props: {
             <button
               type="button"
               onClick={handleStart}
+              onMouseEnter={() => prefetchRouteOnce(router, activeAttemptHref)}
+              onFocus={() => prefetchRouteOnce(router, activeAttemptHref)}
+              onTouchStart={() => prefetchRouteOnce(router, activeAttemptHref)}
               disabled={loading}
               data-testid="exam-start-button"
               className={`inline-flex w-full items-center justify-center gap-2.5 rounded-2xl px-10 py-4 text-lg font-extrabold shadow-md transition-all duration-150 active:scale-[0.98] disabled:opacity-60 sm:w-auto sm:min-w-[320px] ${

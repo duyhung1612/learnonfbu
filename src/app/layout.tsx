@@ -16,18 +16,14 @@ import { MotionProvider } from "@/components/MotionPrimitives";
 import { ToastProvider } from "@/components/ToastProvider";
 import { DevToolsGuard } from "@/components/DevToolsGuard";
 import { DeferredLayoutEffects } from "@/components/DeferredLayoutEffects";
+import { DeferredLayoutOverlays } from "@/components/DeferredLayoutOverlays";
 import { ScrollProgressBar } from "@/components/ScrollProgressBar";
 import { ScrollToTopOnRouteChange } from "@/components/ScrollToTopOnRouteChange";
 import { ColorThemeProvider } from "@/components/ColorThemeProvider";
-import { SupportFloatingWidget } from "@/components/SupportFloatingWidget";
-import {
-  GiftNotificationCenter,
-  type ActiveGiftNotification,
-} from "@/components/GiftNotificationCenter";
+import type { ActiveGiftNotification } from "@/components/GiftNotificationCenter";
 import { MobileBottomNavSpacer } from "@/components/NavbarClient";
 import { Navbar } from "@/components/Navbar";
 import { PresenceHeartbeat } from "@/components/PresenceHeartbeat";
-import { ProfileCheckNotice } from "@/components/ProfileCheckNotice";
 import {
   AnnouncementBannerStrip,
   AnnouncementProvider,
@@ -54,19 +50,19 @@ const beVietnam = Be_Vietnam_Pro({
   subsets: ["latin", "vietnamese"],
   weight: ["400", "500", "600", "700", "800"],
   display: "swap",
+  fallback: ["system-ui", "-apple-system", "sans-serif"],
 });
 
 const plusJakarta = Plus_Jakarta_Sans({
   variable: "--font-plus-jakarta",
   subsets: ["latin", "vietnamese"],
-  weight: ["600", "700", "800"],
   display: "swap",
   preload: false,
 });
 
 const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
-  subsets: ["latin", "vietnamese"],
+  subsets: ["latin"],
   display: "swap",
   preload: false,
 });
@@ -289,8 +285,29 @@ export default async function RootLayout({
                   userRole={user?.role ?? null}
                 />
               </AnnouncementProvider>
-              <ProfileCheckNotice
-                user={
+              {children}
+              <MobileBottomNavSpacer hasUser={Boolean(user)} />
+              <DeferredLayoutOverlays
+                supportConfig={{
+                  enabled: settings.supportEnabled,
+                  displayName: settings.supportDisplayName,
+                  messengerUrl: settings.supportMessengerUrl,
+                  zaloPhone: settings.supportZaloPhone,
+                  bankInfo: settings.supportBankInfo,
+                }}
+                supportClasses={supportClasses}
+                currentUser={
+                  user
+                    ? {
+                        fullName: user.fullName,
+                        username: user.username,
+                        role: user.role,
+                      }
+                    : null
+                }
+                userId={user?.id ?? null}
+                initialNotifications={initialNotifications}
+                profileCheckUser={
                   user
                     ? {
                         id: user.id,
@@ -303,36 +320,6 @@ export default async function RootLayout({
                 needsProfileCheck={needsProfileCheck}
                 profileCheckVersion={activeProfileCheckVersion}
                 hasInProgressAttempt={hasInProgressAttempt}
-                supportConfig={{
-                  enabled: Boolean(settings.supportEnabled),
-                  messengerUrl: settings.supportMessengerUrl,
-                  zaloPhone: settings.supportZaloPhone,
-                }}
-              />
-              {children}
-              <MobileBottomNavSpacer hasUser={Boolean(user)} />
-              <SupportFloatingWidget
-                config={{
-                  enabled: settings.supportEnabled,
-                  displayName: settings.supportDisplayName,
-                  messengerUrl: settings.supportMessengerUrl,
-                  zaloPhone: settings.supportZaloPhone,
-                  bankInfo: settings.supportBankInfo,
-                }}
-                classOptions={supportClasses}
-                currentUser={
-                  user
-                    ? {
-                        fullName: user.fullName,
-                        username: user.username,
-                        role: user.role,
-                      }
-                    : null
-                }
-              />
-              <GiftNotificationCenter
-                userId={user?.id ?? null}
-                initialNotifications={initialNotifications}
               />
               <DeferredLayoutEffects
                 christmasEnabled={Boolean(settings.christmasThemeEnabled)}
@@ -349,10 +336,12 @@ export default async function RootLayout({
                 lastStudyDate={user?.lastStudyDate ?? null}
                 hasInProgressAttempt={hasInProgressAttempt}
               />
-              <PresenceHeartbeat
-                userId={user?.id ?? null}
-                userRole={user?.role ?? null}
-              />
+              {user && (
+                <PresenceHeartbeat
+                  userId={user.id}
+                  userRole={user.role}
+                />
+              )}
             </ColorThemeProvider>
           </ToastProvider>
         </MotionProvider>
