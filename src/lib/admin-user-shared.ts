@@ -1,6 +1,8 @@
 import type { Role, UserStatus } from "@prisma/client";
 import { isValidVietnamPhone, normalizeVietnamPhoneInput } from "@/lib/class-materials";
 
+export const ADMIN_USERS_NO_MAJOR_FILTER = "__NONE__";
+
 export const FBU_MAJOR_OPTIONS = [
   "Công nghệ thông tin",
   "Tài chính - Ngân hàng",

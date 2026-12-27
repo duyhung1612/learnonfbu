@@ -2,12 +2,15 @@ import { Prisma, Role, UserStatus } from "@prisma/client";
 import { isEffectivePremium, isTempLockExpired } from "@/lib/account-lifecycle";
 import { getUserPurgeDate, getUserTrashDaysRemaining } from "@/lib/user-trash";
 import { prisma } from "@/lib/db/prisma";
+import { ADMIN_USERS_NO_MAJOR_FILTER } from "@/lib/admin-user-shared";
 import {
   ADMIN_ONLINE_WINDOW_MS,
   isUserOnline,
   ONLINE_WINDOW_MS,
   sanitizePresencePath,
 } from "@/lib/presence";
+
+export { ADMIN_USERS_NO_MAJOR_FILTER };
 
 export type AdminUsersRoleFilter = "" | "STUDENT" | "TEACHER" | "ADMIN";
 export type AdminUsersStatusFilter =
@@ -66,6 +69,7 @@ export interface AdminUserRow {
 export interface ParsedAdminUsersFilters {
   role: AdminUsersRoleFilter;
   status: AdminUsersStatusFilter;
+  major: string;
   classId: string;
   tier: AdminUsersTierFilter;
   online: AdminUsersOnlineFilter;
@@ -130,6 +134,7 @@ type SelectedAdminUserRow = Prisma.UserGetPayload<{
 export function parseAdminUsersFilters(input: {
   role?: string | null;
   status?: string | null;
+  major?: string | null;
   classId?: string | null;
   tier?: string | null;
   online?: string | null;
@@ -152,6 +157,12 @@ export function parseAdminUsersFilters(input: {
     rawStatus === "TRASH"
       ? rawStatus
       : "";
+
+  const rawMajor = (input.major || "").trim();
+  const major =
+    rawMajor === ADMIN_USERS_NO_MAJOR_FILTER
+      ? ADMIN_USERS_NO_MAJOR_FILTER
+      : rawMajor.slice(0, 100);
 
   const classId = (input.classId || "").trim().slice(0, 80);
 
@@ -178,6 +189,7 @@ export function parseAdminUsersFilters(input: {
   return {
     role,
     status,
+    major,
     classId,
     tier,
     online,
@@ -199,7 +211,7 @@ export function normalizeAdminSearchText(value: string): string {
 export function buildBaseAdminUsersWhere(
   filters: Pick<
     ParsedAdminUsersFilters,
-    "role" | "status" | "classId" | "tier" | "online"
+    "role" | "status" | "major" | "classId" | "tier" | "online"
   >,
   nowMs: number = Date.now()
 ): Prisma.UserWhereInput {
@@ -216,6 +228,15 @@ export function buildBaseAdminUsersWhere(
     if (filters.status) {
       andConditions.push({ status: filters.status });
     }
+  }
+  if (filters.major === ADMIN_USERS_NO_MAJOR_FILTER) {
+    andConditions.push({
+      OR: [{ major: null }, { major: "" }],
+    });
+  } else if (filters.major) {
+    andConditions.push({
+      major: { equals: filters.major, mode: "insensitive" },
+    });
   }
   if (filters.classId) {
     andConditions.push({
@@ -386,7 +407,7 @@ function sqlFoldVietnamese(expr: Prisma.Sql): Prisma.Sql {
 function buildSqlBaseConditions(
   filters: Pick<
     ParsedAdminUsersFilters,
-    "role" | "status" | "classId" | "tier" | "online"
+    "role" | "status" | "major" | "classId" | "tier" | "online"
   >,
   nowMs: number
 ): Prisma.Sql[] {
@@ -402,6 +423,13 @@ function buildSqlBaseConditions(
     if (filters.status) {
       conds.push(Prisma.sql`u."status" = ${filters.status}::"UserStatus"`);
     }
+  }
+  if (filters.major === ADMIN_USERS_NO_MAJOR_FILTER) {
+    conds.push(Prisma.sql`(u."major" IS NULL OR btrim(u."major") = '')`);
+  } else if (filters.major) {
+    conds.push(
+      Prisma.sql`lower(btrim(COALESCE(u."major", ''))) = lower(${filters.major})`
+    );
   }
   if (filters.classId) {
     conds.push(Prisma.sql`(

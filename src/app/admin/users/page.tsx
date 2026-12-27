@@ -9,6 +9,7 @@ import {
   getTodayVietnamDateKey,
   shiftVietnamDateKey,
 } from "@/lib/dashboard-analytics";
+import { FBU_MAJOR_OPTIONS } from "@/lib/admin-user-shared";
 import {
   ADMIN_USERS_ROW_SELECT,
   parseAdminUsersFilters,
@@ -33,6 +34,7 @@ export default async function AdminUsersPage({
   searchParams: Promise<{
     role?: string;
     status?: string;
+    major?: string;
     classId?: string;
     tier?: string;
     online?: string;
@@ -51,6 +53,7 @@ export default async function AdminUsersPage({
   const filters = parseAdminUsersFilters({
     role: resolvedParams.role,
     status: resolvedParams.status,
+    major: resolvedParams.major,
     classId: resolvedParams.classId,
     tier: resolvedParams.tier,
     online: resolvedParams.online,
@@ -59,7 +62,7 @@ export default async function AdminUsersPage({
     pageSize: USERS_PAGE_SIZE,
   });
 
-  const [listResult, classes, recentResetLogs] = await Promise.all([
+  const [listResult, classes, recentResetLogs, distinctMajorRows] = await Promise.all([
     queryAdminUsersList({
       ...filters,
       includePending: true,
@@ -81,7 +84,34 @@ export default async function AdminUsersPage({
         createdAt: true,
       },
     }),
+    prisma.user.findMany({
+      where: { major: { not: null } },
+      distinct: ["major"],
+      select: { major: true },
+    }),
   ]);
+
+  const seenMajors = new Set<string>();
+  const majorOptions: string[] = [];
+  for (const item of FBU_MAJOR_OPTIONS) {
+    const key = item.trim().toLowerCase();
+    if (!seenMajors.has(key)) {
+      seenMajors.add(key);
+      majorOptions.push(item);
+    }
+  }
+  const extraMajors: string[] = [];
+  for (const row of distinctMajorRows) {
+    const val = (row.major || "").trim();
+    if (!val) continue;
+    const key = val.toLowerCase();
+    if (!seenMajors.has(key)) {
+      seenMajors.add(key);
+      extraMajors.push(val);
+    }
+  }
+  extraMajors.sort((a, b) => a.localeCompare(b, "vi"));
+  majorOptions.push(...extraMajors);
 
   const resetUserIds = Array.from(
     new Set(
@@ -198,6 +228,8 @@ export default async function AdminUsersPage({
           currentAdminId={user.id}
           initialRoleFilter={filters.role}
           initialStatusFilter={filters.status}
+          initialMajorFilter={filters.major}
+          majorOptions={majorOptions}
           initialClassFilter={filters.classId}
           initialTierFilter={filters.tier}
           initialOnlineFilter={filters.online}

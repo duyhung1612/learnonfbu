@@ -39,6 +39,7 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  ADMIN_USERS_NO_MAJOR_FILTER,
   CONFLICT_ROLE_LABELS,
   FBU_MAJOR_OPTIONS,
   normalizeAdminMajorInput,
@@ -171,6 +172,8 @@ export function AdminUsersClient(props: {
   currentAdminId?: string;
   initialRoleFilter?: string;
   initialStatusFilter?: string;
+  initialMajorFilter?: string;
+  majorOptions?: string[];
   initialClassFilter?: string;
   initialTierFilter?: string;
   initialOnlineFilter?: string;
@@ -192,6 +195,9 @@ export function AdminUsersClient(props: {
   );
   const [statusFilter, setStatusFilter] = useState<string>(
     props.initialStatusFilter || ""
+  );
+  const [majorFilter, setMajorFilter] = useState<string>(
+    props.initialMajorFilter || ""
   );
   const [classFilter, setClassFilter] = useState<string>(
     props.initialClassFilter || ""
@@ -228,6 +234,7 @@ export function AdminUsersClient(props: {
     search: props.initialSearch || "",
     role: props.initialRoleFilter || "",
     status: props.initialStatusFilter || "",
+    major: props.initialMajorFilter || "",
     classId: props.initialClassFilter || "",
     tier: props.initialTierFilter || "",
     online: props.initialOnlineFilter || "",
@@ -239,6 +246,7 @@ export function AdminUsersClient(props: {
       search,
       role: roleFilter,
       status: statusFilter,
+      major: majorFilter,
       classId: classFilter,
       tier: tierFilter,
       online: onlineFilter,
@@ -248,6 +256,7 @@ export function AdminUsersClient(props: {
     search,
     roleFilter,
     statusFilter,
+    majorFilter,
     classFilter,
     tierFilter,
     onlineFilter,
@@ -477,6 +486,7 @@ export function AdminUsersClient(props: {
     page?: number;
     role?: string;
     status?: string;
+    major?: string;
     classId?: string;
     tier?: string;
     online?: string;
@@ -486,12 +496,14 @@ export function AdminUsersClient(props: {
     const qVal = (next.q ?? filtersRef.current.search).trim();
     const rVal = (next.role ?? filtersRef.current.role).trim();
     const sVal = (next.status ?? filtersRef.current.status).trim();
+    const mVal = (next.major ?? filtersRef.current.major).trim();
     const cVal = (next.classId ?? filtersRef.current.classId).trim();
     const tVal = (next.tier ?? filtersRef.current.tier).trim();
     const oVal = (next.online ?? filtersRef.current.online).trim();
     const pVal = next.page ?? 1;
     if (rVal) sp.set("role", rVal);
     if (sVal) sp.set("status", sVal);
+    if (mVal) sp.set("major", mVal);
     if (cVal) sp.set("classId", cVal);
     if (tVal) sp.set("tier", tVal);
     if (oVal) sp.set("online", oVal);
@@ -506,6 +518,7 @@ export function AdminUsersClient(props: {
       page?: number;
       role?: string;
       status?: string;
+      major?: string;
       classId?: string;
       tier?: string;
       online?: string;
@@ -523,6 +536,7 @@ export function AdminUsersClient(props: {
       page?: number;
       role?: string;
       status?: string;
+      major?: string;
       classId?: string;
       tier?: string;
       online?: string;
@@ -532,6 +546,7 @@ export function AdminUsersClient(props: {
         page: next.page ?? filtersRef.current.page,
         role: (next.role ?? filtersRef.current.role).trim(),
         status: (next.status ?? filtersRef.current.status).trim(),
+        major: (next.major ?? filtersRef.current.major).trim(),
         classId: (next.classId ?? filtersRef.current.classId).trim(),
         tier: (next.tier ?? filtersRef.current.tier).trim(),
         online: (next.online ?? filtersRef.current.online).trim(),
@@ -556,6 +571,7 @@ export function AdminUsersClient(props: {
         sp.set("pageSize", String(props.pageSize));
         if (merged.role) sp.set("role", merged.role);
         if (merged.status) sp.set("status", merged.status);
+        if (merged.major) sp.set("major", merged.major);
         if (merged.classId) sp.set("classId", merged.classId);
         if (merged.tier) sp.set("tier", merged.tier);
         if (merged.online) sp.set("online", merged.online);
@@ -637,6 +653,7 @@ export function AdminUsersClient(props: {
     setSearch("");
     setRoleFilter("");
     setStatusFilter("");
+    setMajorFilter("");
     setClassFilter("");
     setTierFilter("");
     setOnlineFilter("");
@@ -645,6 +662,7 @@ export function AdminUsersClient(props: {
       q: "",
       role: "",
       status: "",
+      major: "",
       classId: "",
       tier: "",
       online: "",
@@ -1482,10 +1500,26 @@ export function AdminUsersClient(props: {
     search.trim(),
     roleFilter,
     statusFilter,
+    majorFilter,
     classFilter,
     tierFilter,
     onlineFilter,
   ].filter(Boolean).length;
+
+  const baseMajorOptions =
+    props.majorOptions && props.majorOptions.length > 0
+      ? props.majorOptions
+      : Array.from(FBU_MAJOR_OPTIONS);
+  const majorSelectOptions = [
+    { value: "", label: "Tất cả ngành" },
+    ...baseMajorOptions.map((m) => ({ value: m, label: m })),
+    ...(majorFilter &&
+    majorFilter !== ADMIN_USERS_NO_MAJOR_FILTER &&
+    !baseMajorOptions.some((m) => m.toLowerCase() === majorFilter.toLowerCase())
+      ? [{ value: majorFilter, label: majorFilter }]
+      : []),
+    { value: ADMIN_USERS_NO_MAJOR_FILTER, label: "Chưa có ngành" },
+  ];
 
   function getAccountAnomalyReason(
     u: Pick<AdminUserRow, "fullName" | "username">
@@ -3032,13 +3066,13 @@ export function AdminUsersClient(props: {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap">
+          <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap xl:gap-1.5 2xl:gap-2">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 void fetchUsersInPlace({ page: 1, q: search });
               }}
-              className="relative order-1 min-w-0 flex-1 basis-[calc(100%-46px)] xl:basis-auto xl:min-w-[180px]"
+              className="relative order-1 min-w-0 flex-1 basis-[calc(100%-46px)] xl:basis-auto xl:min-w-[155px]"
             >
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -3067,7 +3101,7 @@ export function AdminUsersClient(props: {
 
             <AdminPiiMaskToggle iconOnly className="order-2 shrink-0" />
 
-            <div className="order-3 grid w-full grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:w-full lg:flex-wrap lg:items-center xl:w-auto xl:shrink-0 xl:flex-nowrap">
+            <div className="order-3 grid w-full grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:w-full lg:flex-wrap lg:items-center xl:w-auto xl:shrink-0 xl:flex-nowrap xl:gap-1.5 2xl:gap-2">
               <AnimatedSelect
                 ariaLabel="Lọc theo vai trò"
                 size="sm"
@@ -3076,8 +3110,8 @@ export function AdminUsersClient(props: {
                   setRoleFilter(v);
                   void fetchUsersInPlace({ page: 1, role: v });
                 }}
-                className="w-full lg:w-auto lg:min-w-[118px]"
-                buttonClassName="lg:px-2.5 xl:px-3"
+                className="w-full lg:w-auto lg:min-w-[114px]"
+                buttonClassName="lg:px-2.5 2xl:px-3"
                 options={[
                   { value: "", label: "Tất cả vai trò" },
                   { value: "STUDENT", label: "Sinh viên" },
@@ -3094,8 +3128,8 @@ export function AdminUsersClient(props: {
                   setStatusFilter(v);
                   void fetchUsersInPlace({ page: 1, status: v });
                 }}
-                className="w-full lg:w-auto lg:min-w-[132px]"
-                buttonClassName="lg:px-2.5 xl:px-3"
+                className="w-full lg:w-auto lg:min-w-[128px]"
+                buttonClassName="lg:px-2.5 2xl:px-3"
                 options={[
                   { value: "", label: "Tất cả trạng thái" },
                   { value: "ACTIVE", label: "Hoạt động" },
@@ -3106,6 +3140,20 @@ export function AdminUsersClient(props: {
               />
 
               <AnimatedSelect
+                ariaLabel="Lọc theo ngành học"
+                size="sm"
+                value={majorFilter}
+                onChange={(v) => {
+                  setMajorFilter(v);
+                  void fetchUsersInPlace({ page: 1, major: v });
+                }}
+                minMenuWidth={240}
+                className="w-full lg:w-auto lg:min-w-[112px] lg:max-w-[148px] 2xl:max-w-[165px]"
+                buttonClassName="lg:px-2.5 2xl:px-3"
+                options={majorSelectOptions}
+              />
+
+              <AnimatedSelect
                 ariaLabel="Lọc theo lớp học phần"
                 size="sm"
                 value={classFilter}
@@ -3113,8 +3161,8 @@ export function AdminUsersClient(props: {
                   setClassFilter(v);
                   void fetchUsersInPlace({ page: 1, classId: v });
                 }}
-                className="w-full lg:w-auto lg:min-w-[104px] lg:max-w-[155px]"
-                buttonClassName="lg:px-2.5 xl:px-3"
+                className="w-full lg:w-auto lg:min-w-[100px] lg:max-w-[138px] 2xl:max-w-[155px]"
+                buttonClassName="lg:px-2.5 2xl:px-3"
                 options={[
                   { value: "", label: "Tất cả lớp" },
                   ...props.classes.map((cls) => ({
@@ -3132,8 +3180,8 @@ export function AdminUsersClient(props: {
                   setTierFilter(v);
                   void fetchUsersInPlace({ page: 1, tier: v });
                 }}
-                className="w-full lg:w-auto lg:min-w-[96px]"
-                buttonClassName="lg:px-2.5 xl:px-3"
+                className="w-full lg:w-auto lg:min-w-[94px]"
+                buttonClassName="lg:px-2.5 2xl:px-3"
                 options={[
                   { value: "", label: "Tất cả gói" },
                   { value: "premium", label: "Premium" },
@@ -3149,8 +3197,8 @@ export function AdminUsersClient(props: {
                   setOnlineFilter(v);
                   void fetchUsersInPlace({ page: 1, online: v });
                 }}
-                className="w-full lg:w-auto lg:min-w-[102px]"
-                buttonClassName="lg:px-2.5 xl:px-3"
+                className="w-full lg:w-auto lg:min-w-[98px]"
+                buttonClassName="lg:px-2.5 2xl:px-3"
                 options={[
                   { value: "", label: "Tất cả" },
                   { value: "online", label: "Đang online" },
@@ -3163,7 +3211,7 @@ export function AdminUsersClient(props: {
                   type="button"
                   data-testid="admin-clear-filters-btn"
                   onClick={handleClearAllFilters}
-                  className="inline-flex h-[38px] w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97] lg:w-auto xl:px-3"
+                  className="inline-flex h-[38px] w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97] lg:w-auto 2xl:px-3"
                 >
                   <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                   <span>Xóa lọc ({activeFilterCount})</span>
@@ -3178,10 +3226,10 @@ export function AdminUsersClient(props: {
                   setStatusFilter(next);
                   void fetchUsersInPlace({ page: 1, status: next });
                 }}
-                className={`inline-flex h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition active:scale-[0.97] xl:px-3 ${
+                className={`inline-flex h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition active:scale-[0.97] 2xl:px-3 ${
                   activeFilterCount > 0
-                    ? "col-span-2 sm:col-span-3 lg:col-span-1 w-full lg:w-auto"
-                    : "w-full lg:w-auto"
+                    ? "col-span-1 sm:col-span-2 lg:col-span-1 w-full lg:w-auto"
+                    : "col-span-2 sm:col-span-3 lg:col-span-1 w-full lg:w-auto"
                 } ${
                   statusFilter === "TRASH"
                     ? "border-rose-500 bg-rose-600 text-white shadow-xs"

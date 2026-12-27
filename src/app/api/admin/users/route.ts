@@ -73,6 +73,7 @@ export async function GET(request: Request) {
     q: searchParams.get("q"),
     role: searchParams.get("role"),
     status: searchParams.get("status"),
+    major: searchParams.get("major"),
     classId: searchParams.get("classId"),
     tier: searchParams.get("tier"),
     online: searchParams.get("online"),
