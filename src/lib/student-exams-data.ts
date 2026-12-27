@@ -412,19 +412,39 @@ export async function loadStudentClassesAndExams(params: {
     .map((e) => e.sourceOrderId)
     .filter((id): id is string => Boolean(id));
   const paidOrderIdSet = new Set<string>();
+  const staleCancelledOrderIdSet = new Set<string>();
   if (reqOrderIds.length > 0) {
-    const paidOrders = await prisma.classMaterialOrder.findMany({
+    const relatedOrders = await prisma.classMaterialOrder.findMany({
       where: {
         id: { in: reqOrderIds },
-        paymentConfirmed: true,
-        amountVnd: { gt: 0 },
       },
-      select: { id: true },
+      select: {
+        id: true,
+        status: true,
+        approvalStatus: true,
+        paymentConfirmed: true,
+        amountVnd: true,
+      },
     });
-    for (const po of paidOrders) paidOrderIdSet.add(po.id);
+    for (const ro of relatedOrders) {
+      if (ro.paymentConfirmed && (ro.amountVnd ?? 0) > 0) {
+        paidOrderIdSet.add(ro.id);
+      }
+      if (ro.status === "CANCELLED" || ro.approvalStatus === "REJECTED") {
+        staleCancelledOrderIdSet.add(ro.id);
+      }
+    }
   }
-  const enrollmentRequests: StudentEnrollmentRequestInfo[] = rawRequests.map(
-    (e) => ({
+  const enrollmentRequests: StudentEnrollmentRequestInfo[] = rawRequests
+    .filter(
+      (e) =>
+        !(
+          e.approvalStatus === "PENDING" &&
+          e.sourceOrderId &&
+          staleCancelledOrderIdSet.has(e.sourceOrderId)
+        )
+    )
+    .map((e) => ({
       enrollmentId: e.id,
       classId: e.classId,
       code: e.class.code,
@@ -435,8 +455,7 @@ export async function loadStudentClassesAndExams(params: {
       rejectionReason: e.rejectionReason ?? null,
       requestSource: e.requestSource ?? null,
       hasPaidOrder: Boolean(e.sourceOrderId && paidOrderIdSet.has(e.sourceOrderId)),
-    })
-  );
+    }));
   const isPremium =
     typeof params.isPremium === "boolean"
       ? Boolean(appSettings?.premiumEnabled && params.isPremium)

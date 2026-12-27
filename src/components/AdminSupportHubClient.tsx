@@ -149,7 +149,12 @@ export function AdminSupportHubClient({
   const { masked } = useAdminPiiMask();
 
   const isPendingApprovalOrder = (o: AdminMaterialOrderRow) =>
-    o.status !== "CANCELLED" && o.approvalStatus === "PENDING";
+    o.approvalStatus === "PENDING" &&
+    (o.status === "PENDING" || o.status === "CONFIRMED") &&
+    !(
+      o.orderType !== "EXTRA_ATTEMPTS" &&
+      Boolean(o.matchedStudent?.alreadyInClass)
+    );
 
   const initialPendingOrdersCount = initialOrders.filter(
     isPendingApprovalOrder

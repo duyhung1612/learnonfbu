@@ -9,6 +9,11 @@ import {
   buildBellActionItems,
   type BellActionItem,
 } from "@/lib/bell-notifications";
+import {
+  ACTIONABLE_PENDING_ORDER_COND_SQL,
+  STANDALONE_PENDING_ENROLLMENT_COND_SQL,
+  STUDENT_ACTIVE_PENDING_ENROLLMENT_COND_SQL,
+} from "@/lib/pending-orders-sql";
 
 export interface LayoutGiftNotificationItem {
   id: string;
@@ -183,9 +188,9 @@ export const getReqLayoutUserSummary = cache(
             ) AS "averageScore",
             (
               SELECT COUNT(*)::int
-              FROM "ClassEnrollment"
-              WHERE "studentId" = ${userId}
-                AND "approvalStatus" = 'PENDING'
+              FROM "ClassEnrollment" ce
+              WHERE ce."studentId" = ${userId}
+                AND ${STUDENT_ACTIVE_PENDING_ENROLLMENT_COND_SQL}
             ) AS "studentPendingEnrollments"
         `);
         const row = rows[0];
@@ -271,17 +276,13 @@ export const getReqLayoutUserSummary = cache(
             (
               SELECT COUNT(*)::int
               FROM "ClassMaterialOrder" o
-              WHERE o."approvalStatus" = 'PENDING'
-                AND o."status" <> 'CANCELLED'
-                AND NOT EXISTS (SELECT 1 FROM "ToeicOrder" t WHERE t."orderId" = o."id")
+              WHERE ${ACTIONABLE_PENDING_ORDER_COND_SQL}
             ) AS "pendingOrders",
             (
               SELECT COUNT(*)::int
               FROM "ClassEnrollment" ce
               INNER JOIN "User" u ON u."id" = ce."studentId"
-              WHERE ce."approvalStatus" = 'PENDING'
-                AND u."isTestAccount" = false
-                AND u."deletedAt" IS NULL
+              WHERE ${STANDALONE_PENDING_ENROLLMENT_COND_SQL}
             ) AS "pendingEnrollments",
             (
               SELECT COUNT(*)::int
@@ -402,9 +403,7 @@ export const getReqLayoutUserSummary = cache(
             FROM "ClassMaterialOrder" o
             LEFT JOIN "Class" c1 ON c1."id" = o."classId"
             LEFT JOIN "Class" c2 ON c2."id" = o."extraClassId"
-            WHERE o."status" IN ('PENDING', 'CONFIRMED')
-              AND o."approvalStatus" = 'PENDING'
-              AND NOT EXISTS (SELECT 1 FROM "ToeicOrder" t WHERE t."orderId" = o."id")
+            WHERE ${ACTIONABLE_PENDING_ORDER_COND_SQL}
               AND (c1."teacherId" = ${userId} OR c2."teacherId" = ${userId})
           ) AS "teacherOrderCount",
           (
@@ -412,9 +411,7 @@ export const getReqLayoutUserSummary = cache(
             FROM "ClassEnrollment" ce
             INNER JOIN "Class" c ON c."id" = ce."classId"
             INNER JOIN "User" u ON u."id" = ce."studentId"
-            WHERE ce."approvalStatus" = 'PENDING'
-              AND u."isTestAccount" = false
-              AND u."deletedAt" IS NULL
+            WHERE ${STANDALONE_PENDING_ENROLLMENT_COND_SQL}
               AND c."teacherId" = ${userId}
           ) AS "pendingEnrollments",
           (

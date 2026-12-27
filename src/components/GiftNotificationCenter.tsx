@@ -329,7 +329,7 @@ export function GiftNotificationCenter({
     <div
       aria-live="assertive"
       data-testid="gift-notification-center"
-      className="no-print pointer-events-none fixed top-[4.25rem] left-1/2 z-[80] flex max-h-[calc(100vh-5rem)] w-[calc(100vw-1.5rem)] max-w-md -translate-x-1/2 flex-col gap-2.5 overflow-x-hidden overflow-y-auto p-1 sm:top-[4.5rem] sm:left-auto sm:right-4 sm:translate-x-0"
+      className="no-print pointer-events-none fixed top-[4.25rem] left-1/2 z-[80] flex max-h-[calc(100vh-5rem)] w-[calc(100vw-1.5rem)] max-w-sm -translate-x-1/2 flex-col gap-2.5 overflow-x-hidden overflow-y-auto p-1 sm:top-[4.5rem] sm:left-auto sm:right-4 sm:w-[24rem] sm:max-w-[24rem] sm:translate-x-0"
     >
       <AnimatePresence initial={false}>
         {items.map((item) => {
@@ -344,8 +344,11 @@ export function GiftNotificationCenter({
             item.type === "CLASS_REMOVED";
           const isGoldTone =
             item.type === "PREMIUM_GRANTED" || item.type === "ADMIN_COIN_GIFT";
-          const isInfoTone =
-            !isFeedbackReply && !isAlertTone && !isGoldTone;
+          const isSuccessTone =
+            item.type === "CLASS_ENROLLED" ||
+            item.type === "ACCOUNT_UNLOCKED" ||
+            item.type === "ACCOUNT_RESTORED" ||
+            item.type === "ACCOUNT_APPROVED";
 
           const headerLabel = isFeedbackReply
             ? isTeacherReply
@@ -383,59 +386,60 @@ export function GiftNotificationCenter({
             ? "Quà từ Quản trị viên"
             : "Thông báo hệ thống";
 
-          const cardClass = isFeedbackReply
-            ? "cursor-default select-text border-rose-500 bg-gradient-to-br from-rose-50 via-white to-orange-50 ring-2 ring-rose-200/80"
-            : isAlertTone
-            ? "cursor-grab select-none touch-pan-y border-red-400 bg-gradient-to-br from-red-50 via-white to-rose-50 ring-1 ring-red-200/80 active:cursor-grabbing"
-            : isInfoTone
-            ? "cursor-grab select-none touch-pan-y border-sky-400 bg-gradient-to-br from-sky-50 via-white to-emerald-50 active:cursor-grabbing"
-            : "cursor-grab select-none touch-pan-y border-amber-400 bg-gradient-to-br from-amber-50 via-white to-yellow-50 active:cursor-grabbing";
-
-          const iconWrapClass = isFeedbackReply
-            ? "bg-rose-600 text-white"
-            : isAlertTone
-            ? "bg-red-600 text-white"
-            : isInfoTone
-            ? "bg-sky-600 text-white"
-            : "bg-amber-500 text-amber-950";
-
-          const labelToneClass = isFeedbackReply
-            ? "text-rose-700"
-            : isAlertTone
-            ? "text-red-700"
-            : isInfoTone
-            ? "text-sky-800"
-            : "text-amber-800";
-
-          const closeToneClass = isFeedbackReply
-            ? "border-rose-200 hover:bg-rose-100"
-            : isAlertTone
-            ? "border-red-200 hover:bg-red-100"
-            : isInfoTone
-            ? "border-sky-200 hover:bg-sky-100"
-            : "border-amber-200 hover:bg-amber-100";
+          const tone =
+            isFeedbackReply || isAlertTone
+              ? {
+                  border: "border-rose-200",
+                  bar: "bg-rose-500",
+                  iconWrap: "border-rose-200/80 bg-rose-50 text-rose-600",
+                  label: "text-rose-700",
+                  btn: "bg-rose-600 hover:bg-rose-700",
+                }
+              : isGoldTone
+              ? {
+                  border: "border-amber-200",
+                  bar: "bg-amber-400",
+                  iconWrap: "border-amber-200/80 bg-amber-50 text-amber-600",
+                  label: "text-amber-700",
+                  btn: "bg-amber-600 hover:bg-amber-700",
+                }
+              : isSuccessTone
+              ? {
+                  border: "border-emerald-200",
+                  bar: "bg-emerald-500",
+                  iconWrap: "border-emerald-200/80 bg-emerald-50 text-emerald-600",
+                  label: "text-emerald-700",
+                  btn: "bg-emerald-600 hover:bg-emerald-700",
+                }
+              : {
+                  border: "border-blue-200",
+                  bar: "bg-blue-600",
+                  iconWrap: "border-blue-200/80 bg-blue-50 text-blue-700",
+                  label: "text-blue-700",
+                  btn: "bg-blue-700 hover:bg-blue-800",
+                };
 
           const renderIcon = () => {
-            if (isFeedbackReply) return <MessageSquareCheck className="h-5 w-5" />;
-            if (item.type === "ADMIN_ANTI_CHEAT_LOCK") return <ShieldAlert className="h-5 w-5" />;
-            if (item.type === "ACCOUNT_LOCKED") return <Lock className="h-5 w-5" />;
-            if (item.type === "ACCOUNT_DELETED_TRASH") return <Trash2 className="h-5 w-5" />;
-            if (item.type === "PREMIUM_GRANTED") return <Crown className="h-5 w-5" />;
+            if (isFeedbackReply) return <MessageSquareCheck className="h-4.5 w-4.5" />;
+            if (item.type === "ADMIN_ANTI_CHEAT_LOCK") return <ShieldAlert className="h-4.5 w-4.5" />;
+            if (item.type === "ACCOUNT_LOCKED") return <Lock className="h-4.5 w-4.5" />;
+            if (item.type === "ACCOUNT_DELETED_TRASH") return <Trash2 className="h-4.5 w-4.5" />;
+            if (item.type === "PREMIUM_GRANTED") return <Crown className="h-4.5 w-4.5" />;
             if (item.type === "ADMIN_PASSWORD_RESET_AUTO" || item.type === "ADMIN_PASSWORD_RESET_MISMATCH") {
-              return <KeyRound className="h-5 w-5" />;
+              return <KeyRound className="h-4.5 w-4.5" />;
             }
             if (item.type === "CLASS_ENROLLED" || item.type === "ADMIN_GOOGLE_FORM_ADD_CLASS") {
-              return <BookOpenCheck className="h-5 w-5" />;
+              return <BookOpenCheck className="h-4.5 w-4.5" />;
             }
             if (
               item.type === "ACCOUNT_UNLOCKED" ||
               item.type === "ACCOUNT_RESTORED" ||
               item.type === "ACCOUNT_APPROVED"
             ) {
-              return <CheckCircle2 className="h-5 w-5" />;
+              return <CheckCircle2 className="h-4.5 w-4.5" />;
             }
-            if (isGoldTone) return <Gift className="h-5 w-5" />;
-            return <Bell className="h-5 w-5" />;
+            if (isGoldTone) return <Gift className="h-4.5 w-4.5" />;
+            return <Bell className="h-4.5 w-4.5" />;
           };
 
           return (
@@ -465,21 +469,26 @@ export function GiftNotificationCenter({
                       }
                     }
               }
-              initial={{ opacity: 0, y: -18, scale: 0.95 }}
+              initial={{ opacity: 0, y: -18, scale: 0.96 }}
               animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
               exit={{
                 opacity: 0,
                 x: exitDir * 360,
-                scale: 0.94,
-                transition: { duration: 0.22, ease: "easeIn" },
+                scale: 0.95,
+                transition: { duration: 0.2, ease: "easeIn" },
               }}
               transition={{ duration: 0.24, ease: UX_SPRING }}
-              whileDrag={isFeedbackReply ? undefined : { scale: 1.02 }}
-              className={`pointer-events-auto rounded-2xl border-2 p-4 shadow-2xl ${cardClass}`}
+              whileDrag={isFeedbackReply ? undefined : { scale: 1.015 }}
+              className={`pointer-events-auto relative w-full overflow-hidden rounded-2xl border bg-white shadow-xl ${
+                isFeedbackReply
+                  ? "cursor-default select-text"
+                  : "cursor-grab select-none touch-pan-y active:cursor-grabbing"
+              } ${tone.border}`}
             >
-              <div className="flex items-start gap-3">
+              <div className={`h-1 w-full ${tone.bar}`} />
+              <div className="flex items-start gap-3 p-4">
                 <div
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl shadow-sm ${iconWrapClass}`}
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${tone.iconWrap}`}
                 >
                   {renderIcon()}
                 </div>
@@ -487,9 +496,9 @@ export function GiftNotificationCenter({
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span
-                      className={`inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider ${labelToneClass}`}
+                      className={`inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide ${tone.label}`}
                     >
-                      <Sparkles className="h-3 w-3 shrink-0" />
+                      {isGoldTone && <Sparkles className="h-3 w-3 shrink-0" />}
                       {headerLabel}
                     </span>
                     <button
@@ -503,13 +512,13 @@ export function GiftNotificationCenter({
                       onClick={() => void handleDismiss(item.id, 1)}
                       aria-label="Đóng thông báo"
                       title="Đóng thông báo"
-                      className={`-mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border bg-white/95 text-slate-600 transition hover:text-slate-900 ${closeToneClass}`}
+                      className="-mr-1 -mt-1 shrink-0 rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
                     >
                       <X className="h-4 w-4" />
                     </button>
                   </div>
 
-                  <div className="text-sm font-extrabold leading-snug text-slate-900 break-words">
+                  <div className="text-sm font-bold leading-snug text-slate-900 break-words">
                     {item.title}
                   </div>
 
@@ -517,31 +526,23 @@ export function GiftNotificationCenter({
                     typeof item.amountCoins === "number" &&
                     item.amountCoins > 0 && (
                       <div className="pt-0.5">
-                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-xs font-extrabold text-amber-900">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-800">
                           <Coins className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                           +{item.amountCoins.toLocaleString("vi-VN")} Xu Chăm
                         </span>
                       </div>
                     )}
 
-                  <p className="text-xs leading-relaxed text-slate-700 break-words">
+                  <p className="text-xs leading-relaxed text-slate-600 break-words">
                     {item.message}
                   </p>
 
                   {item.note && (
                     <div
                       data-testid="notification-reply-content"
-                      className={`max-h-40 overflow-y-auto rounded-xl border bg-white/95 px-3 py-2 text-xs leading-relaxed text-slate-800 whitespace-pre-line break-words ${
-                        isFeedbackReply
-                          ? "border-rose-200"
-                          : "border-amber-200"
-                      }`}
+                      className="max-h-36 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/80 px-3 py-2 text-xs leading-relaxed text-slate-700 whitespace-pre-line break-words"
                     >
-                      <span
-                        className={`font-bold ${
-                          isFeedbackReply ? "text-rose-700" : "text-amber-800"
-                        }`}
-                      >
+                      <span className={`font-semibold ${tone.label}`}>
                         {isFeedbackReply ? "Nội dung phản hồi: " : "Lời nhắn: "}
                       </span>
                       <span>{item.note}</span>
@@ -555,7 +556,7 @@ export function GiftNotificationCenter({
                         data-testid="feedback-reply-view-now-btn"
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={() => handleOpenFeedbackAction(item)}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-rose-700 active:scale-[0.97]"
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white transition active:scale-[0.97] ${tone.btn}`}
                       >
                         <span>Xem phản hồi</span>
                         <ArrowRight className="h-3.5 w-3.5" />
@@ -569,13 +570,7 @@ export function GiftNotificationCenter({
                         onClick={() => {
                           router.push(item.actionUrl!);
                         }}
-                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-sm transition active:scale-[0.97] ${
-                          isAlertTone
-                            ? "bg-red-600 hover:bg-red-700"
-                            : isInfoTone
-                            ? "bg-sky-600 hover:bg-sky-700"
-                            : "bg-amber-600 hover:bg-amber-700"
-                        }`}
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-white transition active:scale-[0.97] ${tone.btn}`}
                       >
                         <span>Xem chi tiết</span>
                         <ArrowRight className="h-3.5 w-3.5" />
@@ -583,11 +578,11 @@ export function GiftNotificationCenter({
                     </div>
                   ) : null}
 
-                  <div className="pt-0.5 text-[11px] font-medium text-slate-500">
-                    {isFeedbackReply
-                      ? "Thông báo chỉ đóng khi bạn bấm nút X."
-                      : "Vuốt sang trái/phải hoặc bấm ✕ để tắt thông báo"}
-                  </div>
+                  {isFeedbackReply && (
+                    <div className="pt-0.5 text-[11px] text-slate-500">
+                      Thông báo chỉ đóng khi bạn bấm nút X.
+                    </div>
+                  )}
                 </div>
               </div>
             </motion.div>

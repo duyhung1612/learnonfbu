@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Prisma } from "@prisma/client";
 import {
   Award,
   BookOpenCheck,
@@ -9,6 +10,10 @@ import {
   Trophy,
 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
+import {
+  ACTIONABLE_PENDING_ORDER_COND_SQL,
+  STANDALONE_PENDING_ENROLLMENT_COND_SQL,
+} from "@/lib/pending-orders-sql";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { PageFadeIn } from "@/components/MotionPrimitives";
@@ -89,13 +94,16 @@ export default async function TeacherDashboardPage() {
   const now = new Date();
   const in72h = new Date(now.getTime() + 1000 * 60 * 60 * 72);
 
+  const teacherOrderScopeSql = isAdmin
+    ? Prisma.empty
+    : Prisma.sql`AND (c1."teacherId" = ${user.id} OR c2."teacherId" = ${user.id})`;
+
   const [
     totalExamsCount,
     closingSoonCount,
     defaultRange,
     studentCounts,
-    pendingOrdersCount,
-    pendingOrders,
+    pendingOrdersActionableRows,
     recentConfirmedOrders,
     pendingApprovalCounts,
     testSummary,
@@ -133,42 +141,16 @@ export default async function TeacherDashboardPage() {
             return { activeCount, pendingCount, lockedCount };
           })
       : getCachedStudentStatusCounts(),
-    prisma.classMaterialOrder
-      .count({
-        where: {
-          approvalStatus: "PENDING",
-          status: { in: ["PENDING", "CONFIRMED"] },
-          toeicOrder: { is: null },
-          ...teacherOrderScope,
-        },
-      })
-      .catch(() => 0),
-    prisma.classMaterialOrder
-      .findMany({
-        where: {
-          approvalStatus: "PENDING",
-          status: { in: ["PENDING", "CONFIRMED"] },
-          toeicOrder: { is: null },
-          ...teacherOrderScope,
-        },
-        orderBy: [{ paymentConfirmed: "desc" }, { createdAt: "desc" }],
-        take: 10,
-        select: {
-          id: true,
-          orderCode: true,
-          classId: true,
-          extraClassId: true,
-          buyerName: true,
-          buyerContact: true,
-          studentCode: true,
-          amountVnd: true,
-          paymentConfirmed: true,
-          billFileKey: true,
-          createdAt: true,
-          class: { select: { code: true, name: true, teacherId: true } },
-          extraClass: { select: { code: true, teacherId: true } },
-        },
-      })
+    prisma
+      .$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT o."id"
+        FROM "ClassMaterialOrder" o
+        LEFT JOIN "Class" c1 ON c1."id" = o."classId"
+        LEFT JOIN "Class" c2 ON c2."id" = o."extraClassId"
+        WHERE ${ACTIONABLE_PENDING_ORDER_COND_SQL}
+          ${teacherOrderScopeSql}
+        ORDER BY o."paymentConfirmed" DESC, o."createdAt" DESC
+      `)
       .catch(() => []),
     prisma.classMaterialOrder
       .findMany({
@@ -203,33 +185,62 @@ export default async function TeacherDashboardPage() {
           where: {
             role: "STUDENT",
             status: "PENDING",
+            isTestAccount: false,
+            deletedAt: null,
             ...(isAdmin
               ? {}
               : { enrollments: { some: { class: { teacherId: user.id } } } }),
           },
         })
         .catch(() => 0),
-      prisma.classEnrollment
-        .count({
-          where: {
-            approvalStatus: "PENDING",
-            ...(isAdmin ? {} : { class: { teacherId: user.id } }),
-          },
-        })
-        .catch(() => 0),
-      prisma.classMaterialOrder
-        .count({
-          where: {
-            approvalStatus: "PENDING",
-            status: { in: ["PENDING", "CONFIRMED"] },
-            toeicOrder: { is: null },
-            ...teacherOrderScope,
-          },
-        })
+      prisma
+        .$queryRaw<Array<{ cnt: number }>>(Prisma.sql`
+          SELECT COUNT(*)::int AS "cnt"
+          FROM "ClassEnrollment" ce
+          INNER JOIN "Class" c ON c."id" = ce."classId"
+          INNER JOIN "User" u ON u."id" = ce."studentId"
+          WHERE ${STANDALONE_PENDING_ENROLLMENT_COND_SQL}
+            ${isAdmin ? Prisma.empty : Prisma.sql`AND c."teacherId" = ${user.id}`}
+        `)
+        .then((r) => Number(r[0]?.cnt) || 0)
         .catch(() => 0),
     ]),
     isAdmin ? getTestAccountStatsSummaryRealtime() : getTestAccountStatsSummary(),
   ]);
+
+  const pendingOrdersCount = pendingOrdersActionableRows.length;
+  const topPendingOrderIds = pendingOrdersActionableRows
+    .slice(0, 10)
+    .map((r) => r.id);
+  const pendingOrders =
+    topPendingOrderIds.length > 0
+      ? await prisma.classMaterialOrder
+          .findMany({
+            where: { id: { in: topPendingOrderIds } },
+            orderBy: [{ paymentConfirmed: "desc" }, { createdAt: "desc" }],
+            select: {
+              id: true,
+              orderCode: true,
+              classId: true,
+              extraClassId: true,
+              buyerName: true,
+              buyerContact: true,
+              studentCode: true,
+              amountVnd: true,
+              paymentConfirmed: true,
+              billFileKey: true,
+              createdAt: true,
+              class: { select: { code: true, name: true, teacherId: true } },
+              extraClass: { select: { code: true, teacherId: true } },
+            },
+          })
+          .catch(() => [])
+      : [];
+  const fullPendingApprovalCounts = [
+    pendingApprovalCounts[0],
+    pendingApprovalCounts[1],
+    pendingOrdersCount,
+  ] as const;
 
   const studentCount = studentCounts.activeCount;
   const submitted7dCount = defaultRange.submissions.total;
@@ -310,18 +321,33 @@ export default async function TeacherDashboardPage() {
             </Link>
           </div>
 
-          {pendingApprovalCounts[0] +
-            pendingApprovalCounts[1] +
-            pendingApprovalCounts[2] >
+          {fullPendingApprovalCounts[0] +
+            fullPendingApprovalCounts[1] +
+            fullPendingApprovalCounts[2] >
             0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
               <div>
-                Có <strong>{pendingApprovalCounts[0]} tài khoản</strong> ·{" "}
-                <strong>{pendingApprovalCounts[1]} yêu cầu vào lớp</strong> ·{" "}
-                <strong>{pendingApprovalCounts[2]} đơn chờ duyệt</strong> thuộc phạm vi bạn phụ trách.
+                Có <strong>{fullPendingApprovalCounts[0]} tài khoản</strong>
+                {fullPendingApprovalCounts[1] > 0 && (
+                  <>
+                    {" "}
+                    ·{" "}
+                    <strong>
+                      {fullPendingApprovalCounts[1]} yêu cầu vào lớp
+                    </strong>
+                  </>
+                )}
+                {fullPendingApprovalCounts[2] > 0 && (
+                  <>
+                    {" "}
+                    ·{" "}
+                    <strong>{fullPendingApprovalCounts[2]} đơn chờ duyệt</strong>
+                  </>
+                )}{" "}
+                thuộc phạm vi bạn phụ trách.
               </div>
               <div className="flex flex-wrap gap-2">
-                {pendingApprovalCounts[0] > 0 && (
+                {fullPendingApprovalCounts[0] > 0 && (
                   <Link
                     href={
                       isAdmin
@@ -333,7 +359,8 @@ export default async function TeacherDashboardPage() {
                     Duyệt tài khoản →
                   </Link>
                 )}
-                {pendingApprovalCounts[1] + pendingApprovalCounts[2] > 0 && (
+                {fullPendingApprovalCounts[1] + fullPendingApprovalCounts[2] >
+                  0 && (
                   <Link
                     href="/teacher/classes"
                     className="rounded-xl border border-amber-400 bg-white px-4 py-2 text-xs font-semibold text-amber-900 hover:bg-amber-100"

@@ -44,6 +44,7 @@ export default async function TeacherClassesPage({
     allStudents,
     availableExamsRaw,
     testSummary,
+    allPendingOrdersForManaged,
   ] =
     await Promise.all([
       prisma.class.findMany({
@@ -118,6 +119,7 @@ export default async function TeacherClassesPage({
             gatewayTxId: true,
             reviewedById: true,
             createdAt: true,
+            extraClassId: true,
             extraClass: { select: { code: true } },
             user: {
               select: {
@@ -152,6 +154,7 @@ export default async function TeacherClassesPage({
             gatewayTxId: true,
             reviewedById: true,
             createdAt: true,
+            extraClassId: true,
             class: { select: { id: true, code: true } },
             user: {
               select: {
@@ -235,6 +238,54 @@ export default async function TeacherClassesPage({
       },
     }),
     user.role === "ADMIN" ? getTestAccountStatsSummaryRealtime() : getTestAccountStatsSummary(),
+    prisma.classMaterialOrder.findMany({
+      where: {
+        approvalStatus: "PENDING",
+        status: { in: ["PENDING", "CONFIRMED"] },
+        toeicOrder: { is: null },
+        ...(user.role === "ADMIN"
+          ? {}
+          : {
+              OR: [
+                { class: { teacherId: user.id } },
+                { extraClass: { teacherId: user.id } },
+              ],
+            }),
+      },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        orderCode: true,
+        orderType: true,
+        paymentProvider: true,
+        classId: true,
+        extraClassId: true,
+        buyerName: true,
+        buyerContact: true,
+        studentCode: true,
+        note: true,
+        amountVnd: true,
+        paymentConfirmed: true,
+        billFileKey: true,
+        enrolledAt: true,
+        status: true,
+        approvalStatus: true,
+        rejectionReason: true,
+        gatewayTxId: true,
+        reviewedById: true,
+        createdAt: true,
+        class: { select: { id: true, code: true } },
+        extraClass: { select: { code: true } },
+        user: {
+          select: {
+            username: true,
+            role: true,
+            status: true,
+            registrationSource: true,
+          },
+        },
+      },
+    }),
   ]);
 
   const managedClasses = classes.filter((c) => canUserManageClass(user, c));
@@ -274,10 +325,46 @@ export default async function TeacherClassesPage({
       classExamRealCounts.set(key, (classExamRealCounts.get(key) ?? 0) + cnt);
     }
   }
-  const allMaterialOrders = managedClasses.flatMap((c) => [
-    ...c.materialOrders,
-    ...c.bundleExtraOrders,
-  ]);
+  const mergedClassOrdersMap = new Map<
+    string,
+    {
+      materialOrders: typeof classes[number]["materialOrders"];
+      bundleExtraOrders: typeof classes[number]["bundleExtraOrders"];
+    }
+  >();
+  for (const cls of managedClasses) {
+    const baseMaterial = [...cls.materialOrders];
+    const baseMaterialIds = new Set(baseMaterial.map((o) => o.id));
+    const baseExtra = [...cls.bundleExtraOrders];
+    const baseExtraIds = new Set(baseExtra.map((o) => o.id));
+    for (const po of allPendingOrdersForManaged) {
+      if (po.classId === cls.id && !baseMaterialIds.has(po.id)) {
+        baseMaterial.push(po);
+        baseMaterialIds.add(po.id);
+      } else if (po.extraClassId === cls.id && !baseExtraIds.has(po.id)) {
+        baseExtra.push(po);
+        baseExtraIds.add(po.id);
+      }
+    }
+    mergedClassOrdersMap.set(cls.id, {
+      materialOrders: baseMaterial,
+      bundleExtraOrders: baseExtra,
+    });
+  }
+
+  const allMaterialOrders = managedClasses.flatMap((c) => {
+    const merged = mergedClassOrdersMap.get(c.id);
+    return merged
+      ? [...merged.materialOrders, ...merged.bundleExtraOrders]
+      : [...c.materialOrders, ...c.bundleExtraOrders];
+  });
+  const enrolledUsernamesByClassId = new Map<string, Set<string>>();
+  for (const c of classes) {
+    enrolledUsernamesByClassId.set(
+      c.id,
+      new Set(c.enrollments.map((e) => e.student.username.trim().toUpperCase()))
+    );
+  }
   const buyerNameLookup = await buildBuyerNameEmailLookup(
     prisma,
     allMaterialOrders
@@ -334,19 +421,38 @@ export default async function TeacherClassesPage({
   const formattedClasses = classes.map((cls) => {
     const canManageCls = canUserManageClass(user, cls);
     const students = canManageCls ? mapAndSortClassStudents(cls.enrollments) : [];
-    const enrolledUsernames = new Set(
-      cls.enrollments.map((e) => e.student.username.trim().toUpperCase())
-    );
-    const isOrderStudentEnrolled = (o: {
-      studentCode: string | null;
-      user: { username: string; role: string } | null;
-    }) => {
-      if (o.user && o.user.role !== "STUDENT") return false;
-      const uName = o.user?.username?.trim().toUpperCase();
-      if (uName && enrolledUsernames.has(uName)) return true;
+    const mergedOrders = mergedClassOrdersMap.get(cls.id) ?? {
+      materialOrders: cls.materialOrders,
+      bundleExtraOrders: cls.bundleExtraOrders,
+    };
+    const isEnrolledInClass = (
+      targetClassId: string,
+      o: {
+        studentCode: string | null;
+        user: { username: string; role: string } | null;
+      }
+    ) => {
+      const set = enrolledUsernamesByClassId.get(targetClassId);
+      if (!set) return false;
+      if (o.user && o.user.role === "STUDENT") {
+        const uName = o.user.username.trim().toUpperCase();
+        if (uName && set.has(uName)) return true;
+      }
       const sCode = o.studentCode?.trim().toUpperCase();
-      if (sCode && enrolledUsernames.has(sCode)) return true;
+      if (sCode && set.has(sCode)) return true;
       return false;
+    };
+    const isOrderStudentEnrolled = (
+      o: {
+        studentCode: string | null;
+        user: { username: string; role: string } | null;
+      },
+      primaryClassId: string,
+      extraClassId: string | null | undefined
+    ) => {
+      if (!isEnrolledInClass(primaryClassId, o)) return false;
+      if (extraClassId && !isEnrolledInClass(extraClassId, o)) return false;
+      return true;
     };
     const exams = canManageCls
       ? cls.examAssignments.map(({ exam }) => {
@@ -411,7 +517,7 @@ export default async function TeacherClassesPage({
       })),
       materialOrders: canManageCls
         ? [
-            ...cls.materialOrders.map((o) => ({
+            ...mergedOrders.materialOrders.map((o) => ({
               id: o.id,
               orderCode: o.orderCode,
               orderType: o.orderType,
@@ -437,7 +543,11 @@ export default async function TeacherClassesPage({
               approvalStatus: o.approvalStatus,
               rejectionReason: o.rejectionReason ?? null,
               userRole: o.user?.role ?? null,
-              isStudentEnrolled: isOrderStudentEnrolled(o),
+              isStudentEnrolled: isOrderStudentEnrolled(
+                o,
+                cls.id,
+                o.extraClassId
+              ),
               siblingConfirmedOrderCodes:
                 o.status === "CANCELLED" || o.approvalStatus === "REJECTED"
                   ? findSiblingConfirmedCodes(cls.id, o)
@@ -445,9 +555,9 @@ export default async function TeacherClassesPage({
               ...resolveOrderSourceMeta(o),
               createdAt: o.createdAt.toISOString(),
             })),
-            ...cls.bundleExtraOrders
+            ...mergedOrders.bundleExtraOrders
               .filter(
-                (bo) => !cls.materialOrders.some((mo) => mo.id === bo.id)
+                (bo) => !mergedOrders.materialOrders.some((mo) => mo.id === bo.id)
               )
               .map((o) => ({
                 id: o.id,
@@ -475,7 +585,11 @@ export default async function TeacherClassesPage({
                 approvalStatus: o.approvalStatus,
                 rejectionReason: o.rejectionReason ?? null,
                 userRole: o.user?.role ?? null,
-                isStudentEnrolled: isOrderStudentEnrolled(o),
+                isStudentEnrolled: isOrderStudentEnrolled(
+                  o,
+                  o.class.id,
+                  o.extraClassId ?? cls.id
+                ),
                 siblingConfirmedOrderCodes:
                   o.status === "CANCELLED" || o.approvalStatus === "REJECTED"
                     ? findSiblingConfirmedCodes(cls.id, o)

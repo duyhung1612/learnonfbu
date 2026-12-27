@@ -20,6 +20,10 @@ import { loadAdminDashboardRangeData } from "@/lib/admin-dashboard-server";
 import { getTestAccountStatsSummaryRealtime } from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import { AdminRecentLogsSection } from "@/components/AdminRecentLogsSection";
+import {
+  ACTIONABLE_PENDING_ORDER_COND_SQL,
+  STANDALONE_PENDING_ENROLLMENT_COND_SQL,
+} from "@/lib/pending-orders-sql";
 
 export const dynamic = "force-dynamic";
 
@@ -106,8 +110,17 @@ export default async function AdminDashboardPage() {
         }>
       >(Prisma.sql`
         SELECT
-          (SELECT COUNT(*)::int FROM "ClassEnrollment" WHERE "approvalStatus" = 'PENDING') AS "pendingEnrollments",
-          (SELECT COUNT(*)::int FROM "ClassMaterialOrder" WHERE "approvalStatus" = 'PENDING' AND "status" <> 'CANCELLED') AS "pendingApprovalOrders"
+          (
+            SELECT COUNT(*)::int
+            FROM "ClassEnrollment" ce
+            INNER JOIN "User" u ON u."id" = ce."studentId"
+            WHERE ${STANDALONE_PENDING_ENROLLMENT_COND_SQL}
+          ) AS "pendingEnrollments",
+          (
+            SELECT COUNT(*)::int
+            FROM "ClassMaterialOrder" o
+            WHERE ${ACTIONABLE_PENDING_ORDER_COND_SQL}
+          ) AS "pendingApprovalOrders"
       `)
       .catch(() => [
         {

@@ -15,18 +15,23 @@ import {
   AlertTriangle,
   ArrowRight,
   Bell,
+  BookOpenCheck,
   Check,
   CheckCircle2,
+  ChevronRight,
   Clock,
+  Crown,
   ExternalLink,
   Headphones,
   KeyRound,
+  Lock,
   Megaphone,
   MessageSquare,
   Pin,
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
+  Trash2,
   UserPlus,
   Users,
   X,
@@ -995,39 +1000,98 @@ export function NotificationBellButton() {
   const getActionToneClasses = (tone: BellActionItem["tone"]) => {
     if (tone === "rose") {
       return {
-        row: "bg-rose-50/70 hover:bg-rose-100/70",
-        icon: "bg-rose-600 text-white",
-        title: "text-rose-950",
-        desc: "text-rose-800/90",
-        pill: "bg-rose-600 text-white",
+        icon: "border-rose-200/80 bg-rose-50 text-rose-600",
+        pill: "border-rose-200 bg-rose-50 text-rose-700",
       };
     }
-    if (tone === "indigo") {
+    if (tone === "amber") {
       return {
-        row: "bg-indigo-50/70 hover:bg-indigo-100/70",
-        icon: "bg-indigo-600 text-white",
-        title: "text-indigo-950",
-        desc: "text-indigo-800/90",
-        pill: "bg-indigo-600 text-white",
-      };
-    }
-    if (tone === "blue") {
-      return {
-        row: "bg-blue-50/70 hover:bg-blue-100/70",
-        icon: "bg-blue-700 text-white",
-        title: "text-blue-950",
-        desc: "text-blue-900/90",
-        pill: "bg-blue-700 text-white",
+        icon: "border-amber-200/80 bg-amber-50 text-amber-700",
+        pill: "border-amber-200 bg-amber-50 text-amber-800",
       };
     }
     return {
-      row: "bg-amber-50/80 hover:bg-amber-100/80",
-      icon: "bg-amber-600 text-white",
-      title: "text-amber-950",
-      desc: "text-amber-900/90",
-      pill: "bg-amber-600 text-white",
+      icon: "border-blue-200/80 bg-blue-50 text-blue-700",
+      pill: "border-blue-200 bg-blue-50 text-blue-700",
     };
   };
+
+  const renderUserNotifMeta = (type: string) => {
+    if (type === "ADMIN_ANTI_CHEAT_LOCK") {
+      return {
+        icon: <ShieldAlert className="h-4 w-4" />,
+        box: "border-rose-200/80 bg-rose-50 text-rose-600",
+      };
+    }
+    if (type === "ACCOUNT_LOCKED") {
+      return {
+        icon: <Lock className="h-4 w-4" />,
+        box: "border-rose-200/80 bg-rose-50 text-rose-600",
+      };
+    }
+    if (type === "ACCOUNT_DELETED_TRASH" || type === "CLASS_REMOVED") {
+      return {
+        icon: <Trash2 className="h-4 w-4" />,
+        box: "border-rose-200/80 bg-rose-50 text-rose-600",
+      };
+    }
+    if (type === "PREMIUM_GRANTED") {
+      return {
+        icon: <Crown className="h-4 w-4" />,
+        box: "border-amber-200/80 bg-amber-50 text-amber-600",
+      };
+    }
+    if (type === "ADMIN_COIN_GIFT") {
+      return {
+        icon: <Bell className="h-4 w-4" />,
+        box: "border-amber-200/80 bg-amber-50 text-amber-600",
+      };
+    }
+    if (
+      type === "ADMIN_PASSWORD_RESET_AUTO" ||
+      type === "ADMIN_PASSWORD_RESET_MISMATCH"
+    ) {
+      return {
+        icon: <KeyRound className="h-4 w-4" />,
+        box: "border-blue-200/80 bg-blue-50 text-blue-700",
+      };
+    }
+    if (
+      type === "CLASS_ENROLLED" ||
+      type === "ADMIN_GOOGLE_FORM_ADD_CLASS"
+    ) {
+      return {
+        icon: <BookOpenCheck className="h-4 w-4" />,
+        box: "border-emerald-200/80 bg-emerald-50 text-emerald-600",
+      };
+    }
+    if (
+      type === "ACCOUNT_UNLOCKED" ||
+      type === "ACCOUNT_RESTORED" ||
+      type === "ACCOUNT_APPROVED"
+    ) {
+      return {
+        icon: <CheckCircle2 className="h-4 w-4" />,
+        box: "border-emerald-200/80 bg-emerald-50 text-emerald-600",
+      };
+    }
+    return {
+      icon: <Bell className="h-4 w-4" />,
+      box: "border-blue-200/80 bg-blue-50 text-blue-700",
+    };
+  };
+
+  const hasActionGroup =
+    ctx.actionItems.length > 0 ||
+    ctx.needsProfileCheck ||
+    ctx.unreadFeedbackReplyCount > 0;
+  const hasUserGroup = ctx.userNotifications.length > 0;
+  const hasAnnouncementGroup = ctx.items.length > 0;
+  const groupCount =
+    (hasActionGroup ? 1 : 0) +
+    (hasUserGroup ? 1 : 0) +
+    (hasAnnouncementGroup ? 1 : 0);
+  const showSectionHeaders = groupCount > 1;
 
   return (
     <div ref={containerRef} className="relative shrink-0">
@@ -1070,12 +1134,12 @@ export function NotificationBellButton() {
           data-testid="notification-bell-panel"
           role="dialog"
           aria-label="Danh sách thông báo"
-          className="fbu-popover fixed left-3 right-3 top-[4.15rem] z-[72] max-h-[min(75dvh,32rem)] overflow-hidden overscroll-contain rounded-2xl border border-slate-200 bg-white shadow-2xl sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[23rem]"
+          className="fbu-popover fixed left-3 right-3 top-[4.15rem] z-[72] max-h-[min(75dvh,32rem)] overflow-hidden overscroll-contain rounded-2xl border border-slate-200 bg-white shadow-xl sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[24rem]"
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
             <div className="flex items-center gap-2 min-w-0">
               <Bell className="h-4 w-4 shrink-0 text-blue-700" />
-              <span className="truncate text-sm font-extrabold text-slate-900">
+              <span className="truncate text-sm font-bold text-slate-900">
                 Thông báo
               </span>
               {totalBadge > 0 && (
@@ -1088,13 +1152,19 @@ export function NotificationBellButton() {
               type="button"
               onClick={() => ctx.setBellOpen(false)}
               aria-label="Đóng danh sách thông báo"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
           <div className="max-h-[calc(min(75dvh,32rem)-3.5rem)] overflow-y-auto divide-y divide-slate-100">
+            {hasActionGroup && showSectionHeaders && (
+              <div className="bg-slate-50/80 px-4 py-1.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                Cần xử lý
+              </div>
+            )}
+
             {ctx.actionItems.map((action) => {
               const tone = getActionToneClasses(action.tone);
               return (
@@ -1103,25 +1173,28 @@ export function NotificationBellButton() {
                   href={action.href}
                   data-testid={`notification-bell-action-${action.id}`}
                   onClick={() => ctx.setBellOpen(false)}
-                  className={`flex items-start gap-2.5 px-4 py-3 transition ${tone.row}`}
+                  className="flex items-start gap-3 bg-white px-4 py-3 transition-colors hover:bg-slate-50"
                 >
                   <span
-                    className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${tone.icon}`}
+                    className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${tone.icon}`}
                   >
                     {renderActionIcon(action.kind)}
                   </span>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-start justify-between gap-2">
-                      <span className={`text-xs font-extrabold leading-snug break-words ${tone.title}`}>
+                      <span className="text-xs font-bold leading-snug text-slate-900 break-words">
                         {action.title}
                       </span>
-                      <span
-                        className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none tabular-nums ${tone.pill}`}
-                      >
-                        {action.count > 99 ? "99+" : action.count}
-                      </span>
+                      <div className="flex shrink-0 items-center gap-1 pt-0.5">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold leading-none tabular-nums ${tone.pill}`}
+                        >
+                          {action.count > 99 ? "99+" : action.count}
+                        </span>
+                        <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                      </div>
                     </div>
-                    <p className={`text-[11.5px] leading-snug break-words ${tone.desc}`}>
+                    <p className="text-[11.5px] leading-relaxed text-slate-600 break-words">
                       {action.description}
                     </p>
                   </div>
@@ -1137,19 +1210,19 @@ export function NotificationBellButton() {
                     : "/profile?review=1#personal-info-section"
                 }
                 onClick={() => ctx.setBellOpen(false)}
-                className="flex items-start gap-2.5 bg-blue-50/70 px-4 py-3 transition hover:bg-blue-100/70"
+                className="flex items-start gap-3 bg-white px-4 py-3 transition-colors hover:bg-slate-50"
               >
-                <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-700 text-white">
+                <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-blue-200/80 bg-blue-50 text-blue-700">
                   <ShieldCheck className="h-4 w-4" />
                 </span>
                 <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-extrabold text-blue-950">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900">
                       Kiểm tra thông tin cá nhân
                     </span>
                     <span className="h-2 w-2 shrink-0 rounded-full bg-red-600" />
                   </div>
-                  <p className="text-[11.5px] leading-snug text-blue-900/90">
+                  <p className="text-[11.5px] leading-relaxed text-slate-600">
                     Vui lòng vào trang cá nhân để xác nhận họ tên, Gmail, ngành
                     học và SĐT Zalo.
                   </p>
@@ -1161,53 +1234,49 @@ export function NotificationBellButton() {
               <Link
                 href="/feedback"
                 onClick={() => ctx.setBellOpen(false)}
-                className="flex items-start gap-2.5 bg-rose-50/60 px-4 py-3 transition hover:bg-rose-100/60"
+                className="flex items-start gap-3 bg-white px-4 py-3 transition-colors hover:bg-slate-50"
               >
-                <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-600 text-white">
+                <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-rose-200/80 bg-rose-50 text-rose-600">
                   <MessageSquare className="h-4 w-4" />
                 </span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-extrabold text-rose-900">
-                    Có {ctx.unreadFeedbackReplyCount} phản hồi góp ý mới
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-900">
+                      Có {ctx.unreadFeedbackReplyCount} phản hồi góp ý mới
+                    </span>
+                    <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
                   </div>
-                  <div className="text-[11.5px] text-rose-800/90">
+                  <p className="text-[11.5px] leading-relaxed text-slate-600">
                     Bấm để xem trả lời từ Giáo viên / Quản trị viên.
-                  </div>
+                  </p>
                 </div>
               </Link>
             )}
 
+            {hasUserGroup && showSectionHeaders && (
+              <div className="bg-slate-50/80 px-4 py-1.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                Cập nhật gần đây
+              </div>
+            )}
+
             {ctx.userNotifications.map((notif) => {
-              const isAlert =
-                notif.type === "ADMIN_ANTI_CHEAT_LOCK" ||
-                notif.type === "ACCOUNT_LOCKED" ||
-                notif.type === "ACCOUNT_DELETED_TRASH" ||
-                notif.type === "CLASS_REMOVED";
-              const isGold =
-                notif.type === "PREMIUM_GRANTED" ||
-                notif.type === "ADMIN_COIN_GIFT";
+              const meta = renderUserNotifMeta(notif.type);
               const targetHref = notif.actionUrl || null;
               const content = (
                 <>
                   <span
-                    className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-                      isAlert
-                        ? "bg-red-100 text-red-700"
-                        : isGold
-                        ? "bg-amber-100 text-amber-800"
-                        : "bg-sky-100 text-sky-700"
-                    }`}
+                    className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${meta.box}`}
                   >
-                    <Bell className="h-3.5 w-3.5" />
+                    {meta.icon}
                   </span>
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-start justify-between gap-2">
-                      <span className="text-xs font-extrabold leading-snug text-slate-900 break-words">
+                      <span className="text-xs font-bold leading-snug text-slate-900 break-words">
                         {notif.title}
                       </span>
                       <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-red-600" />
                     </div>
-                    <p className="line-clamp-2 text-[11.5px] leading-snug text-slate-600 break-words">
+                    <p className="line-clamp-2 text-[11.5px] leading-relaxed text-slate-600 break-words">
                       {notif.message}
                     </p>
                     <div className="text-[10.5px] text-slate-500">
@@ -1220,7 +1289,7 @@ export function NotificationBellButton() {
                 <div
                   key={notif.id}
                   data-testid={`notification-bell-user-${notif.id}`}
-                  className="flex items-start gap-1.5 bg-sky-50/35 pr-2 transition hover:bg-slate-50"
+                  className="flex items-start gap-2 bg-blue-50/25 pr-2.5 transition-colors hover:bg-slate-50"
                 >
                   {targetHref ? (
                     <Link
@@ -1229,12 +1298,12 @@ export function NotificationBellButton() {
                         ctx.setBellOpen(false);
                         void ctx.dismissUserNotification(notif.id);
                       }}
-                      className="flex min-w-0 flex-1 items-start gap-2.5 py-3 pl-4"
+                      className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-4"
                     >
                       {content}
                     </Link>
                   ) : (
-                    <div className="flex min-w-0 flex-1 items-start gap-2.5 py-3 pl-4">
+                    <div className="flex min-w-0 flex-1 items-start gap-3 py-3 pl-4">
                       {content}
                     </div>
                   )}
@@ -1243,13 +1312,19 @@ export function NotificationBellButton() {
                     aria-label="Đánh dấu đã đọc"
                     title="Đánh dấu đã đọc"
                     onClick={() => void ctx.dismissUserNotification(notif.id)}
-                    className="mt-2.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+                    className="mt-2.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </div>
               );
             })}
+
+            {hasAnnouncementGroup && showSectionHeaders && (
+              <div className="bg-slate-50/80 px-4 py-1.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
+                Thông báo chung
+              </div>
+            )}
 
             {ctx.items.length === 0 &&
             ctx.actionItems.length === 0 &&
@@ -1269,23 +1344,23 @@ export function NotificationBellButton() {
                   type="button"
                   data-testid={`notification-bell-item-${item.id}`}
                   onClick={() => ctx.openAnnouncement(item)}
-                  className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition hover:bg-slate-50 ${
-                    item.isUnread ? "bg-blue-50/35" : "bg-white"
+                  className={`flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 ${
+                    item.isUnread ? "bg-blue-50/25" : "bg-white"
                   }`}
                 >
                   <span
-                    className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                    className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
                       item.priority === "URGENT"
-                        ? "bg-rose-100 text-rose-700"
+                        ? "border-rose-200/80 bg-rose-50 text-rose-600"
                         : item.priority === "IMPORTANT"
-                        ? "bg-amber-100 text-amber-800"
-                        : "bg-slate-100 text-blue-700"
+                        ? "border-amber-200/80 bg-amber-50 text-amber-700"
+                        : "border-slate-200 bg-slate-50 text-blue-700"
                     }`}
                   >
                     {item.isPinned ? (
-                      <Pin className="h-3.5 w-3.5" />
+                      <Pin className="h-4 w-4" />
                     ) : (
-                      <Megaphone className="h-3.5 w-3.5" />
+                      <Megaphone className="h-4 w-4" />
                     )}
                   </span>
                   <div className="min-w-0 flex-1 space-y-1">
@@ -1293,7 +1368,7 @@ export function NotificationBellButton() {
                       <span
                         className={`text-xs leading-snug break-words ${
                           item.isUnread
-                            ? "font-extrabold text-slate-900"
+                            ? "font-bold text-slate-900"
                             : "font-semibold text-slate-700"
                         }`}
                       >
@@ -1306,7 +1381,7 @@ export function NotificationBellButton() {
                         />
                       )}
                     </div>
-                    <p className="line-clamp-2 text-[11.5px] leading-snug text-slate-600 break-words">
+                    <p className="line-clamp-2 text-[11.5px] leading-relaxed text-slate-600 break-words">
                       {item.content}
                     </p>
                     <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500">

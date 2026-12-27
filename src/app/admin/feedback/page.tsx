@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import Link from "next/link";
 import { requireRole } from "@/lib/auth/session";
@@ -7,6 +8,7 @@ import { buildBuyerNameEmailLookup } from "@/lib/batch-queries";
 import { extractEmailFromContact } from "@/lib/email-utils";
 import { normalizeUsername } from "@/lib/auth/password";
 import { parseBuyerContact } from "@/lib/class-materials";
+import { ACTIONABLE_PENDING_ORDER_COND_SQL } from "@/lib/pending-orders-sql";
 import type { FeedbackItemRow } from "@/components/FeedbackManageClient";
 import {
   AdminMaterialOrderRow,
@@ -33,7 +35,15 @@ export default async function AdminFeedbackManagePage({
     searchParams,
   ]);
 
-  const [rows, orderRows, ticketRows, classes, settings, exactCountsRaw] = await Promise.all([
+  const [
+    rows,
+    recentOrderRows,
+    pendingOrderRows,
+    ticketRows,
+    classes,
+    settings,
+    exactCountsRaw,
+  ] = await Promise.all([
     prisma.feedbackReport.findMany({
       orderBy: { createdAt: "desc" },
       take: 150,
@@ -48,6 +58,27 @@ export default async function AdminFeedbackManagePage({
       where: { toeicOrder: { is: null } },
       orderBy: { createdAt: "desc" },
       take: 150,
+      include: {
+        class: { select: { id: true, code: true, name: true } },
+        extraClass: { select: { id: true, code: true, name: true } },
+        user: {
+          select: {
+            id: true,
+            username: true,
+            fullName: true,
+            status: true,
+            role: true,
+          },
+        },
+      },
+    }),
+    prisma.classMaterialOrder.findMany({
+      where: {
+        toeicOrder: { is: null },
+        approvalStatus: "PENDING",
+        status: { in: ["PENDING", "CONFIRMED"] },
+      },
+      orderBy: { createdAt: "desc" },
       include: {
         class: { select: { id: true, code: true, name: true } },
         extraClass: { select: { id: true, code: true, name: true } },
@@ -83,15 +114,24 @@ export default async function AdminFeedbackManagePage({
           newReports: number;
           toeicIssues: number;
         }>
-      >`
+      >(Prisma.sql`
         SELECT
-          (SELECT COUNT(*)::int FROM "ClassMaterialOrder" o WHERE o."approvalStatus" = 'PENDING' AND o."status" <> 'CANCELLED' AND NOT EXISTS (SELECT 1 FROM "ToeicOrder" t WHERE t."orderId" = o."id")) AS "pendingOrders",
+          (SELECT COUNT(*)::int FROM "ClassMaterialOrder" o WHERE ${ACTIONABLE_PENDING_ORDER_COND_SQL}) AS "pendingOrders",
           (SELECT COUNT(*)::int FROM "SupportMessage" WHERE "status" = 'NEW') AS "newTickets",
           (SELECT COUNT(*)::int FROM "FeedbackReport" WHERE "status" = 'NEW') AS "newReports",
           (SELECT COUNT(*)::int FROM "ToeicOrder" WHERE "toeicStatus" IN ('NEEDS_SUPPORT', 'WRONG_AMOUNT', 'EMAIL_FAILED')) AS "toeicIssues"
-      `
+      `)
       .catch(() => null),
   ]);
+
+  const orderRowsMap = new Map<string, (typeof recentOrderRows)[number]>();
+  for (const row of recentOrderRows) orderRowsMap.set(row.id, row);
+  for (const row of pendingOrderRows) {
+    if (!orderRowsMap.has(row.id)) orderRowsMap.set(row.id, row);
+  }
+  const orderRows = Array.from(orderRowsMap.values()).sort(
+    (a, b) => b.createdAt.getTime() - a.createdAt.getTime()
+  );
 
   const studentCodes = Array.from(
     new Set(
@@ -124,7 +164,7 @@ export default async function AdminFeedbackManagePage({
   const matchedUsers =
     studentOrFilters.length > 0
       ? await prisma.user.findMany({
-          where: { role: "STUDENT", OR: studentOrFilters },
+          where: { role: "STUDENT", isTestAccount: false, OR: studentOrFilters },
           select: {
             id: true,
             username: true,
@@ -132,7 +172,10 @@ export default async function AdminFeedbackManagePage({
             status: true,
             email: true,
             phone: true,
-            enrollments: { select: { classId: true } },
+            enrollments: {
+              where: { approvalStatus: "APPROVED" },
+              select: { classId: true },
+            },
           },
         })
       : [];
@@ -152,14 +195,18 @@ export default async function AdminFeedbackManagePage({
     }
   }
 
-  // Cũng kiểm tra enrollment cho order có userId trực tiếp
+  // Cũng kiểm tra enrollment APPROVED cho order có userId trực tiếp
   const directUserIds = Array.from(
     new Set(orderRows.map((o) => o.userId).filter((id): id is string => Boolean(id)))
   );
   const directEnrollments =
     directUserIds.length > 0
       ? await prisma.classEnrollment.findMany({
-          where: { studentId: { in: directUserIds } },
+          where: {
+            studentId: { in: directUserIds },
+            approvalStatus: "APPROVED",
+            student: { isTestAccount: false },
+          },
           select: { studentId: true, classId: true },
         })
       : [];
@@ -193,17 +240,32 @@ export default async function AdminFeedbackManagePage({
         : undefined) ??
       (parsedContact.phone ? matchedByPhone.get(parsedContact.phone) : undefined);
     const fallbackMatchedStudent = matchedByCode ?? matchedByContact;
+    const isStudentApprovedInClass = (
+      classId: string,
+      stu: typeof attachedStudent,
+      fallback: typeof matchedByCode
+    ) =>
+      Boolean(stu && enrollmentPairSet.has(`${stu.id}:${classId}`)) ||
+      Boolean(fallback?.enrollments.some((e) => e.classId === classId));
+
+    const alreadyInOrderClasses = (
+      stu: typeof attachedStudent,
+      fallback: typeof matchedByCode
+    ) =>
+      isStudentApprovedInClass(o.classId, stu, fallback) &&
+      (!o.extraClassId ||
+        isStudentApprovedInClass(o.extraClassId, stu, fallback));
+
     const student = attachedStudent
       ? {
           id: attachedStudent.id,
           username: attachedStudent.username,
           fullName: attachedStudent.fullName,
           status: attachedStudent.status,
-          alreadyInClass:
-            enrollmentPairSet.has(`${attachedStudent.id}:${o.classId}`) ||
-            Boolean(
-              fallbackMatchedStudent?.enrollments.some((e) => e.classId === o.classId)
-            ),
+          alreadyInClass: alreadyInOrderClasses(
+            attachedStudent,
+            matchedByCode
+          ),
         }
       : fallbackMatchedStudent
       ? {
@@ -211,9 +273,7 @@ export default async function AdminFeedbackManagePage({
           username: fallbackMatchedStudent.username,
           fullName: fallbackMatchedStudent.fullName,
           status: fallbackMatchedStudent.status,
-          alreadyInClass: fallbackMatchedStudent.enrollments.some(
-            (e) => e.classId === o.classId
-          ),
+          alreadyInClass: alreadyInOrderClasses(null, fallbackMatchedStudent),
         }
       : null;
 
