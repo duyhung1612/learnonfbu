@@ -190,12 +190,9 @@ export default async function RootLayout({
         ? {
             id: user.id,
             role: user.role,
-            fullName: user.fullName,
             username: user.username,
             email: user.email,
             phone: user.phone,
-            currentStreak: user.currentStreak ?? 0,
-            lastStudyDate: user.lastStudyDate ?? null,
             sloganEnabled: user.sloganEnabled,
             sloganMode: user.sloganMode,
             sloganTemplateId: user.sloganTemplateId,

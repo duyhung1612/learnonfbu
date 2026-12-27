@@ -283,12 +283,9 @@ export async function loadPersonalProfileViewData(params: {
     loadUserSloganSettingsBundle({
       id: dbUser.id,
       role: dbUser.role,
-      fullName: dbUser.fullName,
       username: dbUser.username,
       email: dbUser.email,
       phone: dbUser.phone,
-      currentStreak: dbUser.currentStreak,
-      lastStudyDate: dbUser.lastStudyDate,
       sloganEnabled: dbUser.sloganEnabled,
       sloganMode: dbUser.sloganMode,
       sloganTemplateId: dbUser.sloganTemplateId,

@@ -1,13 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   AnnouncementDisplayMode,
   AnnouncementFrequency,
   AnnouncementPriority,
   AnnouncementTargetType,
-  SloganAudience,
-  SloganCategory,
 } from "@prisma/client";
 import {
   AlertTriangle,
@@ -41,14 +39,13 @@ import {
   type AdminAnnouncementRow,
 } from "@/lib/announcements";
 import {
-  buildPersonalizedSlogans,
-  SLOGAN_AUDIENCE_OPTIONS,
-  SLOGAN_CATEGORY_OPTIONS,
-  SLOGAN_PLACEHOLDERS,
+  getActiveSlogansForRole,
+  type SloganListAudience,
   type SloganTemplateDTO,
 } from "@/lib/slogans";
 import { AnimatedModal } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
+import type { SloganChangeEventDetail } from "./PersonalizedSloganBar";
 
 interface ClassOption {
   id: string;
@@ -85,17 +82,6 @@ interface AnnouncementFormState {
   endsAt: string;
 }
 
-interface SloganFormState {
-  text: string;
-  category: SloganCategory;
-  audience: SloganAudience;
-  eventLabel: string;
-  startsAt: string;
-  endsAt: string;
-  isActive: boolean;
-  sortOrder: number;
-}
-
 const EMPTY_ANN_FORM: AnnouncementFormState = {
   title: "",
   content: "",
@@ -115,16 +101,21 @@ const EMPTY_ANN_FORM: AnnouncementFormState = {
   endsAt: "",
 };
 
-const EMPTY_SLOGAN_FORM: SloganFormState = {
-  text: "",
-  category: "STUDY",
-  audience: "STUDENT",
-  eventLabel: "",
-  startsAt: "",
-  endsAt: "",
-  isActive: true,
-  sortOrder: 50,
-};
+function emitAdminBarSloganSync(
+  slogans: SloganTemplateDTO[],
+  globalEnabled: boolean,
+  speedSeconds: number
+) {
+  if (typeof window === "undefined") return;
+  const teacherMessages = getActiveSlogansForRole(slogans, "ADMIN");
+  const detail: SloganChangeEventDetail = {
+    globalEnabled,
+    enabled: globalEnabled && teacherMessages.length > 0,
+    speedSeconds: Math.min(90, Math.max(12, Math.round(speedSeconds || 34))),
+    messages: teacherMessages,
+  };
+  window.dispatchEvent(new CustomEvent("fbu-slogan-change", { detail }));
+}
 
 function toDatetimeLocalValue(iso: string | null | undefined): string {
   if (!iso) return "";
@@ -204,7 +195,7 @@ export function AdminAnnouncementsClient({
   const [deleteAnnTarget, setDeleteAnnTarget] =
     useState<AdminAnnouncementRow | null>(null);
 
-  // State slogan chạy cá nhân hóa
+  // State slogan chạy ngang (2 danh sách: sinh viên & giảng viên)
   const [slogans, setSlogans] = useState<SloganTemplateDTO[]>(initialSlogans);
   const [sloganEnabled, setSloganEnabled] = useState(initialSloganEnabled);
   const [sloganSpeedSeconds, setSloganSpeedSeconds] = useState(
@@ -212,32 +203,20 @@ export function AdminAnnouncementsClient({
   );
   const [savingSloganConfig, setSavingSloganConfig] = useState(false);
 
-  const [sloganModalOpen, setSloganModalOpen] = useState(false);
+  const [newStudentText, setNewStudentText] = useState("");
+  const [newTeacherText, setNewTeacherText] = useState("");
+  const [addingAudience, setAddingAudience] =
+    useState<SloganListAudience | null>(null);
+
   const [editingSloganId, setEditingSloganId] = useState<string | null>(null);
-  const [sloganForm, setSloganForm] =
-    useState<SloganFormState>(EMPTY_SLOGAN_FORM);
+  const [editingSloganText, setEditingSloganText] = useState("");
   const [savingSlogan, setSavingSlogan] = useState(false);
   const [busySloganId, setBusySloganId] = useState<string | null>(null);
   const [deleteSloganTarget, setDeleteSloganTarget] =
     useState<SloganTemplateDTO | null>(null);
 
-  const sampleStudentSlogans = useMemo(
-    () =>
-      buildPersonalizedSlogans(slogans, {
-        isAuthenticated: true,
-        role: "STUDENT",
-        fullName: "Nguyễn Minh Anh",
-        username: "221100001",
-        courses: ["Tiếng Anh 1", "Tiếng Anh 2"],
-        currentStreak: 7,
-        completedExamsCount: 3,
-        assignedExamsCount: 5,
-        pendingExamsCount: 2,
-        dueReviewCount: 4,
-        weakAreaLabel: "Bài đọc",
-      }),
-    [slogans]
-  );
+  const studentSlogans = slogans.filter((s) => s.audience === "STUDENT");
+  const teacherSlogans = slogans.filter((s) => s.audience === "TEACHER");
 
   function openCreateAnnouncement() {
     setEditingAnnId(null);
@@ -445,16 +424,17 @@ export function AdminAnnouncementsClient({
 
   async function handleSaveSloganSettings() {
     setSavingSloganConfig(true);
+    const safeSpeed = Math.min(
+      90,
+      Math.max(12, Math.round(sloganSpeedSeconds || 34))
+    );
     try {
       const res = await fetch("/api/settings/app", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sloganEnabled,
-          sloganSpeedSeconds: Math.min(
-            90,
-            Math.max(12, Math.round(sloganSpeedSeconds || 34))
-          ),
+          sloganSpeedSeconds: safeSpeed,
         }),
       });
       const data = await res.json().catch(() => null);
@@ -462,74 +442,110 @@ export function AdminAnnouncementsClient({
         showToast(data?.error || "Không thể lưu cài đặt slogan.", "err");
         return;
       }
+      setSloganSpeedSeconds(safeSpeed);
+      emitAdminBarSloganSync(slogans, sloganEnabled, safeSpeed);
       showToast("Đã lưu cài đặt thanh slogan!", "ok");
     } finally {
       setSavingSloganConfig(false);
     }
   }
 
-  function openCreateSlogan() {
-    setEditingSloganId(null);
-    setSloganForm({
-      ...EMPTY_SLOGAN_FORM,
-      sortOrder: slogans.length + 1,
-    });
-    setSloganModalOpen(true);
-  }
-
-  function openEditSlogan(item: SloganTemplateDTO) {
-    setEditingSloganId(item.id);
-    setSloganForm({
-      text: item.text,
-      category: item.category,
-      audience: item.audience,
-      eventLabel: item.eventLabel || "",
-      startsAt: toDatetimeLocalValue(item.startsAt),
-      endsAt: toDatetimeLocalValue(item.endsAt),
-      isActive: item.isActive,
-      sortOrder: item.sortOrder,
-    });
-    setSloganModalOpen(true);
-  }
-
-  async function handleSaveSlogan(e: React.FormEvent) {
+  async function handleAddSlogan(
+    e: React.FormEvent,
+    audience: SloganListAudience
+  ) {
     e.preventDefault();
-    if (savingSlogan) return;
-    setSavingSlogan(true);
+    if (addingAudience) return;
+    const raw = audience === "STUDENT" ? newStudentText : newTeacherText;
+    const text = raw.trim();
+    if (text.length < 3) {
+      showToast("Câu slogan phải có ít nhất 3 ký tự.", "err");
+      return;
+    }
+
+    setAddingAudience(audience);
     try {
-      const payload = {
-        text: sloganForm.text.trim(),
-        category: sloganForm.category,
-        audience: sloganForm.audience,
-        eventLabel: sloganForm.eventLabel.trim() || null,
-        startsAt: fromDatetimeLocalToIso(sloganForm.startsAt),
-        endsAt: fromDatetimeLocalToIso(sloganForm.endsAt),
-        isActive: sloganForm.isActive,
-        sortOrder: Number(sloganForm.sortOrder) || 0,
-      };
-      const url = editingSloganId
-        ? `/api/admin/slogans/${encodeURIComponent(editingSloganId)}`
-        : "/api/admin/slogans";
-      const res = await fetch(url, {
-        method: editingSloganId ? "PATCH" : "POST",
+      const res = await fetch("/api/admin/slogans", {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          text,
+          audience,
+          isActive: true,
+        }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        showToast(data?.error || "Không thể lưu mẫu slogan.", "err");
+        showToast(data?.error || "Không thể thêm câu slogan.", "err");
         return;
       }
       if (data?.slogan) {
-        setSlogans((prev) => {
-          const next = editingSloganId
-            ? prev.map((s) => (s.id === editingSloganId ? data.slogan : s))
-            : [...prev, data.slogan];
-          return [...next].sort((a, b) => a.sortOrder - b.sortOrder);
-        });
+        const nextList = [...slogans, data.slogan as SloganTemplateDTO].sort(
+          (a, b) => {
+            if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+            return Date.parse(a.createdAt) - Date.parse(b.createdAt);
+          }
+        );
+        setSlogans(nextList);
+        if (audience === "TEACHER") {
+          emitAdminBarSloganSync(nextList, sloganEnabled, sloganSpeedSeconds);
+        }
       }
-      showToast(data?.message || "Đã lưu mẫu slogan!", "ok");
-      setSloganModalOpen(false);
+      if (audience === "STUDENT") {
+        setNewStudentText("");
+      } else {
+        setNewTeacherText("");
+      }
+      showToast(data?.message || "Đã thêm câu slogan!", "ok");
+    } finally {
+      setAddingAudience(null);
+    }
+  }
+
+  function startEditSlogan(item: SloganTemplateDTO) {
+    setEditingSloganId(item.id);
+    setEditingSloganText(item.text);
+  }
+
+  function cancelEditSlogan() {
+    setEditingSloganId(null);
+    setEditingSloganText("");
+  }
+
+  async function handleSaveInlineSlogan(item: SloganTemplateDTO) {
+    if (savingSlogan) return;
+    const text = editingSloganText.trim();
+    if (text.length < 3) {
+      showToast("Câu slogan phải có ít nhất 3 ký tự.", "err");
+      return;
+    }
+
+    setSavingSlogan(true);
+    try {
+      const res = await fetch(
+        `/api/admin/slogans/${encodeURIComponent(item.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text }),
+        }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        showToast(data?.error || "Không thể cập nhật câu slogan.", "err");
+        return;
+      }
+      if (data?.slogan) {
+        const nextList = slogans.map((s) =>
+          s.id === item.id ? (data.slogan as SloganTemplateDTO) : s
+        );
+        setSlogans(nextList);
+        if (item.audience === "TEACHER") {
+          emitAdminBarSloganSync(nextList, sloganEnabled, sloganSpeedSeconds);
+        }
+      }
+      cancelEditSlogan();
+      showToast(data?.message || "Đã cập nhật câu slogan!", "ok");
     } finally {
       setSavingSlogan(false);
     }
@@ -548,13 +564,17 @@ export function AdminAnnouncementsClient({
       );
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        showToast(data?.error || "Không thể cập nhật slogan.", "err");
+        showToast(data?.error || "Không thể cập nhật trạng thái slogan.", "err");
         return;
       }
       if (data?.slogan) {
-        setSlogans((prev) =>
-          prev.map((s) => (s.id === item.id ? data.slogan : s))
+        const nextList = slogans.map((s) =>
+          s.id === item.id ? (data.slogan as SloganTemplateDTO) : s
         );
+        setSlogans(nextList);
+        if (item.audience === "TEACHER") {
+          emitAdminBarSloganSync(nextList, sloganEnabled, sloganSpeedSeconds);
+        }
       }
     } finally {
       setBusySloganId(null);
@@ -571,15 +591,202 @@ export function AdminAnnouncementsClient({
       );
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        showToast(data?.error || "Không thể xóa mẫu slogan.", "err");
+        showToast(data?.error || "Không thể xóa câu slogan.", "err");
         return;
       }
-      setSlogans((prev) => prev.filter((s) => s.id !== deleteSloganTarget.id));
-      showToast("Đã xóa mẫu slogan.", "ok");
+      const nextList = slogans.filter((s) => s.id !== deleteSloganTarget.id);
+      setSlogans(nextList);
+      if (deleteSloganTarget.audience === "TEACHER") {
+        emitAdminBarSloganSync(nextList, sloganEnabled, sloganSpeedSeconds);
+      }
+      if (editingSloganId === deleteSloganTarget.id) {
+        cancelEditSlogan();
+      }
+      showToast("Đã xóa câu slogan.", "ok");
       setDeleteSloganTarget(null);
     } finally {
       setBusySloganId(null);
     }
+  }
+
+  function renderSloganListSection(params: {
+    audience: SloganListAudience;
+    title: string;
+    subtitle: string;
+    items: SloganTemplateDTO[];
+    draftText: string;
+    onDraftChange: (v: string) => void;
+    placeholder: string;
+    testIdPrefix: "student" | "teacher";
+  }) {
+    const {
+      audience,
+      title,
+      subtitle,
+      items,
+      draftText,
+      onDraftChange,
+      placeholder,
+      testIdPrefix,
+    } = params;
+    const activeCount = items.filter((i) => i.isActive).length;
+    const isAdding = addingAudience === audience;
+
+    return (
+      <section
+        data-testid={`admin-slogan-section-${testIdPrefix}`}
+        className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-4"
+      >
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-extrabold text-slate-900">{title}</h2>
+            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-700 tabular-nums">
+              {activeCount} đang bật / {items.length} câu
+            </span>
+          </div>
+          <p className="text-xs text-slate-500">{subtitle}</p>
+        </div>
+
+        <form
+          onSubmit={(e) => void handleAddSlogan(e, audience)}
+          className="space-y-2"
+        >
+          <textarea
+            rows={2}
+            maxLength={220}
+            value={draftText}
+            onChange={(e) => onDraftChange(e.target.value)}
+            data-testid={`add-${testIdPrefix}-slogan-input`}
+            placeholder={placeholder}
+            className="w-full min-w-0 rounded-xl border border-slate-300 p-3 text-sm text-slate-900 outline-none focus:border-blue-600"
+          />
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={isAdding || draftText.trim().length < 3}
+              data-testid={`add-${testIdPrefix}-slogan-btn`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isAdding ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )}
+              <span>Thêm câu</span>
+            </button>
+          </div>
+        </form>
+
+        {items.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500">
+            Danh sách đang trống. Thanh slogan sẽ tự ẩn với nhóm người dùng này.
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {items.map((item) => {
+              const isEditing = editingSloganId === item.id;
+              return (
+                <div
+                  key={item.id}
+                  data-testid={`admin-slogan-row-${item.id}`}
+                  className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/60 p-3.5 space-y-2.5"
+                >
+                  {isEditing ? (
+                    <div className="space-y-2">
+                      <textarea
+                        rows={2}
+                        maxLength={220}
+                        value={editingSloganText}
+                        onChange={(e) => setEditingSloganText(e.target.value)}
+                        data-testid={`edit-slogan-input-${item.id}`}
+                        className="w-full min-w-0 rounded-xl border border-blue-400 bg-white p-2.5 text-sm text-slate-900 outline-none focus:border-blue-600"
+                      />
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          disabled={savingSlogan}
+                          onClick={cancelEditSlogan}
+                          className="inline-flex h-8 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        >
+                          Hủy
+                        </button>
+                        <button
+                          type="button"
+                          disabled={
+                            savingSlogan || editingSloganText.trim().length < 3
+                          }
+                          data-testid={`save-edit-slogan-${item.id}`}
+                          onClick={() => void handleSaveInlineSlogan(item)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg bg-blue-700 px-3 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-60"
+                        >
+                          {savingSlogan ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Save className="h-3.5 w-3.5" />
+                          )}
+                          <span>Lưu</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-start gap-2 min-w-0">
+                        <span
+                          className={`mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
+                            item.isActive
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-slate-200 text-slate-700"
+                          }`}
+                        >
+                          {item.isActive ? "Đang bật" : "Đang tắt"}
+                        </span>
+                        <p className="min-w-0 flex-1 text-sm font-medium leading-snug text-slate-900 break-words">
+                          {item.text}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busySloganId === item.id}
+                          data-testid={`toggle-slogan-${item.id}`}
+                          onClick={() => void handleToggleSloganActive(item)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                        >
+                          {item.isActive ? (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          ) : (
+                            <Eye className="h-3.5 w-3.5" />
+                          )}
+                          <span>{item.isActive ? "Tắt" : "Bật"}</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`edit-slogan-${item.id}`}
+                          onClick={() => startEditSlogan(item)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          <span>Sửa</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`delete-slogan-${item.id}`}
+                          onClick={() => setDeleteSloganTarget(item)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          <span>Xóa</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
   }
 
   return (
@@ -629,15 +836,13 @@ export function AdminAnnouncementsClient({
         >
           <Sparkles className="h-5 w-5 shrink-0" />
           <div className="min-w-0">
-            <div className="text-sm font-extrabold">
-              Slogan chạy theo tài khoản
-            </div>
+            <div className="text-sm font-extrabold">Slogan chạy ngang</div>
             <div
               className={`text-[11px] truncate ${
                 activeTab === "slogans" ? "text-blue-100" : "text-slate-500"
               }`}
             >
-              Tự ghép tên, học phần, chuỗi ngày &amp; mẫu dịp lễ
+              2 danh sách: Slogan sinh viên và Slogan giảng viên
             </div>
           </div>
         </button>
@@ -948,25 +1153,27 @@ export function AdminAnnouncementsClient({
         </div>
       )}
 
-      {/* TAB 2: SLOGAN CHẠY THEO TÀI KHOẢN */}
+      {/* TAB 2: SLOGAN CHẠY NGANG (2 DANH SÁCH ĐƠN GIẢN) */}
       {activeTab === "slogans" && (
         <div className="space-y-5">
           {/* Cài đặt tổng */}
           <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-sm sm:text-base font-extrabold text-slate-900">
                   Điều khiển thanh slogan chạy ngang toàn web
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Tự động tạo từ dữ liệu thật của từng tài khoản; tôn trọng cài
-                  đặt tắt hiệu ứng chuyển động; không lộ Gmail, SĐT hay MSV.
+                  Sinh viên và khách chưa đăng nhập dùng danh sách{" "}
+                  <strong>Slogan sinh viên</strong>. Giảng viên và Admin dùng
+                  danh sách <strong>Slogan giảng viên</strong>.
                 </p>
               </div>
               <button
                 type="button"
                 role="switch"
                 aria-checked={sloganEnabled}
+                data-testid="admin-slogan-global-toggle"
                 onClick={() => setSloganEnabled((v) => !v)}
                 className={`inline-flex h-9 shrink-0 items-center gap-2 rounded-xl border px-3.5 text-xs font-extrabold transition ${
                   sloganEnabled
@@ -985,10 +1192,15 @@ export function AdminAnnouncementsClient({
 
             <div className="flex flex-wrap items-end gap-3">
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">
+                <label
+                  htmlFor="admin-slogan-speed-input"
+                  className="mb-1 block text-xs font-bold text-slate-700"
+                >
                   Thời gian chạy 1 vòng (giây, 12–90)
                 </label>
                 <input
+                  id="admin-slogan-speed-input"
+                  data-testid="admin-slogan-speed-input"
                   type="number"
                   min={12}
                   max={90}
@@ -1003,6 +1215,7 @@ export function AdminAnnouncementsClient({
               <button
                 type="button"
                 disabled={savingSloganConfig}
+                data-testid="admin-slogan-save-settings-btn"
                 onClick={() => void handleSaveSloganSettings()}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-60 sm:text-sm"
               >
@@ -1014,133 +1227,32 @@ export function AdminAnnouncementsClient({
                 <span>Lưu cài đặt</span>
               </button>
             </div>
-
-            {/* Xem trước mẫu với dữ liệu minh họa */}
-            <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3 space-y-1.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-blue-800">
-                Xem trước minh họa (sinh viên mẫu: Minh Anh · 2 học phần · chuỗi 7 ngày)
-              </div>
-              <ul className="space-y-1 text-xs font-medium text-blue-950 list-disc pl-4">
-                {sampleStudentSlogans.map((msg, idx) => (
-                  <li key={idx}>{msg}</li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Chú thích biến an toàn */}
-            <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
-              {SLOGAN_PLACEHOLDERS.map((p) => (
-                <div
-                  key={p.token}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px]"
-                >
-                  <code className="font-mono font-bold text-blue-700">
-                    {p.token}
-                  </code>
-                  <div className="text-slate-600 leading-tight mt-0.5">
-                    {p.desc}
-                  </div>
-                </div>
-              ))}
-            </div>
           </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
-              Danh sách mẫu câu slogan ({slogans.length})
-            </h2>
-            <button
-              type="button"
-              data-testid="create-slogan-btn"
-              onClick={openCreateSlogan}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-blue-800 sm:text-sm"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Thêm mẫu câu / Dịp lễ</span>
-            </button>
-          </div>
-
-          <div className="space-y-2.5">
-            {slogans.map((item) => {
-              const catLabel =
-                SLOGAN_CATEGORY_OPTIONS.find((c) => c.value === item.category)
-                  ?.label ?? item.category;
-              const audLabel =
-                SLOGAN_AUDIENCE_OPTIONS.find((a) => a.value === item.audience)
-                  ?.label ?? item.audience;
-              return (
-                <div
-                  key={item.id}
-                  data-testid={`admin-slogan-row-${item.id}`}
-                  className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
-                          item.isActive
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-slate-200 text-slate-700"
-                        }`}
-                      >
-                        {item.isActive ? "Đang dùng" : "Đang tắt"}
-                      </span>
-                      <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10.5px] font-bold text-blue-800">
-                        {catLabel}
-                      </span>
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-700">
-                        {audLabel}
-                      </span>
-                      {item.eventLabel && (
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-bold text-amber-900">
-                          🎉 {item.eventLabel}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-sm font-semibold text-slate-900 break-words">
-                      {item.text}
-                    </p>
-                    {(item.startsAt || item.endsAt) && (
-                      <div className="text-[11px] text-slate-500">
-                        Thời gian áp dụng: {formatDateTimeVi(item.startsAt)} →{" "}
-                        {formatDateTimeVi(item.endsAt)}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      disabled={busySloganId === item.id}
-                      onClick={() => void handleToggleSloganActive(item)}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                    >
-                      {item.isActive ? (
-                        <EyeOff className="h-3.5 w-3.5" />
-                      ) : (
-                        <Eye className="h-3.5 w-3.5" />
-                      )}
-                      <span>{item.isActive ? "Tắt" : "Bật"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openEditSlogan(item)}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                      <span>Sửa</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteSloganTarget(item)}
-                      className="inline-flex h-8 items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>Xóa</span>
-                    </button>
-                  </div>
-                </div>
-              );
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            {renderSloganListSection({
+              audience: "STUDENT",
+              title: "Slogan sinh viên",
+              subtitle:
+                "Áp dụng trên toàn bộ web cho sinh viên đã đăng nhập và khách chưa đăng nhập.",
+              items: studentSlogans,
+              draftText: newStudentText,
+              onDraftChange: setNewStudentText,
+              placeholder:
+                "Nhập câu slogan mới cho sinh viên và khách chưa đăng nhập...",
+              testIdPrefix: "student",
+            })}
+            {renderSloganListSection({
+              audience: "TEACHER",
+              title: "Slogan giảng viên",
+              subtitle:
+                "Áp dụng trên toàn bộ web cho giảng viên và Admin.",
+              items: teacherSlogans,
+              draftText: newTeacherText,
+              onDraftChange: setNewTeacherText,
+              placeholder:
+                "Nhập câu slogan mới cho giảng viên và Admin...",
+              testIdPrefix: "teacher",
             })}
           </div>
         </div>
@@ -1520,192 +1632,6 @@ export function AdminAnnouncementsClient({
         </div>
       </AnimatedModal>
 
-      {/* MODAL TẠO / SỬA SLOGAN */}
-      <AnimatedModal
-        open={sloganModalOpen}
-        onClose={() => !savingSlogan && setSloganModalOpen(false)}
-        maxWidthClass="max-w-lg"
-      >
-        <form onSubmit={handleSaveSlogan} className="space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <h3 className="text-base font-extrabold text-slate-900">
-              {editingSloganId ? "Sửa mẫu slogan" : "Thêm mẫu slogan mới"}
-            </h3>
-            <button
-              type="button"
-              onClick={() => setSloganModalOpen(false)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-
-          <div className="space-y-3">
-            <div>
-              <label className="mb-1 block text-xs font-bold text-slate-700">
-                Nội dung mẫu câu *
-              </label>
-              <textarea
-                rows={3}
-                required
-                minLength={5}
-                maxLength={220}
-                value={sloganForm.text}
-                onChange={(e) =>
-                  setSloganForm((f) => ({ ...f, text: e.target.value }))
-                }
-                placeholder="VD: {ten} ơi, hôm nay ôn {hoc_phan} một chút nhé!"
-                className="w-full rounded-xl border border-slate-300 p-3 text-sm outline-none focus:border-blue-600"
-              />
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Nhóm slogan
-                </label>
-                <select
-                  value={sloganForm.category}
-                  onChange={(e) =>
-                    setSloganForm((f) => ({
-                      ...f,
-                      category: e.target.value as SloganCategory,
-                    }))
-                  }
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600"
-                >
-                  {SLOGAN_CATEGORY_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Đối tượng
-                </label>
-                <select
-                  value={sloganForm.audience}
-                  onChange={(e) =>
-                    setSloganForm((f) => ({
-                      ...f,
-                      audience: e.target.value as SloganAudience,
-                    }))
-                  }
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-blue-600"
-                >
-                  {SLOGAN_AUDIENCE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Tên dịp lễ / sự kiện (tùy chọn)
-                </label>
-                <input
-                  type="text"
-                  maxLength={80}
-                  value={sloganForm.eventLabel}
-                  onChange={(e) =>
-                    setSloganForm((f) => ({ ...f, eventLabel: e.target.value }))
-                  }
-                  placeholder="VD: Chào mừng năm mới 2027"
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Thứ tự ưu tiên
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={9999}
-                  value={sloganForm.sortOrder}
-                  onChange={(e) =>
-                    setSloganForm((f) => ({
-                      ...f,
-                      sortOrder: Number(e.target.value) || 0,
-                    }))
-                  }
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Bắt đầu áp dụng
-                </label>
-                <input
-                  type="datetime-local"
-                  value={sloganForm.startsAt}
-                  onChange={(e) =>
-                    setSloganForm((f) => ({ ...f, startsAt: e.target.value }))
-                  }
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Kết thúc áp dụng
-                </label>
-                <input
-                  type="datetime-local"
-                  value={sloganForm.endsAt}
-                  onChange={(e) =>
-                    setSloganForm((f) => ({ ...f, endsAt: e.target.value }))
-                  }
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
-                />
-              </div>
-            </div>
-
-            <label className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sloganForm.isActive}
-                onChange={(e) =>
-                  setSloganForm((f) => ({ ...f, isActive: e.target.checked }))
-                }
-                className="h-4 w-4 accent-emerald-600"
-              />
-              <span>Bật mẫu slogan này</span>
-            </label>
-          </div>
-
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
-            <button
-              type="button"
-              onClick={() => setSloganModalOpen(false)}
-              className="rounded-xl border border-slate-300 px-4 py-2 text-xs font-bold text-slate-700"
-            >
-              Hủy
-            </button>
-            <button
-              type="submit"
-              disabled={savingSlogan}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2 text-xs font-extrabold text-white hover:bg-blue-800 disabled:opacity-60"
-            >
-              {savingSlogan ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Save className="h-4 w-4" />
-              )}
-              <span>{editingSloganId ? "Lưu thay đổi" : "Thêm mẫu câu"}</span>
-            </button>
-          </div>
-        </form>
-      </AnimatedModal>
-
       {/* MODAL XÓA SLOGAN */}
       <AnimatedModal
         open={Boolean(deleteSloganTarget)}
@@ -1715,12 +1641,16 @@ export function AdminAnnouncementsClient({
         <div className="space-y-4">
           <div className="flex items-start gap-3">
             <AlertTriangle className="h-5 w-5 shrink-0 text-rose-600 mt-0.5" />
-            <div>
+            <div className="min-w-0">
               <h3 className="text-sm font-extrabold text-slate-900">
-                Xóa mẫu slogan?
+                Xóa câu slogan?
               </h3>
-              <p className="mt-1 text-xs text-slate-600">
-                Mẫu “{deleteSloganTarget?.text}” sẽ bị xóa khỏi hệ thống.
+              <p className="mt-1 text-xs text-slate-600 break-words">
+                Câu “{deleteSloganTarget?.text}” sẽ bị xóa khỏi danh sách{" "}
+                {deleteSloganTarget?.audience === "TEACHER"
+                  ? "Slogan giảng viên"
+                  : "Slogan sinh viên"}
+                .
               </p>
             </div>
           </div>
@@ -1735,6 +1665,7 @@ export function AdminAnnouncementsClient({
             <button
               type="button"
               disabled={Boolean(busySloganId)}
+              data-testid="confirm-delete-slogan-btn"
               onClick={() => void handleDeleteSlogan()}
               className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-60"
             >

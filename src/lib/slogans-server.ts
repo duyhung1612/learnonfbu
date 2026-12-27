@@ -1,7 +1,5 @@
 import { unstable_cache } from "next/cache";
 import {
-  ExamSectionType,
-  Prisma,
   Role,
   SloganPreferenceMode,
   SloganSpeedMode,
@@ -9,31 +7,26 @@ import {
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "@/lib/app-settings";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
-import { isEnrollmentExpired } from "@/lib/batch-queries";
-import { getEffectiveStreak } from "@/lib/gamification";
-import { getSectionTypeViLabel } from "@/lib/class-materials";
 import {
-  buildPersonalizedSlogans,
-  buildUserSloganTemplateOptions,
-  DEFAULT_GUEST_SLOGANS,
+  getActiveSlogansForRole,
+  normalizeStoredSloganAudience,
   resolveEffectiveSloganSpeed,
+  resolveSloganListAudience,
+  sanitizeSloganText,
   validatePersonalSloganText,
-  type PersonalizedSloganContext,
   type PersonalizedSloganPayload,
   type SloganTemplateDTO,
   type UserSloganPreferenceDTO,
   type UserSloganSettingsBundle,
+  type UserSloganTemplateOption,
 } from "@/lib/slogans";
 
 export interface SloganUserInput {
   id: string;
   role: Role;
-  fullName: string;
   username: string;
   email?: string | null;
   phone?: string | null;
-  currentStreak: number;
-  lastStudyDate: string | null;
   sloganEnabled?: boolean;
   sloganMode?: SloganPreferenceMode;
   sloganTemplateId?: string | null;
@@ -41,27 +34,46 @@ export interface SloganUserInput {
   sloganSpeedMode?: SloganSpeedMode;
 }
 
+const SLOGAN_SELECT = {
+  id: true,
+  text: true,
+  audience: true,
+  isActive: true,
+  sortOrder: true,
+  createdAt: true,
+  updatedAt: true,
+} as const;
+
+function mapSloganRow(row: {
+  id: string;
+  text: string;
+  audience: "ALL" | "STUDENT" | "TEACHER" | "GUEST";
+  isActive: boolean;
+  sortOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
+}): SloganTemplateDTO {
+  return {
+    id: row.id,
+    text: row.text,
+    audience: normalizeStoredSloganAudience(row.audience),
+    isActive: row.isActive,
+    sortOrder: row.sortOrder,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
 const fetchCachedSloganTemplates = unstable_cache(
   async (): Promise<SloganTemplateDTO[]> => {
     const rows = await prisma.sloganTemplate.findMany({
+      select: SLOGAN_SELECT,
       orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-      take: 100,
+      take: 200,
     });
-    return rows.map((row) => ({
-      id: row.id,
-      text: row.text,
-      category: row.category,
-      audience: row.audience,
-      eventLabel: row.eventLabel,
-      startsAt: row.startsAt ? row.startsAt.toISOString() : null,
-      endsAt: row.endsAt ? row.endsAt.toISOString() : null,
-      isActive: row.isActive,
-      sortOrder: row.sortOrder,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    }));
+    return rows.map(mapSloganRow);
   },
-  ["slogan-templates-all-v2"],
+  ["slogan-templates-two-lists-v3"],
   {
     revalidate: CACHE_TTL_SECONDS.slogans,
     tags: [CACHE_TAGS.slogans],
@@ -69,49 +81,12 @@ const fetchCachedSloganTemplates = unstable_cache(
 );
 
 export async function getAllSloganTemplatesForAdmin(): Promise<SloganTemplateDTO[]> {
-  return prisma.sloganTemplate
-    .findMany({
-      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-      take: 200,
-    })
-    .then((rows) =>
-      rows.map((row) => ({
-        id: row.id,
-        text: row.text,
-        category: row.category,
-        audience: row.audience,
-        eventLabel: row.eventLabel,
-        startsAt: row.startsAt ? row.startsAt.toISOString() : null,
-        endsAt: row.endsAt ? row.endsAt.toISOString() : null,
-        isActive: row.isActive,
-        sortOrder: row.sortOrder,
-        createdAt: row.createdAt.toISOString(),
-        updatedAt: row.updatedAt.toISOString(),
-      }))
-    );
-}
-
-async function resolveWeakAreaLabelForStudent(userId: string): Promise<string | null> {
-  try {
-    // Dùng trực tiếp bảng ReviewCard (có index [userId, lastResultCorrect]) thay vì quét toàn bộ AttemptAnswer 160k+ dòng
-    const rows = await prisma.$queryRaw<
-      Array<{ qType: ExamSectionType; wrongCount: number }>
-    >(Prisma.sql`
-      SELECT q."questionType" AS "qType", COUNT(*)::int AS "wrongCount"
-      FROM "ReviewCard" rc
-      INNER JOIN "Question" q ON q."id" = rc."questionId"
-      WHERE rc."userId" = ${userId}
-        AND rc."lastResultCorrect" = false
-      GROUP BY q."questionType"
-      ORDER BY "wrongCount" DESC
-      LIMIT 1
-    `);
-    const top = rows[0];
-    if (!top || (Number(top.wrongCount) || 0) <= 0) return null;
-    return getSectionTypeViLabel(top.qType);
-  } catch {
-    return null;
-  }
+  const rows = await prisma.sloganTemplate.findMany({
+    select: SLOGAN_SELECT,
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    take: 200,
+  });
+  return rows.map(mapSloganRow);
 }
 
 function normalizePreference(user: SloganUserInput): UserSloganPreferenceDTO {
@@ -124,165 +99,29 @@ function normalizePreference(user: SloganUserInput): UserSloganPreferenceDTO {
   };
 }
 
-interface CachedSloganDynamicStats {
-  courses: string[];
-  completedExamsCount: number;
-  assignedExamsCount: number;
-  pendingExamsCount: number;
-  dueReviewCount: number;
-  weakAreaLabel: string | null;
-}
-
-const fetchCachedUserSloganDynamicStats = unstable_cache(
-  async (userId: string, role: Role): Promise<CachedSloganDynamicStats> => {
-    const now = new Date();
-    if (role === "ADMIN") {
-      return {
-        courses: [],
-        completedExamsCount: 0,
-        assignedExamsCount: 0,
-        pendingExamsCount: 0,
-        dueReviewCount: 0,
-        weakAreaLabel: null,
-      };
-    }
-
-    if (role === "TEACHER") {
-      const managedClasses = await prisma.class.findMany({
-        where: { teacherId: userId },
-        orderBy: { code: "asc" },
-        take: 6,
-        select: { name: true, moduleGroup: true },
-      });
-      const courses = Array.from(
-        new Set(
-          managedClasses
-            .map((c) => (c.moduleGroup || c.name || "").trim())
-            .filter(Boolean)
-        )
-      );
-      return {
-        courses,
-        completedExamsCount: 0,
-        assignedExamsCount: 0,
-        pendingExamsCount: 0,
-        dueReviewCount: 0,
-        weakAreaLabel: null,
-      };
-    }
-
-    const [enrollments, submittedExamRows, dueReviewCount, weakAreaLabel] =
-      await Promise.all([
-        prisma.classEnrollment.findMany({
-          where: { studentId: userId },
-          orderBy: { class: { code: "asc" } },
-          select: {
-            classId: true,
-            expiresAt: true,
-            batch: { select: { endsAt: true, isActive: true } },
-            class: { select: { name: true, moduleGroup: true } },
-          },
-        }),
-        prisma.attempt.findMany({
-          where: {
-            studentId: userId,
-            deletedAt: null,
-            status: { not: "IN_PROGRESS" },
-          },
-          select: { examId: true },
-          distinct: ["examId"],
-        }),
-        prisma.reviewCard
-          .count({
-            where: {
-              userId,
-              nextReviewAt: { lte: now },
-              exam: {
-                deletedAt: null,
-                status: { in: ["PUBLISHED", "CLOSED"] },
-              },
-            },
-          })
-          .catch(() => 0),
-        resolveWeakAreaLabelForStudent(userId),
-      ]);
-
-    const activeEnrollments = enrollments.filter(
-      (e) => !isEnrollmentExpired(e, now)
-    );
-    const activeClassIds = activeEnrollments.map((e) => e.classId);
-    const courses = Array.from(
-      new Set(
-        activeEnrollments
-          .map((e) => (e.class.moduleGroup || e.class.name || "").trim())
-          .filter(Boolean)
-      )
-    );
-
-    const assignedExamsCount =
-      activeClassIds.length > 0
-        ? await prisma.exam.count({
-            where: {
-              deletedAt: null,
-              status: "PUBLISHED",
-              OR: [
-                { allowedClasses: { some: { classId: { in: activeClassIds } } } },
-                { allowedStudents: { some: { studentId: userId } } },
-              ],
-            },
-          })
-        : await prisma.exam.count({
-            where: {
-              deletedAt: null,
-              status: "PUBLISHED",
-              allowedStudents: { some: { studentId: userId } },
-            },
-          });
-
-    const submittedExamIdSet = new Set(submittedExamRows.map((r) => r.examId));
-    const completedExamsCount = Math.min(assignedExamsCount, submittedExamIdSet.size);
-    const pendingExamsCount = Math.max(0, assignedExamsCount - completedExamsCount);
-
-    return {
-      courses,
-      completedExamsCount:
-        assignedExamsCount > 0 ? completedExamsCount : submittedExamIdSet.size,
-      assignedExamsCount,
-      pendingExamsCount,
-      dueReviewCount,
-      weakAreaLabel,
-    };
-  },
-  ["user-slogan-dynamic-stats-v2"],
-  {
-    revalidate: CACHE_TTL_SECONDS.userSloganStats,
-    tags: [CACHE_TAGS.userSloganStats],
-  }
-);
-
-async function buildAuthenticatedSloganContext(
-  user: SloganUserInput
-): Promise<PersonalizedSloganContext> {
-  const effectiveStreak = getEffectiveStreak(
-    user.currentStreak,
-    user.lastStudyDate
-  );
-  const stats = await fetchCachedUserSloganDynamicStats(user.id, user.role);
-  return {
-    isAuthenticated: true,
-    role: user.role,
-    fullName: user.fullName,
-    username: user.username,
-    currentStreak: effectiveStreak,
-    ...stats,
-  };
+function buildAvailableTemplatesForRole(
+  templates: SloganTemplateDTO[],
+  role: Role
+): UserSloganTemplateOption[] {
+  const targetAudience = resolveSloganListAudience(role);
+  return templates
+    .filter((t) => t.isActive && t.audience === targetAudience)
+    .sort((a, b) => {
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+      return Date.parse(a.createdAt) - Date.parse(b.createdAt);
+    })
+    .map((t) => {
+      const clean = sanitizeSloganText(t.text);
+      return clean ? { id: t.id, text: clean } : null;
+    })
+    .filter((t): t is UserSloganTemplateOption => t !== null);
 }
 
 function resolveMessagesForPreference(params: {
   pref: UserSloganPreferenceDTO;
   user: SloganUserInput;
   defaultMessages: string[];
-  availableTemplates: ReturnType<typeof buildUserSloganTemplateOptions>;
+  availableTemplates: UserSloganTemplateOption[];
 }): string[] {
   const { pref, user, defaultMessages, availableTemplates } = params;
 
@@ -299,8 +138,8 @@ function resolveMessagesForPreference(params: {
 
   if (pref.mode === "TEMPLATE" && pref.templateId) {
     const matched = availableTemplates.find((tpl) => tpl.id === pref.templateId);
-    if (matched && matched.resolvedText) {
-      return [matched.resolvedText];
+    if (matched && matched.text) {
+      return [matched.text];
     }
   }
 
@@ -310,11 +149,9 @@ function resolveMessagesForPreference(params: {
 export async function loadUserSloganSettingsBundle(
   user: SloganUserInput
 ): Promise<UserSloganSettingsBundle> {
-  const now = new Date();
-  const [settings, templates, ctx] = await Promise.all([
+  const [settings, templates] = await Promise.all([
     getAppSettings(),
     fetchCachedSloganTemplates(),
-    buildAuthenticatedSloganContext(user),
   ]);
 
   const globalEnabled = settings.sloganEnabled !== false;
@@ -323,12 +160,8 @@ export async function loadUserSloganSettingsBundle(
     Math.max(12, Math.round(settings.sloganSpeedSeconds ?? 34))
   );
   const pref = normalizePreference(user);
-  const availableTemplates = buildUserSloganTemplateOptions(
-    templates,
-    ctx,
-    now.getTime()
-  );
-  const defaultMessages = buildPersonalizedSlogans(templates, ctx, now.getTime());
+  const availableTemplates = buildAvailableTemplatesForRole(templates, user.role);
+  const defaultMessages = getActiveSlogansForRole(templates, user.role);
   const effectiveMessages = resolveMessagesForPreference({
     pref,
     user,
@@ -344,7 +177,7 @@ export async function loadUserSloganSettingsBundle(
     globalEnabled,
     globalSpeedSeconds,
     preference: pref,
-    effectiveEnabled: globalEnabled && pref.enabled,
+    effectiveEnabled: globalEnabled && pref.enabled && effectiveMessages.length > 0,
     effectiveSpeedSeconds,
     effectiveMessages,
     defaultMessages,
@@ -376,21 +209,14 @@ export async function loadPersonalizedSloganPayload(
       };
     }
 
+    const listMessages = getActiveSlogansForRole(templates, user?.role ?? null);
+
     if (!user) {
       return {
-        enabled: true,
+        enabled: listMessages.length > 0,
         globalEnabled: true,
         speedSeconds: globalSpeedSeconds,
-        messages: buildPersonalizedSlogans(templates, {
-          isAuthenticated: false,
-          courses: [],
-          currentStreak: 0,
-          completedExamsCount: 0,
-          assignedExamsCount: 0,
-          pendingExamsCount: 0,
-          dueReviewCount: 0,
-          weakAreaLabel: null,
-        }),
+        messages: listMessages,
       };
     }
 
@@ -400,7 +226,6 @@ export async function loadPersonalizedSloganPayload(
       globalSpeedSeconds
     );
 
-    // Nếu riêng tài khoản này đã tắt slogan thì ẩn ngay, không tốn thêm query
     if (!pref.enabled) {
       return {
         enabled: false,
@@ -410,49 +235,30 @@ export async function loadPersonalizedSloganPayload(
       };
     }
 
-    // Nếu tài khoản đang dùng slogan cá nhân hợp lệ thì dùng trực tiếp, tiết kiệm query
-    if (pref.mode === "CUSTOM" && pref.customText) {
-      const check = validatePersonalSloganText(pref.customText, [
-        user.username,
-        user.email,
-        user.phone,
-      ]);
-      if (check.ok) {
-        return {
-          enabled: true,
-          globalEnabled: true,
-          speedSeconds: effectiveSpeedSeconds,
-          messages: [check.value],
-        };
-      }
-    }
-
-    const now = new Date();
-    const ctx = await buildAuthenticatedSloganContext(user);
-    const defaultMessages = buildPersonalizedSlogans(templates, ctx, now.getTime());
     const availableTemplates =
       pref.mode === "TEMPLATE"
-        ? buildUserSloganTemplateOptions(templates, ctx, now.getTime())
+        ? buildAvailableTemplatesForRole(templates, user.role)
         : [];
+    const messages = resolveMessagesForPreference({
+      pref,
+      user,
+      defaultMessages: listMessages,
+      availableTemplates,
+    });
 
     return {
-      enabled: true,
+      enabled: messages.length > 0,
       globalEnabled: true,
       speedSeconds: effectiveSpeedSeconds,
-      messages: resolveMessagesForPreference({
-        pref,
-        user,
-        defaultMessages,
-        availableTemplates,
-      }),
+      messages,
     };
   } catch (err) {
-    console.error("Load personalized slogans error:", err);
+    console.error("Load slogans error:", err);
     return {
-      enabled: user ? user.sloganEnabled !== false : true,
+      enabled: false,
       globalEnabled: true,
       speedSeconds: 34,
-      messages: user ? [DEFAULT_GUEST_SLOGANS[0]] : DEFAULT_GUEST_SLOGANS,
+      messages: [],
     };
   }
 }

@@ -36,7 +36,7 @@ export const CACHE_TTL_SECONDS = {
   peerStats: 30 * 60, // 30 phút
   registerClasses: 30 * 60, // 30 phút (số SV từng lớp trên trang đăng ký; giá & mở/đóng lớp luôn đọc mới)
   announcements: 15 * 60, // 15 phút (tự làm mới ngay khi Admin tạo/sửa/xóa)
-  slogans: 60 * 60, // 1 giờ (tự làm mới ngay khi Admin sửa mẫu slogan)
+  slogans: 30 * 60, // 30 phút (tự làm mới ngay khi Admin sửa danh sách slogan)
   userSloganStats: 30 * 60, // 30 phút cho thống kê slogan từng tài khoản (tách khỏi tag mẫu slogan)
   examMeta: 6 * 60 * 60, // 6 giờ (tự làm mới ngay khi GV tạo/sửa/xóa đề hoặc câu hỏi)
 } as const;

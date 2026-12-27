@@ -24,12 +24,9 @@ const sloganPrefPatchSchema = z.object({
 const USER_SLOGAN_SELECT = {
   id: true,
   role: true,
-  fullName: true,
   username: true,
   email: true,
   phone: true,
-  currentStreak: true,
-  lastStudyDate: true,
   sloganEnabled: true,
   sloganMode: true,
   sloganTemplateId: true,
@@ -194,7 +191,7 @@ export async function PATCH(request: Request) {
         return NextResponse.json(
           {
             error:
-              "Mẫu slogan này không tồn tại, đã tắt hoặc chưa phù hợp với dữ liệu học tập hiện tại của tài khoản.",
+              "Câu slogan này không tồn tại, đã tắt hoặc không thuộc danh sách của tài khoản.",
           },
           { status: 400 }
         );

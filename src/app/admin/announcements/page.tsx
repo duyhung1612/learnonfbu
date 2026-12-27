@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic";
 export const metadata = buildPageMetadata({
   title: "Thông báo & Slogan",
   description:
-    "Quản lý thông báo toàn web, thống kê lượt đọc, đợt kiểm tra thông tin cá nhân và mẫu slogan cá nhân hóa.",
+    "Quản lý thông báo toàn web, thống kê lượt đọc, đợt kiểm tra thông tin cá nhân và 2 danh sách slogan chạy ngang cho sinh viên và giảng viên.",
   canonicalPath: "/admin/announcements",
   noIndex: true,
 });
@@ -58,8 +58,8 @@ export default async function AdminAnnouncementsPage() {
           </h1>
           <p className="text-sm text-slate-600">
             Đăng thông báo một lần cho toàn bộ web, từng vai trò, từng lớp hoặc
-            từng học phần; theo dõi lượt đọc và quản lý slogan chạy riêng theo
-            từng tài khoản.
+            từng học phần; theo dõi lượt đọc và quản lý 2 danh sách slogan chạy
+            ngang cho sinh viên và giảng viên.
           </p>
         </div>
 

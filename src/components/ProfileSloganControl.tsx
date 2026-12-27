@@ -139,7 +139,7 @@ export function ProfileSloganControl({
       return [trimmed || "Nhập slogan cá nhân của bạn để xem trước tại đây..."];
     }
     if (draftMode === "TEMPLATE") {
-      if (selectedTemplate) return [selectedTemplate.resolvedText];
+      if (selectedTemplate) return [selectedTemplate.text];
       return bundle.defaultMessages;
     }
     return bundle.defaultMessages;
@@ -169,9 +169,9 @@ export function ProfileSloganControl({
       return `Đang chạy slogan cá nhân: “${bundle.preference.customText}”`;
     }
     if (bundle.preference.mode === "TEMPLATE" && bundle.effectiveMessages[0]) {
-      return `Đang chạy mẫu Admin đã chọn: “${bundle.effectiveMessages[0]}”`;
+      return `Đang chạy câu đã chọn: “${bundle.effectiveMessages[0]}”`;
     }
-    return "Đang chạy slogan gợi ý tự động của hệ thống theo dữ liệu học tập.";
+    return "Đang chạy danh sách slogan mặc định của hệ thống.";
   }, [
     bundle.effectiveMessages,
     bundle.preference.customText,
@@ -581,7 +581,11 @@ export function ProfileSloganControl({
                 >
                   <Sparkles className="h-3 w-3" />
                 </span>
-                {reduceMotion ? (
+                {previewMessages.length === 0 ? (
+                  <p className="min-w-0 flex-1 text-xs font-medium italic text-slate-500">
+                    Danh sách slogan hiện đang trống.
+                  </p>
+                ) : reduceMotion ? (
                   <p className="min-w-0 flex-1 break-words text-xs font-semibold leading-snug text-blue-900">
                     {previewMessages[0]}
                   </p>
@@ -635,12 +639,12 @@ export function ProfileSloganControl({
                   {
                     value: "DEFAULT",
                     title: "Mặc định hệ thống",
-                    desc: "Tự xoay vòng theo tiến độ học",
+                    desc: "Tự chạy luân phiên các câu slogan của hệ thống",
                   },
                   {
                     value: "TEMPLATE",
-                    title: "Mẫu Admin đã tạo",
-                    desc: `${bundle.availableTemplates.length} mẫu phù hợp tài khoản`,
+                    title: "Chọn 1 câu có sẵn",
+                    desc: `${bundle.availableTemplates.length} câu trong danh sách`,
                   },
                   {
                     value: "CUSTOM",
@@ -686,12 +690,12 @@ export function ProfileSloganControl({
           {draftMode === "TEMPLATE" && (
             <div className="space-y-2">
               <div className="text-xs font-bold text-slate-700">
-                Chọn 1 mẫu slogan từ Admin
+                Chọn 1 câu slogan có sẵn
               </div>
               {bundle.availableTemplates.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-500">
-                  Hiện chưa có mẫu slogan phù hợp với dữ liệu tài khoản này. Bạn
-                  có thể tự nhập slogan cá nhân hoặc dùng mặc định hệ thống.
+                  Danh sách slogan hiện chưa có câu nào đang bật. Bạn có thể tự
+                  nhập slogan cá nhân hoặc dùng mặc định hệ thống.
                 </div>
               ) : (
                 <div className="max-h-56 space-y-2 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]">
@@ -712,19 +716,9 @@ export function ProfileSloganControl({
                             : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"
                         }`}
                       >
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                              {tpl.categoryLabel}
-                            </span>
-                            {tpl.eventLabel && (
-                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                                {tpl.eventLabel}
-                              </span>
-                            )}
-                          </div>
+                        <div className="min-w-0 flex-1">
                           <p className="break-words text-xs font-semibold leading-snug text-slate-900">
-                            {tpl.resolvedText}
+                            {tpl.text}
                           </p>
                         </div>
                         <span

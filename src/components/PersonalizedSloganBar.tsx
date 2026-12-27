@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Sparkles } from "lucide-react";
-import { DEFAULT_GUEST_SLOGANS } from "@/lib/slogans";
 import { shouldHidePrimaryNavbar } from "./NavbarClient";
 
 export interface SloganChangeEventDetail {
   userId?: string | null;
   enabled: boolean;
+  globalEnabled?: boolean;
   speedSeconds?: number;
   messages?: string[];
 }
@@ -19,7 +19,6 @@ export function PersonalizedSloganBar({
   globalEnabled = true,
   speedSeconds = 34,
   messages,
-  isAuthenticated = false,
 }: {
   userId?: string | null;
   enabled: boolean;
@@ -39,6 +38,7 @@ export function PersonalizedSloganBar({
   const [override, setOverride] = useState<{
     forServerKey: string;
     forUserId: string | null;
+    globalEnabled: boolean;
     enabled: boolean;
     speedSeconds: number;
     messages: string[];
@@ -86,10 +86,15 @@ export function PersonalizedSloganBar({
       if (!detail || typeof detail.enabled !== "boolean") return;
       if (detail.userId && userId && detail.userId !== userId) return;
       if (!userId && detail.userId) return;
+      const nextGlobalEnabled =
+        typeof detail.globalEnabled === "boolean"
+          ? detail.globalEnabled
+          : globalEnabled;
       setOverride({
         forServerKey: serverKey,
         forUserId: userId,
-        enabled: globalEnabled ? detail.enabled : false,
+        globalEnabled: nextGlobalEnabled,
+        enabled: nextGlobalEnabled ? detail.enabled : false,
         speedSeconds:
           typeof detail.speedSeconds === "number"
             ? detail.speedSeconds
@@ -111,7 +116,10 @@ export function PersonalizedSloganBar({
       ? override
       : null;
 
-  const effectiveEnabled = globalEnabled
+  const effectiveGlobalEnabled = activeOverride
+    ? activeOverride.globalEnabled
+    : globalEnabled;
+  const effectiveEnabled = effectiveGlobalEnabled
     ? activeOverride
       ? activeOverride.enabled
       : enabled
@@ -124,20 +132,14 @@ export function PersonalizedSloganBar({
   }
 
   const safeSpeed = Math.min(90, Math.max(12, Math.round(effectiveSpeed || 34)));
-  const cleanedMessages = effectiveMessages.map((m) => m.trim()).filter(Boolean);
-  const joinedMessages =
-    cleanedMessages.length > 0
-      ? cleanedMessages
-      : !isAuthenticated
-      ? DEFAULT_GUEST_SLOGANS
-      : [];
+  const joinedMessages = effectiveMessages.map((m) => m.trim()).filter(Boolean);
   if (joinedMessages.length === 0) return null;
 
   return (
     <div
       data-testid="personalized-slogan-bar"
       role="region"
-      aria-label="Slogan học tập cá nhân hóa"
+      aria-label="Slogan Learn on FBU"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)}
