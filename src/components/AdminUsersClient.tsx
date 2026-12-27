@@ -3030,28 +3030,15 @@ export function AdminUsersClient(props: {
                 </span>
               )}
             </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {activeFilterCount > 0 && (
-                <button
-                  type="button"
-                  onClick={handleClearAllFilters}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97]"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>Xóa lọc ({activeFilterCount})</span>
-                </button>
-              )}
-            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+          <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 void fetchUsersInPlace({ page: 1, q: search });
               }}
-              className="relative order-1 min-w-0 flex-1 basis-[calc(100%-46px)] lg:basis-auto lg:min-w-[200px]"
+              className="relative order-1 min-w-0 flex-1 basis-[calc(100%-46px)] xl:basis-auto xl:min-w-[180px]"
             >
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -3078,7 +3065,9 @@ export function AdminUsersClient(props: {
               )}
             </form>
 
-            <div className="order-3 grid w-full grid-cols-2 gap-2 sm:grid-cols-3 lg:order-2 lg:flex lg:w-auto lg:flex-nowrap lg:items-center">
+            <AdminPiiMaskToggle iconOnly className="order-2 shrink-0" />
+
+            <div className="order-3 grid w-full grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:w-full lg:flex-wrap lg:items-center xl:w-auto xl:shrink-0 xl:flex-nowrap">
               <AnimatedSelect
                 ariaLabel="Lọc theo vai trò"
                 size="sm"
@@ -3087,7 +3076,8 @@ export function AdminUsersClient(props: {
                   setRoleFilter(v);
                   void fetchUsersInPlace({ page: 1, role: v });
                 }}
-                className="w-full lg:w-auto lg:min-w-[130px]"
+                className="w-full lg:w-auto lg:min-w-[118px]"
+                buttonClassName="lg:px-2.5 xl:px-3"
                 options={[
                   { value: "", label: "Tất cả vai trò" },
                   { value: "STUDENT", label: "Sinh viên" },
@@ -3104,7 +3094,8 @@ export function AdminUsersClient(props: {
                   setStatusFilter(v);
                   void fetchUsersInPlace({ page: 1, status: v });
                 }}
-                className="w-full lg:w-auto lg:min-w-[140px]"
+                className="w-full lg:w-auto lg:min-w-[132px]"
+                buttonClassName="lg:px-2.5 xl:px-3"
                 options={[
                   { value: "", label: "Tất cả trạng thái" },
                   { value: "ACTIVE", label: "Hoạt động" },
@@ -3114,24 +3105,6 @@ export function AdminUsersClient(props: {
                 ]}
               />
 
-              <button
-                type="button"
-                data-testid="admin-trash-filter-btn"
-                onClick={() => {
-                  const next = statusFilter === "TRASH" ? "" : "TRASH";
-                  setStatusFilter(next);
-                  void fetchUsersInPlace({ page: 1, status: next });
-                }}
-                className={`inline-flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition ${
-                  statusFilter === "TRASH"
-                    ? "border-rose-500 bg-rose-600 text-white shadow-xs"
-                    : "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
-                }`}
-              >
-                <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                <span>Thùng rác ({trashCount})</span>
-              </button>
-
               <AnimatedSelect
                 ariaLabel="Lọc theo lớp học phần"
                 size="sm"
@@ -3140,7 +3113,8 @@ export function AdminUsersClient(props: {
                   setClassFilter(v);
                   void fetchUsersInPlace({ page: 1, classId: v });
                 }}
-                className="w-full lg:w-auto lg:min-w-[136px] lg:max-w-[175px]"
+                className="w-full lg:w-auto lg:min-w-[104px] lg:max-w-[155px]"
+                buttonClassName="lg:px-2.5 xl:px-3"
                 options={[
                   { value: "", label: "Tất cả lớp" },
                   ...props.classes.map((cls) => ({
@@ -3158,7 +3132,8 @@ export function AdminUsersClient(props: {
                   setTierFilter(v);
                   void fetchUsersInPlace({ page: 1, tier: v });
                 }}
-                className="w-full lg:w-auto lg:min-w-[108px]"
+                className="w-full lg:w-auto lg:min-w-[96px]"
+                buttonClassName="lg:px-2.5 xl:px-3"
                 options={[
                   { value: "", label: "Tất cả gói" },
                   { value: "premium", label: "Premium" },
@@ -3174,16 +3149,49 @@ export function AdminUsersClient(props: {
                   setOnlineFilter(v);
                   void fetchUsersInPlace({ page: 1, online: v });
                 }}
-                className="col-span-2 sm:col-span-1 w-full lg:w-auto lg:min-w-[104px]"
+                className="w-full lg:w-auto lg:min-w-[102px]"
+                buttonClassName="lg:px-2.5 xl:px-3"
                 options={[
                   { value: "", label: "Tất cả" },
                   { value: "online", label: "Đang online" },
                   { value: "offline", label: "Offline" },
                 ]}
               />
-            </div>
 
-            <AdminPiiMaskToggle iconOnly className="order-2 lg:order-3" />
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  data-testid="admin-clear-filters-btn"
+                  onClick={handleClearAllFilters}
+                  className="inline-flex h-[38px] w-full shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97] lg:w-auto xl:px-3"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+                  <span>Xóa lọc ({activeFilterCount})</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                data-testid="admin-trash-filter-btn"
+                onClick={() => {
+                  const next = statusFilter === "TRASH" ? "" : "TRASH";
+                  setStatusFilter(next);
+                  void fetchUsersInPlace({ page: 1, status: next });
+                }}
+                className={`inline-flex h-[38px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-semibold transition active:scale-[0.97] xl:px-3 ${
+                  activeFilterCount > 0
+                    ? "col-span-2 sm:col-span-3 lg:col-span-1 w-full lg:w-auto"
+                    : "w-full lg:w-auto"
+                } ${
+                  statusFilter === "TRASH"
+                    ? "border-rose-500 bg-rose-600 text-white shadow-xs"
+                    : "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                }`}
+              >
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                <span>Thùng rác ({trashCount})</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -3200,44 +3208,44 @@ export function AdminUsersClient(props: {
           style={{ overflowAnchor: "none" }}
         >
           {/* Desktop table — 1 hàng gọn đẹp, tách cột rõ ràng, vừa khít màn hình máy tính */}
-          <div className="hidden lg:block">
+          <div className="hidden lg:block overflow-x-auto">
             <table
               data-testid="admin-users-desktop-table"
-              className="w-full table-fixed border-collapse text-left text-sm"
+              className="w-full min-w-[1140px] table-fixed border-collapse text-left text-sm"
             >
               <thead className="border-b border-slate-200 bg-slate-50/80 text-[10.5px] font-bold uppercase tracking-wide text-slate-600">
                 <tr>
-                  <th className="w-[14%] py-2.5 px-2 text-left align-middle whitespace-nowrap">
+                  <th className="w-[15%] py-2.5 px-2 text-left align-middle whitespace-nowrap">
                     Họ và tên
                   </th>
-                  <th className="w-[9%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap">
+                  <th className="w-[8.5%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap">
                     Tài khoản
                   </th>
-                  <th className="w-[7.5%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
+                  <th className="w-[6%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
                     Vai trò
                   </th>
-                  <th className="w-[7.5%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
+                  <th className="w-[6%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
                     Gói
                   </th>
-                  <th className="w-[14%] py-2.5 px-2 text-left align-middle whitespace-nowrap">
+                  <th className="w-[18%] py-2.5 px-2 text-left align-middle whitespace-nowrap">
                     Gmail / SĐT Zalo
                   </th>
-                  <th className="w-[9%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap">
+                  <th className="w-[15%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap">
                     Ngành
                   </th>
-                  <th className="w-[10.5%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap">
+                  <th className="w-[8%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap">
                     Lớp
                   </th>
                   <th
-                    className="w-[9.5%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap"
+                    className="w-[9%] py-2.5 px-1.5 text-left align-middle whitespace-nowrap"
                     title="Ngày tạo tài khoản và ngày được duyệt vào web"
                   >
                     Tạo / Duyệt
                   </th>
-                  <th className="w-[8.5%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
+                  <th className="w-[7%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
                     Trạng thái
                   </th>
-                  <th className="w-[10.5%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
+                  <th className="w-[7.5%] py-2.5 px-1 text-center align-middle whitespace-nowrap">
                     Thao tác
                   </th>
                 </tr>
@@ -3312,8 +3320,8 @@ export function AdminUsersClient(props: {
                       >
                         {/* 1. Tài khoản: STT + Online/Offline + Tên riêng (+ biệt danh nhỏ bên dưới nếu có) */}
                         <td className="py-2.5 px-2 align-middle">
-                          <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-1.5">
-                            <span className="flex shrink-0 items-center gap-1.5">
+                          <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-1.5">
+                            <span className="flex h-[18px] shrink-0 items-center gap-1.5">
                               <span className="text-[11px] font-semibold tabular-nums text-slate-400">
                                 {(safeUserPage - 1) * props.pageSize + idx + 1}.
                               </span>
@@ -3327,7 +3335,7 @@ export function AdminUsersClient(props: {
                             </span>
                             <span
                               title={`${masked ? maskDisplayName(u.fullName) : u.fullName} (${effectiveOnline ? "Đang online" : "Offline"})`}
-                              className="min-w-0 truncate text-[13px] font-semibold leading-snug text-slate-900"
+                              className="min-w-0 line-clamp-2 break-words text-[13px] font-semibold leading-[18px] text-slate-900"
                             >
                               {masked ? maskDisplayName(u.fullName) : u.fullName}
                             </span>
@@ -3348,7 +3356,7 @@ export function AdminUsersClient(props: {
 
                         {/* 2. Mã đăng nhập riêng (1 hàng) */}
                         <td className="py-2.5 px-1.5 align-middle">
-                          <div className="flex min-w-0 items-center gap-1">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1">
                             <span
                               title={displayUsername}
                               className="inline-block max-w-full truncate rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-700"
@@ -3428,13 +3436,13 @@ export function AdminUsersClient(props: {
                           </div>
                         </td>
 
-                        {/* 6. Ngành riêng (1 hàng) */}
+                        {/* 6. Ngành riêng (tối đa 2 dòng để đọc đầy đủ tên ngành) */}
                         <td
                           className="py-2.5 px-1.5 align-middle"
                           title={u.major || undefined}
                         >
                           {u.major ? (
-                            <span className="block w-full truncate text-xs font-medium text-blue-700">
+                            <span className="block w-full line-clamp-2 break-words text-xs font-medium leading-snug text-blue-700">
                               {u.major}
                             </span>
                           ) : (
@@ -3442,13 +3450,13 @@ export function AdminUsersClient(props: {
                           )}
                         </td>
 
-                        {/* 7. Lớp (1 hàng: tối đa 2 lớp + số lớp còn lại) */}
+                        {/* 7. Lớp (tối đa 2 lớp + số lớp còn lại, tự xuống dòng khi hẹp) */}
                         <td
                           className="py-2.5 px-1.5 align-middle"
                           title={classLabels.length > 0 ? classLabels.join(", ") : undefined}
                         >
                           {classLabels.length > 0 ? (
-                            <div className="flex min-w-0 flex-nowrap items-center gap-1">
+                            <div className="flex min-w-0 flex-wrap items-center gap-1">
                               {visibleClasses.map((label) => (
                                 <span
                                   key={label}
