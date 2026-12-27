@@ -15,8 +15,15 @@ export const metadata = buildPageMetadata({
   noIndex: true,
 });
 
-export default async function TeacherFeedbackManagePage() {
-  const user = await requireRole(["TEACHER", "ADMIN"]);
+export default async function TeacherFeedbackManagePage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ status?: string }>;
+}) {
+  const [user, resolvedParams] = await Promise.all([
+    requireRole(["TEACHER", "ADMIN"]),
+    searchParams ?? Promise.resolve({} as { status?: string }),
+  ]);
 
   const rows = await prisma.feedbackReport.findMany({
     orderBy: { createdAt: "desc" },
@@ -88,6 +95,7 @@ export default async function TeacherFeedbackManagePage() {
           initialReports={initialReports}
           canModerate={true}
           defaultMasked={true}
+          initialStatusFilter={resolvedParams.status || ""}
         />
       </main>
     </div>

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
 import { Role, UserStatus } from "@prisma/client";
 import {
   AlertCircle,
@@ -182,6 +183,7 @@ export function AdminUsersClient(props: {
   pageSize: number;
   recentResetRequests?: PasswordResetRequestLog[];
 }) {
+  const router = useRouter();
   const { showToast } = useToast();
   const { masked } = useAdminPiiMask();
   const [search, setSearch] = useState(props.initialSearch || "");
@@ -907,6 +909,7 @@ export function AdminUsersClient(props: {
         "ok"
       );
       await refreshUsers();
+      router.refresh();
     });
   }
 
@@ -929,6 +932,7 @@ export function AdminUsersClient(props: {
       });
       showToast(okMsg, "ok");
       await refreshUsers();
+      router.refresh();
     });
   }
 
@@ -1312,6 +1316,7 @@ export function AdminUsersClient(props: {
         "ok"
       );
       await refreshUsers();
+      router.refresh();
     });
   }
 
@@ -1366,6 +1371,7 @@ export function AdminUsersClient(props: {
         "ok"
       );
       await refreshUsers();
+      router.refresh();
     } catch {
       showToast("Lỗi kết nối khi hủy yêu cầu quên mật khẩu.", "err");
     } finally {
@@ -1420,6 +1426,7 @@ export function AdminUsersClient(props: {
       setBanner({ type: "ok", text: data.message });
       showToast(data.message, "ok");
       await refreshUsers();
+      router.refresh();
     } catch {
       const msg = "Lỗi kết nối máy chủ khi xử lý hàng loạt.";
       setBanner({ type: "err", text: msg });

@@ -344,6 +344,9 @@ export function NavbarClient({
   const [liveAdminInboxCount, setLiveAdminInboxCount] = useState<number>(
     adminInboxCount
   );
+  const [liveTeacherOrderCount, setLiveTeacherOrderCount] = useState<number>(
+    teacherOrderCount
+  );
   const [inboxBounceSeq, setInboxBounceSeq] = useState<number>(() =>
     adminInboxCount > 0 ? 1 : 0
   );
@@ -374,18 +377,22 @@ export function NavbarClient({
   const [syncedCounts, setSyncedCounts] = useState({
     unread: unreadFeedbackReplyCount,
     inbox: adminInboxCount,
+    teacherOrders: teacherOrderCount,
   });
 
   if (
     syncedCounts.unread !== unreadFeedbackReplyCount ||
-    syncedCounts.inbox !== adminInboxCount
+    syncedCounts.inbox !== adminInboxCount ||
+    syncedCounts.teacherOrders !== teacherOrderCount
   ) {
     setSyncedCounts({
       unread: unreadFeedbackReplyCount,
       inbox: adminInboxCount,
+      teacherOrders: teacherOrderCount,
     });
     setLiveUnreadFeedbackCount(unreadFeedbackReplyCount);
     setLiveAdminInboxCount(adminInboxCount);
+    setLiveTeacherOrderCount(teacherOrderCount);
   }
 
   useEffect(() => {
@@ -402,6 +409,7 @@ export function NavbarClient({
         event as CustomEvent<{
           unreadFeedbackReplyCount?: number;
           adminInboxCount?: number;
+          teacherOrderCount?: number;
         }>
       )?.detail;
       if (typeof detail?.unreadFeedbackReplyCount === "number") {
@@ -409,6 +417,9 @@ export function NavbarClient({
       }
       if (typeof detail?.adminInboxCount === "number") {
         setLiveAdminInboxCount(detail.adminInboxCount);
+      }
+      if (typeof detail?.teacherOrderCount === "number") {
+        setLiveTeacherOrderCount(detail.teacherOrderCount);
       }
     };
     window.addEventListener("fbu-notifications-updated", handleNotifUpdate);
@@ -483,7 +494,7 @@ export function NavbarClient({
                 href: "/teacher/classes",
                 label: "Lớp học",
                 icon: "classes",
-                badge: teacherOrderCount > 0 ? teacherOrderCount : undefined,
+                badge: liveTeacherOrderCount > 0 ? liveTeacherOrderCount : undefined,
               },
               {
                 href: "/teacher/classes/summary",
@@ -508,7 +519,7 @@ export function NavbarClient({
         : [
             { href: "/study-method", label: "Cách học tiếng Anh", icon: "study" },
           ],
-    [user, dueReviewCount, liveAdminInboxCount, teacherOrderCount]
+    [user, dueReviewCount, liveAdminInboxCount, liveTeacherOrderCount]
   );
 
   const activeHref = useMemo(
@@ -723,7 +734,7 @@ export function NavbarClient({
           href: "/teacher/classes",
           label: "Lớp học",
           icon: "classes",
-          badge: teacherOrderCount > 0 ? teacherOrderCount : undefined,
+          badge: liveTeacherOrderCount > 0 ? liveTeacherOrderCount : undefined,
         },
         { key: "exams", href: "/teacher/exams", label: "Bài kiểm tra", icon: "exams" },
         { key: "feedback", href: "/teacher/feedback", label: "Góp ý", icon: "feedback" },
@@ -789,7 +800,7 @@ export function NavbarClient({
     user,
     dueReviewCount,
     liveAdminInboxCount,
-    teacherOrderCount,
+    liveTeacherOrderCount,
     liveUnreadFeedbackCount,
   ]);
 

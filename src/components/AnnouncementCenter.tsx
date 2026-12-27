@@ -17,12 +17,18 @@ import {
   Bell,
   Check,
   CheckCircle2,
+  Clock,
   ExternalLink,
+  Headphones,
+  KeyRound,
   Megaphone,
   MessageSquare,
   Pin,
   ShieldAlert,
   ShieldCheck,
+  ShoppingBag,
+  UserPlus,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -32,12 +38,19 @@ import {
   shouldAutoDisplayAnnouncement,
   type UserAnnouncementItem,
 } from "@/lib/announcements";
+import {
+  filterBellUserNotifications,
+  type BellActionItem,
+  type BellUserNotificationItem,
+} from "@/lib/bell-notifications";
 import { shouldHidePrimaryNavbar } from "./NavbarClient";
 import { useScrollLock } from "@/lib/scroll-lock";
 
 interface AnnouncementContextValue {
   userId: string | null;
   items: UserAnnouncementItem[];
+  actionItems: BellActionItem[];
+  userNotifications: BellUserNotificationItem[];
   unreadCount: number;
   unreadFeedbackReplyCount: number;
   needsProfileCheck: boolean;
@@ -46,6 +59,7 @@ interface AnnouncementContextValue {
   setBellOpen: (open: boolean) => void;
   openAnnouncement: (item: UserAnnouncementItem) => void;
   markAsRead: (id: string, ack?: boolean) => Promise<void>;
+  dismissUserNotification: (id: string) => Promise<void>;
   dismissSessionItem: (id: string) => void;
   dismissedSessionIds: Set<string>;
 }
@@ -140,6 +154,8 @@ export function AnnouncementProvider({
   userRole,
   initialItems,
   initialUnreadFeedbackCount = 0,
+  initialActionItems = [],
+  initialUserNotifications = [],
   needsProfileCheck = false,
   hasInProgressAttempt = false,
   children,
@@ -148,6 +164,8 @@ export function AnnouncementProvider({
   userRole: string | null;
   initialItems: UserAnnouncementItem[];
   initialUnreadFeedbackCount?: number;
+  initialActionItems?: BellActionItem[];
+  initialUserNotifications?: BellUserNotificationItem[];
   needsProfileCheck?: boolean;
   hasInProgressAttempt?: boolean;
   children: React.ReactNode;
@@ -156,10 +174,20 @@ export function AnnouncementProvider({
   const [syncedUserId, setSyncedUserId] = useState<string | null>(userId);
   const [syncedInitialItems, setSyncedInitialItems] =
     useState<UserAnnouncementItem[]>(initialItems);
+  const [syncedActionItemsProp, setSyncedActionItemsProp] =
+    useState<BellActionItem[]>(initialActionItems);
+  const [syncedUserNotifsProp, setSyncedUserNotifsProp] = useState<
+    BellUserNotificationItem[]
+  >(initialUserNotifications);
   const [syncedFeedbackProp, setSyncedFeedbackProp] = useState(
     initialUnreadFeedbackCount
   );
   const [items, setItems] = useState<UserAnnouncementItem[]>(initialItems);
+  const [actionItems, setActionItems] =
+    useState<BellActionItem[]>(initialActionItems);
+  const [userNotifications, setUserNotifications] = useState<
+    BellUserNotificationItem[]
+  >(() => filterBellUserNotifications(initialUserNotifications));
   const [unreadFeedbackCount, setUnreadFeedbackCount] = useState(
     initialUnreadFeedbackCount
   );
@@ -196,15 +224,31 @@ export function AnnouncementProvider({
   if (syncedUserId !== userId) {
     setSyncedUserId(userId);
     setSyncedInitialItems(initialItems);
+    setSyncedActionItemsProp(initialActionItems);
+    setSyncedUserNotifsProp(initialUserNotifications);
     setItems(initialItems);
+    setActionItems(initialActionItems);
+    setUserNotifications(filterBellUserNotifications(initialUserNotifications));
     setBellOpenForPath(null);
     setManualModalItem(null);
     setClosedAutoModalIds(new Set());
     setDismissedSessionIds(new Set());
     setProfileCheckCleared(false);
-  } else if (syncedInitialItems !== initialItems) {
-    setSyncedInitialItems(initialItems);
-    setItems(initialItems);
+  } else {
+    if (syncedInitialItems !== initialItems) {
+      setSyncedInitialItems(initialItems);
+      setItems(initialItems);
+    }
+    if (syncedActionItemsProp !== initialActionItems) {
+      setSyncedActionItemsProp(initialActionItems);
+      setActionItems(initialActionItems);
+    }
+    if (syncedUserNotifsProp !== initialUserNotifications) {
+      setSyncedUserNotifsProp(initialUserNotifications);
+      setUserNotifications(
+        filterBellUserNotifications(initialUserNotifications)
+      );
+    }
   }
 
   // Nạp danh sách thông báo đã tạm ẩn trong phiên đăng nhập hiện tại
@@ -269,6 +313,8 @@ export function AnnouncementProvider({
         event as CustomEvent<{
           announcements?: UserAnnouncementItem[];
           unreadFeedbackReplyCount?: number;
+          bellActionItems?: BellActionItem[];
+          notifications?: BellUserNotificationItem[];
         }>
       )?.detail;
       if (typeof detail?.unreadFeedbackReplyCount === "number") {
@@ -276,6 +322,18 @@ export function AnnouncementProvider({
       }
       if (Array.isArray(detail?.announcements)) {
         setItems(detail.announcements);
+      }
+      if (Array.isArray(detail?.bellActionItems)) {
+        setActionItems(detail.bellActionItems);
+      }
+      if (Array.isArray(detail?.notifications)) {
+        setUserNotifications(filterBellUserNotifications(detail.notifications));
+      }
+    };
+    const onNotifDismissed = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>)?.detail?.id;
+      if (typeof id === "string" && id) {
+        setUserNotifications((prev) => prev.filter((item) => item.id !== id));
       }
     };
     const onAttemptSubmitted = () => {
@@ -285,10 +343,12 @@ export function AnnouncementProvider({
       setProfileCheckCleared(true);
     };
     window.addEventListener("fbu-notifications-updated", onNotifUpdated);
+    window.addEventListener("fbu-notification-dismissed", onNotifDismissed);
     window.addEventListener("fbu-attempt-submitted", onAttemptSubmitted);
     window.addEventListener("fbu-profile-review-completed", onProfileCompleted);
     return () => {
       window.removeEventListener("fbu-notifications-updated", onNotifUpdated);
+      window.removeEventListener("fbu-notification-dismissed", onNotifDismissed);
       window.removeEventListener("fbu-attempt-submitted", onAttemptSubmitted);
       window.removeEventListener(
         "fbu-profile-review-completed",
@@ -296,6 +356,40 @@ export function AnnouncementProvider({
       );
     };
   }, [userId]);
+
+  const dismissUserNotification = useCallback(
+    async (id: string) => {
+      if (!userId || !id) return;
+      let removed: BellUserNotificationItem | undefined;
+      setUserNotifications((prev) => {
+        removed = prev.find((n) => n.id === id);
+        return prev.filter((n) => n.id !== id);
+      });
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("fbu-notification-dismissed", { detail: { id } })
+        );
+      }
+      try {
+        const res = await fetch(
+          `/api/notifications/${encodeURIComponent(id)}/dismiss`,
+          {
+            method: "PATCH",
+            credentials: "same-origin",
+            keepalive: true,
+          }
+        );
+        if (!res.ok) throw new Error("DISMISS_FAILED");
+      } catch {
+        if (removed) {
+          setUserNotifications((prev) =>
+            prev.some((n) => n.id === id) ? prev : [removed!, ...prev]
+          );
+        }
+      }
+    },
+    [userId]
+  );
 
   const markAsRead = useCallback(
     async (id: string, ack = false) => {
@@ -468,6 +562,8 @@ export function AnnouncementProvider({
     () => ({
       userId,
       items,
+      actionItems,
+      userNotifications,
       unreadCount,
       unreadFeedbackReplyCount: unreadFeedbackCount,
       needsProfileCheck: effectiveNeedsProfileCheck,
@@ -476,12 +572,15 @@ export function AnnouncementProvider({
       setBellOpen,
       openAnnouncement,
       markAsRead,
+      dismissUserNotification,
       dismissSessionItem,
       dismissedSessionIds,
     }),
     [
       userId,
       items,
+      actionItems,
+      userNotifications,
       unreadCount,
       unreadFeedbackCount,
       effectiveNeedsProfileCheck,
@@ -490,6 +589,7 @@ export function AnnouncementProvider({
       setBellOpen,
       openAnnouncement,
       markAsRead,
+      dismissUserNotification,
       dismissSessionItem,
       dismissedSessionIds,
     ]
@@ -861,8 +961,73 @@ export function NotificationBellButton() {
     return null;
   }
 
-  const totalBadge = ctx.unreadCount + ctx.unreadFeedbackReplyCount;
+  const actionItemsTotal = ctx.actionItems.reduce(
+    (sum, item) => sum + item.count,
+    0
+  );
+  const totalBadge =
+    ctx.unreadCount +
+    ctx.unreadFeedbackReplyCount +
+    actionItemsTotal +
+    ctx.userNotifications.length;
   const badgeText = totalBadge > 99 ? "99+" : String(totalBadge);
+
+  const renderActionIcon = (kind: BellActionItem["kind"]) => {
+    switch (kind) {
+      case "PENDING_ORDERS":
+        return <ShoppingBag className="h-4 w-4" />;
+      case "PENDING_ENROLLMENTS":
+      case "STUDENT_PENDING_ENROLLMENTS":
+        return <UserPlus className="h-4 w-4" />;
+      case "NEW_FEEDBACK":
+        return <MessageSquare className="h-4 w-4" />;
+      case "NEW_SUPPORT":
+        return <Headphones className="h-4 w-4" />;
+      case "PENDING_USERS":
+        return <Users className="h-4 w-4" />;
+      case "PENDING_PASSWORD_RESETS":
+        return <KeyRound className="h-4 w-4" />;
+      case "TOEIC_ISSUES":
+        return <Clock className="h-4 w-4" />;
+    }
+  };
+
+  const getActionToneClasses = (tone: BellActionItem["tone"]) => {
+    if (tone === "rose") {
+      return {
+        row: "bg-rose-50/70 hover:bg-rose-100/70",
+        icon: "bg-rose-600 text-white",
+        title: "text-rose-950",
+        desc: "text-rose-800/90",
+        pill: "bg-rose-600 text-white",
+      };
+    }
+    if (tone === "indigo") {
+      return {
+        row: "bg-indigo-50/70 hover:bg-indigo-100/70",
+        icon: "bg-indigo-600 text-white",
+        title: "text-indigo-950",
+        desc: "text-indigo-800/90",
+        pill: "bg-indigo-600 text-white",
+      };
+    }
+    if (tone === "blue") {
+      return {
+        row: "bg-blue-50/70 hover:bg-blue-100/70",
+        icon: "bg-blue-700 text-white",
+        title: "text-blue-950",
+        desc: "text-blue-900/90",
+        pill: "bg-blue-700 text-white",
+      };
+    }
+    return {
+      row: "bg-amber-50/80 hover:bg-amber-100/80",
+      icon: "bg-amber-600 text-white",
+      title: "text-amber-950",
+      desc: "text-amber-900/90",
+      pill: "bg-amber-600 text-white",
+    };
+  };
 
   return (
     <div ref={containerRef} className="relative shrink-0">
@@ -930,6 +1095,40 @@ export function NotificationBellButton() {
           </div>
 
           <div className="max-h-[calc(min(75dvh,32rem)-3.5rem)] overflow-y-auto divide-y divide-slate-100">
+            {ctx.actionItems.map((action) => {
+              const tone = getActionToneClasses(action.tone);
+              return (
+                <Link
+                  key={action.id}
+                  href={action.href}
+                  data-testid={`notification-bell-action-${action.id}`}
+                  onClick={() => ctx.setBellOpen(false)}
+                  className={`flex items-start gap-2.5 px-4 py-3 transition ${tone.row}`}
+                >
+                  <span
+                    className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${tone.icon}`}
+                  >
+                    {renderActionIcon(action.kind)}
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className={`text-xs font-extrabold leading-snug break-words ${tone.title}`}>
+                        {action.title}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none tabular-nums ${tone.pill}`}
+                      >
+                        {action.count > 99 ? "99+" : action.count}
+                      </span>
+                    </div>
+                    <p className={`text-[11.5px] leading-snug break-words ${tone.desc}`}>
+                      {action.description}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
+
             {ctx.needsProfileCheck && (
               <Link
                 href={
@@ -978,7 +1177,83 @@ export function NotificationBellButton() {
               </Link>
             )}
 
+            {ctx.userNotifications.map((notif) => {
+              const isAlert =
+                notif.type === "ADMIN_ANTI_CHEAT_LOCK" ||
+                notif.type === "ACCOUNT_LOCKED" ||
+                notif.type === "ACCOUNT_DELETED_TRASH" ||
+                notif.type === "CLASS_REMOVED";
+              const isGold =
+                notif.type === "PREMIUM_GRANTED" ||
+                notif.type === "ADMIN_COIN_GIFT";
+              const targetHref = notif.actionUrl || null;
+              const content = (
+                <>
+                  <span
+                    className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                      isAlert
+                        ? "bg-red-100 text-red-700"
+                        : isGold
+                        ? "bg-amber-100 text-amber-800"
+                        : "bg-sky-100 text-sky-700"
+                    }`}
+                  >
+                    <Bell className="h-3.5 w-3.5" />
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-xs font-extrabold leading-snug text-slate-900 break-words">
+                        {notif.title}
+                      </span>
+                      <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-red-600" />
+                    </div>
+                    <p className="line-clamp-2 text-[11.5px] leading-snug text-slate-600 break-words">
+                      {notif.message}
+                    </p>
+                    <div className="text-[10.5px] text-slate-500">
+                      {formatShortTimeVi(notif.createdAt)}
+                    </div>
+                  </div>
+                </>
+              );
+              return (
+                <div
+                  key={notif.id}
+                  data-testid={`notification-bell-user-${notif.id}`}
+                  className="flex items-start gap-1.5 bg-sky-50/35 pr-2 transition hover:bg-slate-50"
+                >
+                  {targetHref ? (
+                    <Link
+                      href={targetHref}
+                      onClick={() => {
+                        ctx.setBellOpen(false);
+                        void ctx.dismissUserNotification(notif.id);
+                      }}
+                      className="flex min-w-0 flex-1 items-start gap-2.5 py-3 pl-4"
+                    >
+                      {content}
+                    </Link>
+                  ) : (
+                    <div className="flex min-w-0 flex-1 items-start gap-2.5 py-3 pl-4">
+                      {content}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Đánh dấu đã đọc"
+                    title="Đánh dấu đã đọc"
+                    onClick={() => void ctx.dismissUserNotification(notif.id)}
+                    className="mt-2.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-200/70 hover:text-slate-700"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+
             {ctx.items.length === 0 &&
+            ctx.actionItems.length === 0 &&
+            ctx.userNotifications.length === 0 &&
             !ctx.needsProfileCheck &&
             ctx.unreadFeedbackReplyCount === 0 ? (
               <div className="px-4 py-10 text-center space-y-1.5">

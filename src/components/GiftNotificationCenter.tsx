@@ -159,12 +159,17 @@ export function GiftNotificationCenter({
         notifications?: ActiveGiftNotification[];
         unreadFeedbackReplyCount?: number;
         adminInboxCount?: number;
+        teacherOrderCount?: number;
+        bellActionItems?: unknown[];
         announcements?: unknown[];
       };
       if (
         typeof window !== "undefined" &&
         (typeof data.unreadFeedbackReplyCount === "number" ||
           typeof data.adminInboxCount === "number" ||
+          typeof data.teacherOrderCount === "number" ||
+          Array.isArray(data.bellActionItems) ||
+          Array.isArray(data.notifications) ||
           Array.isArray(data.announcements))
       ) {
         window.dispatchEvent(
@@ -172,6 +177,13 @@ export function GiftNotificationCenter({
             detail: {
               unreadFeedbackReplyCount: data.unreadFeedbackReplyCount,
               adminInboxCount: data.adminInboxCount,
+              teacherOrderCount: data.teacherOrderCount,
+              ...(Array.isArray(data.bellActionItems)
+                ? { bellActionItems: data.bellActionItems }
+                : {}),
+              ...(Array.isArray(data.notifications)
+                ? { notifications: data.notifications }
+                : {}),
               ...(Array.isArray(data.announcements)
                 ? { announcements: data.announcements }
                 : {}),
@@ -230,10 +242,19 @@ export function GiftNotificationCenter({
 
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
+    const onExternalDismiss = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>)?.detail?.id;
+      if (typeof id === "string" && id) {
+        dismissedIdsRef.current.add(id);
+        setItems((prev) => prev.filter((item) => item.id !== id));
+      }
+    };
+    window.addEventListener("fbu-notification-dismissed", onExternalDismiss);
 
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("fbu-notification-dismissed", onExternalDismiss);
     };
   }, [userId, fetchNotifications]);
 
@@ -244,6 +265,11 @@ export function GiftNotificationCenter({
       dismissedIdsRef.current.add(id);
       setExitDirections((prev) => ({ ...prev, [id]: direction }));
       setItems((prev) => prev.filter((item) => item.id !== id));
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent("fbu-notification-dismissed", { detail: { id } })
+        );
+      }
 
       try {
         const res = await fetch(

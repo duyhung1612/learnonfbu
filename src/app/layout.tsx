@@ -178,6 +178,7 @@ export default async function RootLayout({
           averageScore: null,
           adminInboxCount: 0,
           teacherOrderCount: 0,
+          bellActionItems: [],
         }),
     user
       ? getActiveAnnouncementsForUser({
@@ -269,6 +270,8 @@ export default async function RootLayout({
                 userRole={user?.role ?? null}
                 initialItems={announcementPayload.items}
                 initialUnreadFeedbackCount={unreadFeedbackReplyCount}
+                initialActionItems={layoutSummary.bellActionItems}
+                initialUserNotifications={initialNotifications}
                 needsProfileCheck={needsProfileCheck}
                 hasInProgressAttempt={hasInProgressAttempt}
               >

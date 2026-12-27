@@ -171,6 +171,7 @@ export function AdminSupportHubClient({
   );
   const newReportsCount = exactCounts?.newReports ?? initialNewReportsCount;
 
+  const [syncedInitialTab, setSyncedInitialTab] = useState(initialTab);
   const [activeTab, setActiveTab] = useState<"orders" | "tickets" | "feedback">(
     initialTab
       ? initialTab
@@ -182,6 +183,10 @@ export function AdminSupportHubClient({
       ? "feedback"
       : "orders"
   );
+  if (syncedInitialTab !== initialTab) {
+    setSyncedInitialTab(initialTab);
+    if (initialTab) setActiveTab(initialTab);
+  }
 
   // Orders state
   const [orders, setOrders] = useState<AdminMaterialOrderRow[]>(initialOrders);
@@ -395,6 +400,7 @@ export function AdminSupportHubClient({
         )
       );
       showToast(data.message || "Đã cập nhật tin nhắn CSKH.", "ok");
+      router.refresh();
     } catch {
       showToast("Lỗi kết nối máy chủ.", "err");
     } finally {

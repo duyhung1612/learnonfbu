@@ -5,6 +5,10 @@ import {
   buildUnreadFeedbackReplyWhere,
   dedupeActiveNotifications,
 } from "@/lib/feedback-notifications";
+import {
+  buildBellActionItems,
+  type BellActionItem,
+} from "@/lib/bell-notifications";
 
 export interface LayoutGiftNotificationItem {
   id: string;
@@ -27,6 +31,7 @@ export interface LayoutUserSummary {
   averageScore: number | null;
   adminInboxCount: number;
   teacherOrderCount: number;
+  bellActionItems: BellActionItem[];
 }
 
 interface RawNotificationJsonRow {
@@ -76,6 +81,7 @@ const EMPTY_LAYOUT_SUMMARY: LayoutUserSummary = {
   averageScore: null,
   adminInboxCount: 0,
   teacherOrderCount: 0,
+  bellActionItems: [],
 };
 
 /**
@@ -96,6 +102,7 @@ export const getReqLayoutUserSummary = cache(
             hasInProgressAttempt: boolean;
             dueReviewCount: number;
             averageScore: number | null;
+            studentPendingEnrollments: number;
           }>
         >(Prisma.sql`
           SELECT
@@ -173,11 +180,18 @@ export const getReqLayoutUserSummary = cache(
                   "essayGradingStatus" IS NULL
                   OR "essayGradingStatus" = 'TEACHER_FINALIZED'
                 )
-            ) AS "averageScore"
+            ) AS "averageScore",
+            (
+              SELECT COUNT(*)::int
+              FROM "ClassEnrollment"
+              WHERE "studentId" = ${userId}
+                AND "approvalStatus" = 'PENDING'
+            ) AS "studentPendingEnrollments"
         `);
         const row = rows[0];
         if (!row) return EMPTY_LAYOUT_SUMMARY;
         const rawAvg = row.averageScore;
+        const studentPendingEnrollments = Number(row.studentPendingEnrollments) || 0;
         return {
           notifications: parseNotificationsJson(row.notificationsJson),
           unreadFeedbackReplyCount: Number(row.unreadFeedbackReplyCount) || 0,
@@ -190,16 +204,26 @@ export const getReqLayoutUserSummary = cache(
               : null,
           adminInboxCount: 0,
           teacherOrderCount: 0,
+          bellActionItems: buildBellActionItems("STUDENT", {
+            studentPendingEnrollments,
+          }),
         };
       }
 
       if (role === "ADMIN") {
+        const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
         const rows = await prisma.$queryRaw<
           Array<{
             notificationsJson: unknown;
             unreadFeedbackReplyCount: number;
             diligenceSum: number;
-            adminInboxCount: number;
+            pendingOrders: number;
+            pendingEnrollments: number;
+            newFeedback: number;
+            newSupport: number;
+            pendingUsers: number;
+            pendingPasswordResets: number;
+            toeicIssues: number;
           }>
         >(Prisma.sql`
           SELECT
@@ -245,13 +269,59 @@ export const getReqLayoutUserSummary = cache(
               0
             ) AS "diligenceSum",
             (
-              (SELECT COUNT(*)::int FROM "ClassMaterialOrder" WHERE "approvalStatus" = 'PENDING' AND "status" <> 'CANCELLED') +
-              (SELECT COUNT(*)::int FROM "SupportMessage" WHERE "status" = 'NEW') +
-              (SELECT COUNT(*)::int FROM "FeedbackReport" WHERE "status" = 'NEW')
-            )::int AS "adminInboxCount"
+              SELECT COUNT(*)::int
+              FROM "ClassMaterialOrder" o
+              WHERE o."approvalStatus" = 'PENDING'
+                AND o."status" <> 'CANCELLED'
+                AND NOT EXISTS (SELECT 1 FROM "ToeicOrder" t WHERE t."orderId" = o."id")
+            ) AS "pendingOrders",
+            (
+              SELECT COUNT(*)::int
+              FROM "ClassEnrollment" ce
+              INNER JOIN "User" u ON u."id" = ce."studentId"
+              WHERE ce."approvalStatus" = 'PENDING'
+                AND u."isTestAccount" = false
+                AND u."deletedAt" IS NULL
+            ) AS "pendingEnrollments",
+            (
+              SELECT COUNT(*)::int
+              FROM "FeedbackReport"
+              WHERE "status" = 'NEW'
+            ) AS "newFeedback",
+            (
+              SELECT COUNT(*)::int
+              FROM "SupportMessage"
+              WHERE "status" = 'NEW'
+            ) AS "newSupport",
+            (
+              SELECT COUNT(*)::int
+              FROM "User"
+              WHERE "role" = 'STUDENT'
+                AND "status" = 'PENDING'
+                AND "isTestAccount" = false
+                AND "deletedAt" IS NULL
+            ) AS "pendingUsers",
+            (
+              SELECT COUNT(*)::int
+              FROM "AccessLog"
+              WHERE "action" = 'PASSWORD_RESET_REQUEST'
+                AND "createdAt" >= ${sevenDaysAgo}
+            ) AS "pendingPasswordResets",
+            (
+              SELECT COUNT(*)::int
+              FROM "ToeicOrder"
+              WHERE "toeicStatus" IN ('NEEDS_SUPPORT', 'WRONG_AMOUNT', 'EMAIL_FAILED')
+            ) AS "toeicIssues"
         `);
         const row = rows[0];
         if (!row) return EMPTY_LAYOUT_SUMMARY;
+        const pendingOrders = Number(row.pendingOrders) || 0;
+        const pendingEnrollments = Number(row.pendingEnrollments) || 0;
+        const newFeedback = Number(row.newFeedback) || 0;
+        const newSupport = Number(row.newSupport) || 0;
+        const pendingUsers = Number(row.pendingUsers) || 0;
+        const pendingPasswordResets = Number(row.pendingPasswordResets) || 0;
+        const toeicIssues = Number(row.toeicIssues) || 0;
         return {
           notifications: parseNotificationsJson(row.notificationsJson),
           unreadFeedbackReplyCount: Number(row.unreadFeedbackReplyCount) || 0,
@@ -259,8 +329,17 @@ export const getReqLayoutUserSummary = cache(
           hasInProgressAttempt: false,
           dueReviewCount: 0,
           averageScore: null,
-          adminInboxCount: Number(row.adminInboxCount) || 0,
+          adminInboxCount: pendingOrders + newSupport + newFeedback,
           teacherOrderCount: 0,
+          bellActionItems: buildBellActionItems("ADMIN", {
+            pendingOrders,
+            pendingEnrollments,
+            newFeedback,
+            newSupport,
+            pendingUsers,
+            pendingPasswordResets,
+            toeicIssues,
+          }),
         };
       }
 
@@ -271,6 +350,9 @@ export const getReqLayoutUserSummary = cache(
           unreadFeedbackReplyCount: number;
           diligenceSum: number;
           teacherOrderCount: number;
+          pendingEnrollments: number;
+          pendingUsers: number;
+          newFeedback: number;
         }>
       >(Prisma.sql`
         SELECT
@@ -324,10 +406,52 @@ export const getReqLayoutUserSummary = cache(
               AND o."approvalStatus" = 'PENDING'
               AND NOT EXISTS (SELECT 1 FROM "ToeicOrder" t WHERE t."orderId" = o."id")
               AND (c1."teacherId" = ${userId} OR c2."teacherId" = ${userId})
-          ) AS "teacherOrderCount"
+          ) AS "teacherOrderCount",
+          (
+            SELECT COUNT(*)::int
+            FROM "ClassEnrollment" ce
+            INNER JOIN "Class" c ON c."id" = ce."classId"
+            INNER JOIN "User" u ON u."id" = ce."studentId"
+            WHERE ce."approvalStatus" = 'PENDING'
+              AND u."isTestAccount" = false
+              AND u."deletedAt" IS NULL
+              AND c."teacherId" = ${userId}
+          ) AS "pendingEnrollments",
+          (
+            SELECT COUNT(*)::int
+            FROM "User" u
+            WHERE u."role" = 'STUDENT'
+              AND u."status" = 'PENDING'
+              AND u."isTestAccount" = false
+              AND u."deletedAt" IS NULL
+              AND EXISTS (
+                SELECT 1
+                FROM "ClassEnrollment" ce
+                INNER JOIN "Class" c ON c."id" = ce."classId"
+                WHERE ce."studentId" = u."id" AND c."teacherId" = ${userId}
+              )
+          ) AS "pendingUsers",
+          (
+            SELECT COUNT(*)::int
+            FROM "FeedbackReport" fr
+            INNER JOIN "Exam" ex ON ex."id" = fr."examId"
+            WHERE fr."status" = 'NEW'
+              AND (
+                ex."creatorId" = ${userId}
+                OR EXISTS (
+                  SELECT 1
+                  FROM "ExamCollaborator" ec
+                  WHERE ec."examId" = ex."id" AND ec."teacherId" = ${userId}
+                )
+              )
+          ) AS "newFeedback"
       `);
       const row = rows[0];
       if (!row) return EMPTY_LAYOUT_SUMMARY;
+      const teacherOrderCount = Number(row.teacherOrderCount) || 0;
+      const pendingEnrollments = Number(row.pendingEnrollments) || 0;
+      const pendingUsers = Number(row.pendingUsers) || 0;
+      const newFeedback = Number(row.newFeedback) || 0;
       return {
         notifications: parseNotificationsJson(row.notificationsJson),
         unreadFeedbackReplyCount: Number(row.unreadFeedbackReplyCount) || 0,
@@ -336,7 +460,13 @@ export const getReqLayoutUserSummary = cache(
         dueReviewCount: 0,
         averageScore: null,
         adminInboxCount: 0,
-        teacherOrderCount: Number(row.teacherOrderCount) || 0,
+        teacherOrderCount,
+        bellActionItems: buildBellActionItems("TEACHER", {
+          pendingOrders: teacherOrderCount,
+          pendingEnrollments,
+          pendingUsers,
+          newFeedback,
+        }),
       };
     } catch {
       return EMPTY_LAYOUT_SUMMARY;
