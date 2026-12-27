@@ -334,7 +334,11 @@ export function TeacherClassMaterialsSection({
             : o
         ),
       });
-      if (action === "approve_and_enroll") {
+      if (
+        action === "approve_and_enroll" ||
+        action === "reject_approval" ||
+        action === "cancel"
+      ) {
         router.refresh();
       }
       showToast(data.message || "Đã cập nhật đơn mua tài liệu.", "ok");

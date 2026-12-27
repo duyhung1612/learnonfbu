@@ -17,7 +17,6 @@ import {
 } from "@/lib/batch-access";
 import {
   extractEmailFromContact,
-  sendApprovalRejectedEmail,
   sendOrderConfirmedEmail,
 } from "@/lib/email";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
@@ -475,6 +474,30 @@ export async function PATCH(
         );
       }
 
+      if (isRejectAction && existingOrder.approvalStatus === "REJECTED") {
+        throw new DomainError(
+          409,
+          `Đơn ${existingOrder.orderCode} đã bị từ chối trước đó.`
+        );
+      }
+
+      if (
+        isRejectAction &&
+        (existingOrder.approvalStatus === "APPROVED" ||
+          Boolean(existingOrder.enrolledAt))
+      ) {
+        throw new DomainError(
+          409,
+          `Đơn ${existingOrder.orderCode} đã được duyệt mở lớp trước đó.`
+        );
+      }
+
+      const orderClassIds =
+        existingOrder.extraClassId &&
+        existingOrder.extraClassId !== existingOrder.classId
+          ? [existingOrder.classId, existingOrder.extraClassId]
+          : [existingOrder.classId];
+
       // Từ chối sau khi ĐÃ thanh toán: GIỮ NGUYÊN status=CONFIRMED & lịch sử thanh toán để Admin xử lý hoàn/đổi!
       if (isRejectAction && isPaidOrder) {
         const rejectReason =
@@ -490,8 +513,19 @@ export async function PATCH(
         });
         await tx.classEnrollment.updateMany({
           where: {
-            sourceOrderId: existingOrder.id,
             approvalStatus: "PENDING",
+            OR: [
+              { sourceOrderId: existingOrder.id },
+              ...(existingOrder.userId
+                ? [
+                    {
+                      studentId: existingOrder.userId,
+                      classId: { in: orderClassIds },
+                      sourceOrderId: null,
+                    },
+                  ]
+                : []),
+            ],
           },
           data: {
             approvalStatus: "REJECTED",
@@ -532,8 +566,8 @@ export async function PATCH(
                 registrationSource: true,
               },
             },
-            class: { select: { code: true } },
-            extraClass: { select: { code: true } },
+            class: { select: { code: true, name: true } },
+            extraClass: { select: { code: true, name: true } },
             batch: { select: { endsAt: true } },
           },
         });
@@ -620,8 +654,19 @@ export async function PATCH(
       if (isRejectAction) {
         await tx.classEnrollment.updateMany({
           where: {
-            sourceOrderId: existingOrder.id,
             approvalStatus: "PENDING",
+            OR: [
+              { sourceOrderId: existingOrder.id },
+              ...(existingOrder.userId
+                ? [
+                    {
+                      studentId: existingOrder.userId,
+                      classId: { in: orderClassIds },
+                      sourceOrderId: null,
+                    },
+                  ]
+                : []),
+            ],
           },
           data: {
             approvalStatus: "REJECTED",
@@ -664,8 +709,8 @@ export async function PATCH(
               registrationSource: true,
             },
           },
-          class: { select: { code: true } },
-          extraClass: { select: { code: true } },
+          class: { select: { code: true, name: true } },
+          extraClass: { select: { code: true, name: true } },
           batch: { select: { endsAt: true } },
         },
       });
@@ -728,39 +773,57 @@ export async function PATCH(
         }).catch(() => null);
       }
     } else if (result.updated.approvalStatus === "REJECTED") {
-      if (isFreeOrder && !result.keptPaidOrder) {
-        if (result.updated.userId) {
-          const { createDedupedUserNotifications } = await import(
-            "@/lib/account-lifecycle"
-          );
-          await createDedupedUserNotifications([
-            {
-              userId: result.updated.userId,
-              type: "CLASS_REMOVED",
-              title: `Yêu cầu vào lớp ${classesText} chưa được duyệt`,
-              message: `Yêu cầu ${result.updated.orderCode} (${classesText}) chưa được duyệt.${
-                result.updated.rejectionReason
-                  ? ` Lý do: ${result.updated.rejectionReason}.`
-                  : ""
-              }`,
-              actionUrl: "/student/classes",
-              refId: `order_rejected:${result.updated.id}`,
-              createdById: guard.user.id,
+      // Chỉ thông báo trên web cho sinh viên (không gửi Gmail khi từ chối vào lớp).
+      let notifyStudentId: string | null =
+        result.updated.userId &&
+        (!result.updated.user || result.updated.user.role === "STUDENT")
+          ? result.updated.userId
+          : null;
+
+      if (!notifyStudentId) {
+        const parsedContact = parseBuyerContact(result.updated.buyerContact);
+        const normalizedCode = result.updated.studentCode?.trim().toUpperCase();
+        const fallbackFilters = [
+          ...(normalizedCode ? [{ username: normalizedCode }] : []),
+          ...(recipientEmail
+            ? [{ email: { equals: recipientEmail, mode: "insensitive" as const } }]
+            : []),
+          ...(parsedContact.phone ? [{ phone: parsedContact.phone }] : []),
+        ];
+        if (fallbackFilters.length > 0) {
+          const matchedStudent = await prisma.user.findFirst({
+            where: {
+              role: "STUDENT",
+              deletedAt: null,
+              OR: fallbackFilters,
             },
-          ]);
+            select: { id: true },
+          });
+          notifyStudentId = matchedStudent?.id ?? null;
         }
-      } else if (recipientEmail) {
-        await sendApprovalRejectedEmail({
-          dedupKey: `order_rejected:${result.updated.id}:${Date.now()}`,
-          userId: result.updated.userId ?? null,
-          email: recipientEmail,
-          fullName: resolvedBuyerName,
-          username: result.updated.user?.username ?? result.updated.studentCode ?? null,
-          targetLabel: `đơn đăng ký ${result.updated.orderCode} (${classesText})`,
-          reason: result.updated.rejectionReason,
-          isPaidOrder: Boolean(result.keptPaidOrder),
-          orderCode: result.updated.orderCode,
-        }).catch(() => null);
+      }
+
+      if (notifyStudentId) {
+        const { createDedupedUserNotifications } = await import(
+          "@/lib/account-lifecycle"
+        );
+        const classLabel = result.updated.extraClass?.code
+          ? `${result.updated.class.code} (${result.updated.class.name}) và ${result.updated.extraClass.code}`
+          : `${result.updated.class.code} (${result.updated.class.name})`;
+        const reasonSuffix = result.updated.rejectionReason
+          ? ` Lý do: ${result.updated.rejectionReason}.`
+          : "";
+        await createDedupedUserNotifications([
+          {
+            userId: notifyStudentId,
+            type: "CLASS_REMOVED",
+            title: `Yêu cầu vào lớp ${classesText} đã bị từ chối`,
+            message: `Yêu cầu đăng ký lớp ${classLabel} (mã đơn ${result.updated.orderCode}) đã bị từ chối.${reasonSuffix} Bạn có thể kiểm tra lại thông tin và đăng ký lại khi cần.`,
+            actionUrl: "/student/classes",
+            refId: `order_rejected:${result.updated.id}`,
+            createdById: guard.user.id,
+          },
+        ]);
       }
     }
 

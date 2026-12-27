@@ -41,6 +41,7 @@ import {
   UserPlus,
   Users,
   X,
+  XCircle,
 } from "lucide-react";
 import {
   formatClassDisplayName,
@@ -438,6 +439,13 @@ export function TeacherClassesClient(props: {
   >("CODE_ASC");
   const [previewBill, setPreviewBill] = useState<BillPreviewTarget | null>(null);
   const [busyTopOrderId, setBusyTopOrderId] = useState<string | null>(null);
+  const [confirmRejectOrder, setConfirmRejectOrder] = useState<{
+    cls: CourseClassItem;
+    order: TeacherClassMaterialOrderItem;
+  } | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectModalErr, setRejectModalErr] = useState("");
+  const [recentlyRejectedIds, setRecentlyRejectedIds] = useState<string[]>([]);
 
   const initialTargetClass = props.initialClassId
     ? props.initialClasses.find(
@@ -497,6 +505,7 @@ export function TeacherClassesClient(props: {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const editClassModalRef = useRef<HTMLFormElement | null>(null);
   const deleteClassModalRef = useRef<HTMLDivElement | null>(null);
+  const rejectOrderModalRef = useRef<HTMLDivElement | null>(null);
   const manageClassModalRef = useRef<HTMLDivElement | null>(null);
 
   // Quản lý học sinh & bài giao trong lớp (mở bằng modal theo classId)
@@ -517,6 +526,12 @@ export function TeacherClassesClient(props: {
     containerRef: deleteClassModalRef,
     onEscape: () => {
       if (!deletingId) setConfirmDeleteClass(null);
+    },
+  });
+  useScrollLock(Boolean(confirmRejectOrder), {
+    containerRef: rejectOrderModalRef,
+    onEscape: () => {
+      if (!busyTopOrderId) setConfirmRejectOrder(null);
     },
   });
   const [modalSectionMode, setModalSectionMode] = useState<
@@ -612,6 +627,76 @@ export function TeacherClassesClient(props: {
       router.refresh();
     } catch {
       showToast("Lỗi kết nối máy chủ.", "err");
+    } finally {
+      setBusyTopOrderId(null);
+    }
+  }
+
+  function openRejectOrderModal(
+    cls: CourseClassItem,
+    order: TeacherClassMaterialOrderItem
+  ) {
+    if (!canManage(cls) || busyTopOrderId) return;
+    setRejectReason("");
+    setRejectModalErr("");
+    setConfirmRejectOrder({ cls, order });
+  }
+
+  async function handleConfirmTopFeedReject() {
+    if (
+      !confirmRejectOrder ||
+      !canManage(confirmRejectOrder.cls) ||
+      busyTopOrderId
+    ) {
+      return;
+    }
+    const { cls, order } = confirmRejectOrder;
+    setBanner(null);
+    setRejectModalErr("");
+    setBusyTopOrderId(order.id);
+    try {
+      const res = await fetch(`/api/teacher/classes/${cls.id}/material-orders`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: order.id,
+          action: "reject_approval",
+          reason: rejectReason.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const msg = data?.error || "Không thể từ chối yêu cầu này.";
+        setRejectModalErr(msg);
+        showToast(msg, "err");
+        return;
+      }
+      setClasses((prev) =>
+        prev.map((item) => ({
+          ...item,
+          materialOrders: (item.materialOrders ?? []).map((o) =>
+            o.id === order.id
+              ? {
+                  ...o,
+                  ...data.order,
+                  isExtraClassCopy: o.isExtraClassCopy,
+                }
+              : o
+          ),
+        }))
+      );
+      setRecentlyRejectedIds((prev) =>
+        prev.includes(order.id) ? prev : [...prev, order.id]
+      );
+      setConfirmRejectOrder(null);
+      setRejectReason("");
+      setRejectModalErr("");
+      showToast(data.message || "Đã từ chối yêu cầu vào lớp.", "ok");
+      router.refresh();
+    } catch {
+      const msg = "Lỗi kết nối máy chủ.";
+      setRejectModalErr(msg);
+      showToast(msg, "err");
     } finally {
       setBusyTopOrderId(null);
     }
@@ -1351,9 +1436,11 @@ export function TeacherClassesClient(props: {
     if (!canManage(cls)) continue;
     for (const order of cls.materialOrders ?? []) {
       // Loại bỏ hoàn toàn đơn miễn phí tự bấm qua web đã hủy/từ chối khỏi danh sách mới nhất
+      // (riêng đơn vừa bấm Từ chối ngay trong phiên này giữ hiển thị nhãn Đã từ chối để giáo viên thấy kết quả)
       if (
         (order.amountVnd ?? 0) === 0 &&
-        (order.status === "CANCELLED" || order.approvalStatus === "REJECTED")
+        (order.status === "CANCELLED" || order.approvalStatus === "REJECTED") &&
+        !recentlyRejectedIds.includes(order.id)
       ) {
         continue;
       }
@@ -1800,76 +1887,100 @@ export function TeacherClassesClient(props: {
                       </div>
 
                       {/* Col 4: Trạng thái & Học phí */}
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
-                              order.userRole === "TEACHER" || order.userRole === "ADMIN"
-                                ? "border-rose-300 bg-rose-50 text-rose-800"
-                                : stMeta.badgeCls
-                            }`}
-                          >
-                            {order.userRole === "TEACHER" || order.userRole === "ADMIN"
-                              ? "Cần chủ web xử lý thủ công"
-                              : stMeta.label}
-                          </span>{" "}
-                          <span className="font-bold text-amber-700 whitespace-nowrap">
-                            {formatMaterialPriceVnd(order.amountVnd)}
-                          </span>
-                        </div>
-                        {(isOrderApprovedOrEnrolled(order) ||
-                          order.status === "CANCELLED" ||
-                          order.approvalStatus === "REJECTED" ||
-                          (order.siblingConfirmedOrderCodes?.length ?? 0) > 0 ||
-                          order.userRole === "TEACHER" ||
-                          order.userRole === "ADMIN" ||
-                          isOrderPendingApproval(order) ||
-                          (order.paymentConfirmed &&
-                            (order.amountVnd ?? 0) > 0)) && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {isOrderApprovedOrEnrolled(order) &&
-                              order.userRole !== "TEACHER" &&
-                              order.userRole !== "ADMIN" && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 whitespace-nowrap">
-                                  <UserCheck className="h-3 w-3" />
-                                  Đã vào lớp
-                                </span>
-                              )}
-                            {(order.userRole === "TEACHER" ||
-                              order.userRole === "ADMIN") && (
-                              <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-800 leading-snug">
-                                {`Gắn TK ${order.userRole === "ADMIN" ? "Admin" : "Giảng viên"}: chưa tạo ghi danh SV — cần chủ web xử lý thủ công`}{" "}
+                      {(() => {
+                        const isRejectedOrder = order.approvalStatus === "REJECTED";
+                        return (
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`rounded-full border px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
+                                  order.userRole === "TEACHER" || order.userRole === "ADMIN"
+                                    ? "border-rose-300 bg-rose-50 text-rose-800"
+                                    : isRejectedOrder
+                                    ? "border-rose-300 bg-rose-50 text-rose-800"
+                                    : stMeta.badgeCls
+                                }`}
+                              >
+                                {order.userRole === "TEACHER" || order.userRole === "ADMIN"
+                                  ? "Cần chủ web xử lý thủ công"
+                                  : isRejectedOrder
+                                  ? "Đã từ chối"
+                                  : stMeta.label}
+                              </span>{" "}
+                              <span className="font-bold text-amber-700 whitespace-nowrap">
+                                {formatMaterialPriceVnd(order.amountVnd)}
                               </span>
+                            </div>
+                            {(isOrderApprovedOrEnrolled(order) ||
+                              order.status === "CANCELLED" ||
+                              isRejectedOrder ||
+                              (order.siblingConfirmedOrderCodes?.length ?? 0) > 0 ||
+                              order.userRole === "TEACHER" ||
+                              order.userRole === "ADMIN" ||
+                              isOrderPendingApproval(order) ||
+                              (order.paymentConfirmed &&
+                                (order.amountVnd ?? 0) > 0)) && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {isOrderApprovedOrEnrolled(order) &&
+                                  order.userRole !== "TEACHER" &&
+                                  order.userRole !== "ADMIN" && (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 whitespace-nowrap">
+                                      <UserCheck className="h-3 w-3" />
+                                      Đã vào lớp
+                                    </span>
+                                  )}
+                                {(order.userRole === "TEACHER" ||
+                                  order.userRole === "ADMIN") && (
+                                  <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-800 leading-snug">
+                                    {`Gắn TK ${order.userRole === "ADMIN" ? "Admin" : "Giảng viên"}: chưa tạo ghi danh SV — cần chủ web xử lý thủ công`}{" "}
+                                  </span>
+                                )}
+                                {isRejectedOrder &&
+                                  order.status === "CONFIRMED" &&
+                                  (order.amountVnd ?? 0) > 0 && (
+                                    <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900 whitespace-nowrap">
+                                      Đã TT — giữ lịch sử hoàn/đổi
+                                    </span>
+                                  )}
+                                {(order.status === "CANCELLED" ||
+                                  isRejectedOrder) && (
+                                  <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800 whitespace-nowrap">
+                                    Đơn này chưa mở lớp{" "}
+                                  </span>
+                                )}
+                                {(order.siblingConfirmedOrderCodes?.length ?? 0) > 0 && (
+                                  <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-900 leading-snug">
+                                    {`Khác đơn đã xác nhận: ${order.siblingConfirmedOrderCodes!.join(", ")} (2 đơn riêng)`}{" "}
+                                  </span>
+                                )}
+                                {order.status === "CONFIRMED" &&
+                                  order.approvalStatus === "PENDING" && (
+                                    <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900 whitespace-nowrap">
+                                      Chờ duyệt mở lớp
+                                    </span>
+                                  )}
+                                {order.paymentConfirmed &&
+                                  (order.amountVnd ?? 0) > 0 &&
+                                  order.status !== "CANCELLED" &&
+                                  !isRejectedOrder && (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 whitespace-nowrap">
+                                      <CheckCircle2 className="h-3 w-3" />
+                                      Đã báo CK
+                                    </span>
+                                  )}
+                              </div>
                             )}
-                            {(order.status === "CANCELLED" ||
-                              order.approvalStatus === "REJECTED") && (
-                              <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800 whitespace-nowrap">
-                                Đơn này chưa mở lớp{" "}
-                              </span>
+                            {isRejectedOrder && order.rejectionReason && (
+                              <div className="text-[11px] font-medium text-rose-700 break-words">
+                                Lý do:{" "}
+                                {masked
+                                  ? maskPiiInText(order.rejectionReason)
+                                  : order.rejectionReason}
+                              </div>
                             )}
-                            {(order.siblingConfirmedOrderCodes?.length ?? 0) > 0 && (
-                              <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-900 leading-snug">
-                                {`Khác đơn đã xác nhận: ${order.siblingConfirmedOrderCodes!.join(", ")} (2 đơn riêng)`}{" "}
-                              </span>
-                            )}
-                            {order.status === "CONFIRMED" &&
-                              order.approvalStatus === "PENDING" && (
-                                <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900 whitespace-nowrap">
-                                  Chờ duyệt mở lớp
-                                </span>
-                              )}
-                            {order.paymentConfirmed &&
-                              (order.amountVnd ?? 0) > 0 &&
-                              order.status !== "CANCELLED" &&
-                              order.approvalStatus !== "REJECTED" && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 whitespace-nowrap">
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  Đã báo CK
-                                </span>
-                              )}
                           </div>
-                        )}
-                      </div>
+                        );
+                      })()}
 
                       {/* Col 5: Thao tác */}
                       <div
@@ -1892,20 +2003,33 @@ export function TeacherClassesClient(props: {
                             <span>Xem bill</span>
                           </button>
                         )}
-                        {isOrderPendingApproval(order) && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => void handleTopFeedApprove(cls, order)}
-                            className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
-                          >
-                            {busy ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <UserCheck className="h-3.5 w-3.5" />
-                            )}
-                            <span>Duyệt 1 chạm</span>
-                          </button>
+                        {canManage(cls) && isOrderPendingApproval(order) && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleTopFeedApprove(cls, order)}
+                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+                            >
+                              {busy ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <UserCheck className="h-3.5 w-3.5" />
+                              )}
+                              <span>Duyệt 1 chạm</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              data-testid="reject-order-btn"
+                              data-order-code={order.orderCode}
+                              onClick={() => openRejectOrderModal(cls, order)}
+                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              <span>Từ chối</span>
+                            </button>
+                          </>
                         )}
                         <button
                           type="button"
@@ -3916,6 +4040,163 @@ export function TeacherClassesClient(props: {
           </motion.div>
         )}
       </AnimatePresence>
+      {/* Modal xác nhận từ chối đơn/yêu cầu vào lớp */}
+      <AnimatePresence>
+        {confirmRejectOrder && (() => {
+          const { cls, order } = confirmRejectOrder;
+          const isBusy = busyTopOrderId === order.id;
+          const isPaid =
+            (order.amountVnd ?? 0) > 0 &&
+            (order.paymentConfirmed || order.status === "CONFIRMED");
+          const modalBuyerName = masked
+            ? maskDisplayName(order.buyerName)
+            : order.buyerName;
+          const modalStudentCode = order.studentCode
+            ? masked
+              ? maskStudentCode(order.studentCode)
+              : order.studentCode
+            : null;
+          const classCodesLabel = order.extraClassCode
+            ? `${order.primaryClassCode || cls.code} + ${order.extraClassCode}`
+            : order.primaryClassCode || cls.code;
+
+          return (
+            <motion.div
+              key="reject-order-modal-backdrop"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              className="fbu-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-slate-900/50 p-3 sm:p-4"
+            >
+              <motion.div
+                ref={rejectOrderModalRef}
+                role="dialog"
+                aria-modal="true"
+                data-testid="reject-order-confirm-modal"
+                data-scroll-lock-surface="true"
+                initial={{ opacity: 0, scale: 0.93, y: 8 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.94, y: 4 }}
+                transition={{ duration: 0.2, ease: UX_SPRING }}
+                className="fbu-modal-panel w-full min-w-0 max-w-md max-h-[min(90dvh,calc(100dvh-1.5rem))] overflow-y-auto overscroll-contain rounded-2xl bg-white p-5 sm:p-6 shadow-xl"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 text-rose-700">
+                    <XCircle className="h-5 w-5 shrink-0" />
+                    <h3 className="text-base font-bold text-slate-900">
+                      Xác nhận từ chối yêu cầu vào lớp
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => setConfirmRejectOrder(null)}
+                    aria-label="Đóng hộp thoại từ chối"
+                    className="rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="mt-3 space-y-2 rounded-xl border border-rose-200 bg-rose-50/60 p-3.5 text-xs text-slate-800">
+                  <div>
+                    <span className="text-slate-500">Sinh viên: </span>
+                    <strong className="text-slate-900">{modalBuyerName}</strong>
+                    {modalStudentCode && (
+                      <span className="font-mono text-slate-600">
+                        {" "}
+                        ({formatStudentOrAccountCodeLabel(order.studentCode)}:{" "}
+                        {modalStudentCode})
+                      </span>
+                    )}
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Lớp học phần: </span>
+                    <strong className="font-mono text-blue-800">
+                      {classCodesLabel}
+                    </strong>
+                    <span className="text-slate-700">
+                      {" "}
+                      — {formatClassDisplayName(cls.name, cls.code)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Mã đơn: </span>
+                    <strong className="font-mono text-slate-900">
+                      {order.orderCode}
+                    </strong>
+                    <span className="text-slate-600">
+                      {" "}
+                      · {formatMaterialPriceVnd(order.amountVnd)}
+                    </span>
+                  </div>
+                </div>
+
+                {isPaid && (
+                  <p className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    Đơn này đã báo thanh toán/xác nhận tiền. Hệ thống sẽ{" "}
+                    <strong>giữ nguyên lịch sử thanh toán</strong> để Admin xử lý hoàn/đổi khi cần.
+                  </p>
+                )}
+
+                <div className="mt-3">
+                  <label
+                    htmlFor="reject-order-reason-input"
+                    className="mb-1 block text-xs font-semibold text-slate-700"
+                  >
+                    Lý do từ chối (không bắt buộc)
+                  </label>
+                  <input
+                    id="reject-order-reason-input"
+                    data-testid="reject-order-reason-input"
+                    type="text"
+                    maxLength={300}
+                    disabled={isBusy}
+                    value={rejectReason}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder="VD: Chưa đúng lớp, thông tin chưa khớp..."
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 outline-none focus:border-rose-500"
+                  />
+                </div>
+
+                <p className="mt-3 text-[11px] leading-relaxed text-slate-600">
+                  Không xóa tài khoản sinh viên, không ảnh hưởng các lớp khác, sinh viên có thể đăng ký lại. Hệ thống chỉ gửi thông báo trên web (không gửi Gmail).
+                </p>
+
+                {rejectModalErr && (
+                  <div className="mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                    <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{rejectModalErr}</span>
+                  </div>
+                )}
+
+                <div className="mt-5 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => setConfirmRejectOrder(null)}
+                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-all duration-150 hover:bg-slate-50 active:scale-[0.97] disabled:opacity-50"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    data-testid="confirm-reject-order-btn"
+                    onClick={() => void handleConfirmTopFeedReject()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white transition-all duration-150 hover:bg-rose-700 active:scale-[0.97] disabled:opacity-60"
+                  >
+                    {isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    <span>{isBusy ? "Đang từ chối..." : "Xác nhận từ chối"}</span>
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          );
+        })()}
+      </AnimatePresence>
+
       <BillPreviewModal
         target={previewBill}
         onClose={() => setPreviewBill(null)}

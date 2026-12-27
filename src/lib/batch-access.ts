@@ -393,6 +393,7 @@ export async function findDuplicateOrderOrEnrollmentTx(
       where: {
         ...(params.excludeOrderId ? { id: { not: params.excludeOrderId } } : {}),
         status: MaterialOrderStatus.PENDING,
+        approvalStatus: { not: "REJECTED" },
         batchId: params.batchId,
         orderType: MaterialOrderType.EXTRA_ATTEMPTS,
         targetExamId: params.targetExamId,
@@ -487,6 +488,7 @@ export async function findDuplicateOrderOrEnrollmentTx(
       ...(params.excludeOrderId ? { id: { not: params.excludeOrderId } } : {}),
       batchId: params.batchId,
       orderType: { not: MaterialOrderType.EXTRA_ATTEMPTS },
+      approvalStatus: { not: "REJECTED" },
       status: {
         in: params.checkPending
           ? [MaterialOrderStatus.CONFIRMED, MaterialOrderStatus.PENDING]
