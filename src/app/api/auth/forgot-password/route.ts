@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { DEFAULT_SUPPORT_ZALO_PHONE } from "@/lib/app-settings";
+import { notifyAllAdmins } from "@/lib/account-lifecycle";
+import { getVietnamDayBoundsUtc } from "@/lib/daily-attempts";
 import {
   generateRandomTempPassword,
   hashPassword,
@@ -51,7 +53,8 @@ function buildGenericMessage(zaloPhone: string): string {
 
 // Giới hạn dự phòng theo DB (tránh khóa nhầm Wi-Fi trường nhờ trần IP rộng hơn)
 const WINDOW_MS = 10 * 60 * 1000;
-const MAX_ATTEMPTS_PER_USER = 3;
+const MAX_ATTEMPTS_PER_USER_WINDOW = 5;
+const MAX_RESETS_PER_DAY = 3;
 const MAX_ATTEMPTS_PER_IP = 25;
 
 async function isRateLimitedByDb(ip: string, username: string): Promise<boolean> {
@@ -65,7 +68,7 @@ async function isRateLimitedByDb(ip: string, username: string): Promise<boolean>
       createdAt: { gte: since },
     },
   });
-  if (perUserCount >= MAX_ATTEMPTS_PER_USER) {
+  if (perUserCount >= MAX_ATTEMPTS_PER_USER_WINDOW) {
     return true;
   }
 
@@ -135,11 +138,32 @@ export async function POST(request: Request) {
     );
   }
 
+  const dayBounds = getVietnamDayBoundsUtc(new Date());
+  const dailyDoneCount = await prisma.accessLog.count({
+    where: {
+      action: "PASSWORD_RESET_REQUEST_DONE",
+      username: normalized,
+      createdAt: {
+        gte: dayBounds.startUtc,
+        lt: dayBounds.nextDayStartUtc,
+      },
+    },
+  });
+  if (dailyDoneCount >= MAX_RESETS_PER_DAY) {
+    return NextResponse.json(
+      {
+        error:
+          "Tài khoản này đã đạt giới hạn tối đa 3 lần cấp lại mật khẩu trong ngày hôm nay (reset lúc 00:00 giờ Việt Nam). Vui lòng thử lại vào ngày mai hoặc liên hệ Zalo hỗ trợ.",
+      },
+      { status: 429 }
+    );
+  }
+
   if (await isRateLimitedByDb(ip, normalized)) {
     return NextResponse.json(
       {
         error:
-          "Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn (tối đa 3 lần / 10 phút cho 1 tài khoản). Vui lòng thử lại sau ít phút.",
+          "Bạn đã gửi quá nhiều yêu cầu trong thời gian ngắn. Vui lòng thử lại sau ít phút.",
       },
       { status: 429 }
     );
@@ -158,6 +182,7 @@ export async function POST(request: Request) {
       role: true,
       status: true,
       email: true,
+      deletedAt: true,
     },
   });
 
@@ -165,7 +190,7 @@ export async function POST(request: Request) {
     note ? ` — Ghi chú: ${note}` : ""
   }`;
 
-  if (user) {
+  if (user && !user.deletedAt) {
     if (user.status !== "ACTIVE") {
       logDetail = `Yêu cầu cấp lại mật khẩu qua /login (${user.fullName} — tài khoản ${user.status})${
         note ? ` — Ghi chú: ${note}` : ""
@@ -216,6 +241,13 @@ export async function POST(request: Request) {
             detail: logDetail,
             ipAddress: ip,
             xffChain,
+          });
+          await notifyAllAdmins({
+            type: "ADMIN_PASSWORD_RESET_AUTO",
+            title: `Cấp lại MK tự động: ${user.fullName} (${user.username})`,
+            message: `Hệ thống đã tự động cấp mật khẩu tạm và gửi Gmail cho ${user.fullName} (${user.username}) do Gmail khớp hồ sơ.`,
+            actionUrl: `/admin/users?q=${encodeURIComponent(user.username)}`,
+            refId: `pwd_reset_auto:${user.id}:${Date.now()}`,
           });
           return NextResponse.json({
             ok: true,
@@ -291,6 +323,13 @@ export async function POST(request: Request) {
       ipAddress: ip,
       xffChain,
     });
+    await notifyAllAdmins({
+      type: "ADMIN_PASSWORD_RESET_MISMATCH",
+      title: `Yêu cầu quên MK không khớp: ${user.username}`,
+      message: logDetail,
+      actionUrl: `/admin/users?q=${encodeURIComponent(user.username)}`,
+      refId: `pwd_reset_mismatch:${user.username}:${dayBounds.dateKey}`,
+    });
   } else {
     await recordAccessLog({
       username: normalized,
@@ -298,6 +337,13 @@ export async function POST(request: Request) {
       detail: logDetail,
       ipAddress: ip,
       xffChain,
+    });
+    await notifyAllAdmins({
+      type: "ADMIN_PASSWORD_RESET_MISMATCH",
+      title: `Yêu cầu quên MK không khớp: ${normalized}`,
+      message: logDetail,
+      actionUrl: "/admin/users",
+      refId: `pwd_reset_mismatch:${normalized}:${dayBounds.dateKey}`,
     });
   }
 

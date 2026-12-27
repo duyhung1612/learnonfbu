@@ -184,7 +184,8 @@ export function LoginFormClient({
           {error ? (
             <div
               role="alert"
-              className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800"
+              data-testid="login-error-alert"
+              className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-800 whitespace-pre-line break-words"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
               <span>{error}</span>

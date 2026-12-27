@@ -181,7 +181,7 @@ export async function PATCH(
   let approvalEmailSent = false;
   let approvalEmailStatus: string | null = null;
   const approvalEmailTarget = isPendingApprove ? target.email || null : null;
-  if (isPendingApprove && target.email) {
+  if (isPendingApprove && issuedTempPassword && target.email) {
     const approvedClassCodes = target.enrollments
       .filter((e) => managedPendingEnrollIds.includes(e.id))
       .map((e) => e.class.code)
@@ -192,13 +192,33 @@ export async function PATCH(
       fullName: updated.fullName,
       username: updated.username,
       classNameOrCode: approvedClassCodes || undefined,
-      isAutoIssuedTempPassword: Boolean(issuedTempPassword),
+      isAutoIssuedTempPassword: true,
       tempPassword: issuedTempPassword,
     }).catch(() => ({ delivered: false, status: "FAILED" }));
     approvalEmailSent = appMail.delivered;
     approvalEmailStatus = appMail.status;
   } else if (isPendingApprove) {
-    approvalEmailStatus = "NO_EMAIL";
+    const { createDedupedUserNotifications } = await import(
+      "@/lib/account-lifecycle"
+    );
+    const approvedClassCodes = target.enrollments
+      .filter((e) => managedPendingEnrollIds.includes(e.id))
+      .map((e) => e.class.code)
+      .join(", ");
+    await createDedupedUserNotifications([
+      {
+        userId: updated.id,
+        type: "CLASS_ENROLLED",
+        title: "Tài khoản đã được duyệt",
+        message: approvedClassCodes
+          ? `Tài khoản ${updated.username} đã được duyệt và mở lớp: ${approvedClassCodes}.`
+          : `Tài khoản ${updated.username} đã được duyệt và có thể vào học ngay.`,
+        actionUrl: "/student/classes",
+        refId: `approved:${updated.id}`,
+        createdById: guard.user.id,
+      },
+    ]);
+    approvalEmailStatus = "WEB_ONLY";
   }
 
   recordAccessLogAsync({

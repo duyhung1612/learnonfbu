@@ -7,6 +7,7 @@ export const VISIBLE_STUDENT_WHERE = {
   role: Role.STUDENT,
   status: UserStatus.ACTIVE,
   isTestAccount: false,
+  deletedAt: null,
 } as const;
 
 export const VISIBLE_ENROLLMENT_COUNT_SELECT = {

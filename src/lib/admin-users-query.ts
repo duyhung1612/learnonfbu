@@ -1,4 +1,6 @@
 import { Prisma, Role, UserStatus } from "@prisma/client";
+import { isEffectivePremium, isTempLockExpired } from "@/lib/account-lifecycle";
+import { getUserPurgeDate, getUserTrashDaysRemaining } from "@/lib/user-trash";
 import { prisma } from "@/lib/db/prisma";
 import {
   ADMIN_ONLINE_WINDOW_MS,
@@ -8,7 +10,13 @@ import {
 } from "@/lib/presence";
 
 export type AdminUsersRoleFilter = "" | "STUDENT" | "TEACHER" | "ADMIN";
-export type AdminUsersStatusFilter = "" | "ACTIVE" | "PENDING" | "LOCKED" | "REJECTED";
+export type AdminUsersStatusFilter =
+  | ""
+  | "ACTIVE"
+  | "PENDING"
+  | "LOCKED"
+  | "REJECTED"
+  | "TRASH";
 export type AdminUsersTierFilter = "" | "premium" | "standard";
 export type AdminUsersOnlineFilter = "" | "online" | "offline";
 
@@ -24,6 +32,19 @@ export interface AdminUserRow {
   isDefaultPassword: boolean;
   mustChangePassword?: boolean;
   isPremium?: boolean;
+  premiumGrantedAt?: string | null;
+  premiumExpiresAt?: string | null;
+  lockedAt?: string | null;
+  lockedUntil?: string | null;
+  lockReason?: string | null;
+  isLockExpired?: boolean;
+  deletedAt?: string | null;
+  deletedReason?: string | null;
+  deletedOriginalUsername?: string | null;
+  deletedOriginalEmail?: string | null;
+  deletedOriginalPhone?: string | null;
+  purgeAt?: string | null;
+  trashDaysRemaining?: number | null;
   premiumBonusCoins?: number;
   adminBonusCoins?: number;
   isTestAccount?: boolean;
@@ -65,6 +86,16 @@ export const ADMIN_USERS_ROW_SELECT = {
   isDefaultPassword: true,
   mustChangePassword: true,
   isPremium: true,
+  premiumGrantedAt: true,
+  premiumExpiresAt: true,
+  lockedAt: true,
+  lockedUntil: true,
+  lockReason: true,
+  deletedAt: true,
+  deletedReason: true,
+  deletedOriginalUsername: true,
+  deletedOriginalEmail: true,
+  deletedOriginalPhone: true,
   premiumBonusCoins: true,
   adminBonusCoins: true,
   isTestAccount: true,
@@ -117,7 +148,8 @@ export function parseAdminUsersFilters(input: {
     rawStatus === "ACTIVE" ||
     rawStatus === "PENDING" ||
     rawStatus === "LOCKED" ||
-    rawStatus === "REJECTED"
+    rawStatus === "REJECTED" ||
+    rawStatus === "TRASH"
       ? rawStatus
       : "";
 
@@ -172,12 +204,18 @@ export function buildBaseAdminUsersWhere(
   nowMs: number = Date.now()
 ): Prisma.UserWhereInput {
   const andConditions: Prisma.UserWhereInput[] = [];
+  const nowDate = new Date(nowMs);
 
   if (filters.role) {
     andConditions.push({ role: filters.role });
   }
-  if (filters.status) {
-    andConditions.push({ status: filters.status });
+  if (filters.status === "TRASH") {
+    andConditions.push({ deletedAt: { not: null } });
+  } else {
+    andConditions.push({ deletedAt: null });
+    if (filters.status) {
+      andConditions.push({ status: filters.status });
+    }
   }
   if (filters.classId) {
     andConditions.push({
@@ -188,9 +226,25 @@ export function buildBaseAdminUsersWhere(
     });
   }
   if (filters.tier === "premium") {
-    andConditions.push({ isPremium: true });
+    andConditions.push({
+      isPremium: true,
+      OR: [
+        { premiumExpiresAt: null },
+        { premiumExpiresAt: { gt: nowDate } },
+      ],
+    });
   } else if (filters.tier === "standard") {
-    andConditions.push({ isPremium: false });
+    andConditions.push({
+      OR: [
+        { isPremium: false },
+        {
+          AND: [
+            { premiumExpiresAt: { not: null } },
+            { premiumExpiresAt: { lte: nowDate } },
+          ],
+        },
+      ],
+    });
   }
 
   if (filters.online === "online") {
@@ -223,6 +277,11 @@ export function serializeAdminUserRow(
   u: SelectedAdminUserRow,
   nowMs: number = Date.now()
 ): AdminUserRow {
+  const nowDate = new Date(nowMs);
+  const purgeDate = u.deletedAt ? getUserPurgeDate(u.deletedAt) : null;
+  const trashDaysRemaining = u.deletedAt
+    ? getUserTrashDaysRemaining(u.deletedAt, nowDate)
+    : null;
   return {
     id: u.id,
     fullName: u.fullName,
@@ -234,7 +293,24 @@ export function serializeAdminUserRow(
     status: u.status,
     isDefaultPassword: u.isDefaultPassword,
     mustChangePassword: u.mustChangePassword,
-    isPremium: u.isPremium,
+    isPremium: isEffectivePremium(u, true, nowDate),
+    premiumGrantedAt: u.premiumGrantedAt
+      ? u.premiumGrantedAt.toISOString()
+      : null,
+    premiumExpiresAt: u.premiumExpiresAt
+      ? u.premiumExpiresAt.toISOString()
+      : null,
+    lockedAt: u.lockedAt ? u.lockedAt.toISOString() : null,
+    lockedUntil: u.lockedUntil ? u.lockedUntil.toISOString() : null,
+    lockReason: u.lockReason ?? null,
+    isLockExpired: isTempLockExpired(u, nowDate),
+    deletedAt: u.deletedAt ? u.deletedAt.toISOString() : null,
+    deletedReason: u.deletedReason ?? null,
+    deletedOriginalUsername: u.deletedOriginalUsername ?? null,
+    deletedOriginalEmail: u.deletedOriginalEmail ?? null,
+    deletedOriginalPhone: u.deletedOriginalPhone ?? null,
+    purgeAt: purgeDate ? purgeDate.toISOString() : null,
+    trashDaysRemaining,
     premiumBonusCoins: u.premiumBonusCoins,
     adminBonusCoins: u.adminBonusCoins,
     isTestAccount: u.isTestAccount,
@@ -315,11 +391,17 @@ function buildSqlBaseConditions(
   nowMs: number
 ): Prisma.Sql[] {
   const conds: Prisma.Sql[] = [];
+  const nowDate = new Date(nowMs);
   if (filters.role) {
     conds.push(Prisma.sql`u."role" = ${filters.role}::"Role"`);
   }
-  if (filters.status) {
-    conds.push(Prisma.sql`u."status" = ${filters.status}::"UserStatus"`);
+  if (filters.status === "TRASH") {
+    conds.push(Prisma.sql`u."deletedAt" IS NOT NULL`);
+  } else {
+    conds.push(Prisma.sql`u."deletedAt" IS NULL`);
+    if (filters.status) {
+      conds.push(Prisma.sql`u."status" = ${filters.status}::"UserStatus"`);
+    }
   }
   if (filters.classId) {
     conds.push(Prisma.sql`(
@@ -334,9 +416,13 @@ function buildSqlBaseConditions(
     )`);
   }
   if (filters.tier === "premium") {
-    conds.push(Prisma.sql`u."isPremium" = true`);
+    conds.push(
+      Prisma.sql`(u."isPremium" = true AND (u."premiumExpiresAt" IS NULL OR u."premiumExpiresAt" > ${nowDate}))`
+    );
   } else if (filters.tier === "standard") {
-    conds.push(Prisma.sql`u."isPremium" = false`);
+    conds.push(
+      Prisma.sql`(u."isPremium" = false OR (u."premiumExpiresAt" IS NOT NULL AND u."premiumExpiresAt" <= ${nowDate}))`
+    );
   }
 
   if (filters.online === "online") {
@@ -369,6 +455,7 @@ export async function queryAdminUsersList(
   pendingUsers: AdminUserRow[];
   totalCount: number;
   overallCount: number;
+  trashCount: number;
   page: number;
   totalPages: number;
   pageSize: number;
@@ -378,11 +465,12 @@ export async function queryAdminUsersList(
   const normalizedQuery = normalizeAdminSearchText(filters.q);
   const digitQuery = extractPhoneSearchDigits(filters.q);
 
-  const [overallCount, pendingRaw] = await Promise.all([
-    prisma.user.count(),
+  const [overallCount, trashCount, pendingRaw] = await Promise.all([
+    prisma.user.count({ where: { deletedAt: null } }),
+    prisma.user.count({ where: { deletedAt: { not: null } } }),
     filters.includePending
       ? prisma.user.findMany({
-          where: { status: "PENDING" },
+          where: { status: "PENDING", deletedAt: null },
           orderBy: { createdAt: "desc" },
           select: ADMIN_USERS_ROW_SELECT,
         })
@@ -398,7 +486,10 @@ export async function queryAdminUsersList(
 
     const rows = await prisma.user.findMany({
       where: baseWhere,
-      orderBy: [{ role: "asc" }, { createdAt: "desc" }],
+      orderBy:
+        filters.status === "TRASH"
+          ? [{ deletedAt: "desc" }]
+          : [{ role: "asc" }, { createdAt: "desc" }],
       skip: (safePage - 1) * filters.pageSize,
       take: filters.pageSize,
       select: ADMIN_USERS_ROW_SELECT,
@@ -409,6 +500,7 @@ export async function queryAdminUsersList(
       pendingUsers,
       totalCount,
       overallCount,
+      trashCount,
       page: safePage,
       totalPages,
       pageSize: filters.pageSize,
@@ -427,7 +519,10 @@ export async function queryAdminUsersList(
     ? await prisma.$queryRaw<Array<{ id: string }>>`
         SELECT u."id"
         FROM "User" u
-        WHERE ${sqlFoldVietnamese(Prisma.sql`u."username"`)} = ${normalizedQuery}
+        WHERE (
+          ${sqlFoldVietnamese(Prisma.sql`u."username"`)} = ${normalizedQuery}
+          OR ${sqlFoldVietnamese(Prisma.sql`u."deletedOriginalUsername"`)} = ${normalizedQuery}
+        )
         ${baseClause}
         ORDER BY u."role" ASC, u."createdAt" DESC
         LIMIT 50
@@ -451,14 +546,17 @@ export async function queryAdminUsersList(
     const likePattern = `%${normalizedQuery.replace(/[\\%_]/g, "\\$&")}%`;
     const phoneCond =
       digitQuery.length >= 3
-        ? Prisma.sql`OR regexp_replace(COALESCE(u."phone", ''), '[^0-9]', '', 'g') LIKE ${`%${digitQuery}%`}`
+        ? Prisma.sql`OR regexp_replace(COALESCE(u."phone", ''), '[^0-9]', '', 'g') LIKE ${`%${digitQuery}%`} OR regexp_replace(COALESCE(u."deletedOriginalPhone", ''), '[^0-9]', '', 'g') LIKE ${`%${digitQuery}%`}`
         : Prisma.empty;
 
     const searchCond = Prisma.sql`(
       ${sqlFoldVietnamese(Prisma.sql`u."fullName"`)} LIKE ${likePattern} ESCAPE '\\'
       OR ${sqlFoldVietnamese(Prisma.sql`u."username"`)} LIKE ${likePattern} ESCAPE '\\'
+      OR ${sqlFoldVietnamese(Prisma.sql`u."deletedOriginalUsername"`)} LIKE ${likePattern} ESCAPE '\\'
       OR ${sqlFoldVietnamese(Prisma.sql`u."email"`)} LIKE ${likePattern} ESCAPE '\\'
+      OR ${sqlFoldVietnamese(Prisma.sql`u."deletedOriginalEmail"`)} LIKE ${likePattern} ESCAPE '\\'
       OR ${sqlFoldVietnamese(Prisma.sql`u."phone"`)} LIKE ${likePattern} ESCAPE '\\'
+      OR ${sqlFoldVietnamese(Prisma.sql`u."deletedOriginalPhone"`)} LIKE ${likePattern} ESCAPE '\\'
       OR ${sqlFoldVietnamese(Prisma.sql`u."major"`)} LIKE ${likePattern} ESCAPE '\\'
       OR EXISTS (
         SELECT 1
@@ -513,6 +611,7 @@ export async function queryAdminUsersList(
       pendingUsers,
       totalCount,
       overallCount,
+      trashCount,
       page: safePage,
       totalPages,
       pageSize: filters.pageSize,
@@ -534,6 +633,7 @@ export async function queryAdminUsersList(
     pendingUsers,
     totalCount,
     overallCount,
+    trashCount,
     page: safePage,
     totalPages,
     pageSize: filters.pageSize,

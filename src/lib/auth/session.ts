@@ -95,6 +95,9 @@ async function findSessionUserWithRetry(userId: string) {
         avatarUrl: true,
         equippedCharacter: true,
         isPremium: true,
+        premiumGrantedAt: true,
+        premiumExpiresAt: true,
+        deletedAt: true,
         isTestAccount: true,
         nickname: true,
         nicknameUpdatedAt: true,
@@ -203,6 +206,7 @@ async function findSessionUserLiteWithRetry(userId: string) {
         phone: true,
         role: true,
         status: true,
+        deletedAt: true,
         mustChangePassword: true,
         mustCompleteProfile: true,
         tokenVersion: true,
@@ -232,7 +236,7 @@ export const getSessionUserLite = cache(async () => {
   if (!payload) return null;
 
   const user = await findSessionUserLiteWithRetry(payload.userId);
-  if (!user) return null;
+  if (!user || user.deletedAt) return null;
   if (user.status !== "ACTIVE") return null;
   if (user.tokenVersion !== payload.tokenVersion) return null;
 
@@ -267,25 +271,58 @@ export const getCurrentUser = cache(async () => {
     getAppSettings().catch(() => null),
   ]);
 
-  if (!user) return null;
+  if (!user || user.deletedAt) return null;
   if (user.status !== "ACTIVE") return null;
   if (user.tokenVersion !== payload.tokenVersion) return null;
 
   // Tự ghi nhận hoạt động nền cho mọi vai trò khi mở trang, giảm mạnh số lần gọi /api/presence/heartbeat
   schedulePresenceTouch(user.id, user.lastActiveAt, user.lastOfflineAt);
 
+  const nowSession = new Date();
+  const premiumExpired = Boolean(
+    user.isPremium &&
+      user.premiumExpiresAt &&
+      user.premiumExpiresAt.getTime() <= nowSession.getTime()
+  );
+  if (premiumExpired) {
+    const clearExpiredPremium = () =>
+      prisma.user
+        .updateMany({
+          where: {
+            id: user.id,
+            isPremium: true,
+            premiumExpiresAt: { not: null, lte: nowSession },
+          },
+          data: {
+            isPremium: false,
+            premiumExpiresAt: null,
+          },
+        })
+        .catch(() => null);
+    try {
+      after(clearExpiredPremium);
+    } catch {
+      void clearExpiredPremium();
+    }
+  }
+
   const {
     tokenVersion: _tv,
     lastActiveAt: _la,
     lastOfflineAt: _lo,
+    deletedAt: _da,
     ...safeUser
   } = user;
   void _tv;
   void _la;
   void _lo;
+  void _da;
   return {
     ...safeUser,
-    isPremium: Boolean(appSettings?.premiumEnabled && safeUser.isPremium),
+    isPremium: Boolean(
+      appSettings?.premiumEnabled && safeUser.isPremium && !premiumExpired
+    ),
+    premiumExpiresAt: premiumExpired ? null : safeUser.premiumExpiresAt,
   };
 });
 

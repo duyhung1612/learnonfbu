@@ -38,6 +38,7 @@ export async function loadAdminDashboardRangeData(params: {
       FROM "User" u
       WHERE u."role" = 'STUDENT'
         AND u."isTestAccount" = false
+        AND u."deletedAt" IS NULL
         AND u."createdAt" >= ${startUtc}
         AND u."createdAt" <= ${endUtc}
       GROUP BY 1
@@ -48,6 +49,7 @@ export async function loadAdminDashboardRangeData(params: {
       by: ["status"],
       where: {
         isTestAccount: false,
+        deletedAt: null,
         createdAt: { gte: startUtc, lte: endUtc },
       },
       _count: { _all: true },
@@ -59,7 +61,12 @@ export async function loadAdminDashboardRangeData(params: {
         role: "STUDENT",
         status: "ACTIVE",
         isTestAccount: false,
+        deletedAt: null,
         isPremium: true,
+        OR: [
+          { premiumExpiresAt: null },
+          { premiumExpiresAt: { gt: new Date() } },
+        ],
         createdAt: { gte: startUtc, lte: endUtc },
       },
     }),

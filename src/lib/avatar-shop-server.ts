@@ -1,4 +1,5 @@
 import { getAppSettings } from "@/lib/app-settings";
+import { isEffectivePremium } from "@/lib/account-lifecycle";
 import { prisma } from "@/lib/db/prisma";
 import {
   AVATAR_ITEM_BY_KEY,
@@ -87,6 +88,7 @@ export async function buildAvatarShopState(userId: string) {
         id: true,
         role: true,
         isPremium: true,
+        premiumExpiresAt: true,
         gender: true,
         spentVirtualCoins: true,
         premiumBonusCoins: true,
@@ -105,7 +107,10 @@ export async function buildAvatarShopState(userId: string) {
       select: { itemId: true, pricePaid: true },
     }),
   ]);
-  const effectiveIsPremium = Boolean(appSettings?.premiumEnabled && user.isPremium);
+  const effectiveIsPremium = isEffectivePremium(
+    user,
+    Boolean(appSettings?.premiumEnabled)
+  );
 
   const coinSummary = calculateAvatarShopCoins({
     earnedFromStudyCoins: earnedAgg._sum.points ?? 0,

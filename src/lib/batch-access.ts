@@ -1332,8 +1332,9 @@ export async function fulfillOrderTransaction(params: {
         buyerContact: txOutcome.order.buyerContact,
       }));
 
+    const isFreeOrder = txOutcome.order.amountVnd === 0;
     if (txOutcome.pendingApproval) {
-      if (recipientEmail) {
+      if (!isFreeOrder && recipientEmail) {
         await sendPaymentReceivedPendingApprovalEmail({
           orderId: txOutcome.order.id,
           orderCode: txOutcome.order.orderCode,
@@ -1364,7 +1365,7 @@ export async function fulfillOrderTransaction(params: {
       credentialsEmailed = Boolean(issued?.delivered);
     }
 
-    if (!txOutcome.pendingApproval && recipientEmail && !credentialsEmailed) {
+    if (!txOutcome.pendingApproval && !isFreeOrder && recipientEmail && !credentialsEmailed) {
       await sendOrderConfirmedEmail({
         orderId: txOutcome.order.id,
         orderCode: txOutcome.order.orderCode,
@@ -1382,6 +1383,7 @@ export async function fulfillOrderTransaction(params: {
 
     if (
       !txOutcome.pendingApproval &&
+      !isFreeOrder &&
       txOutcome.accountActivated &&
       txOutcome.student &&
       recipientEmail
@@ -1394,6 +1396,22 @@ export async function fulfillOrderTransaction(params: {
         classNameOrCode: resolvedClassesText,
         expiresAt: txOutcome.expiresAt,
       }).catch(() => null);
+    }
+
+    if (!txOutcome.pendingApproval && isFreeOrder && txOutcome.student?.id) {
+      const { createDedupedUserNotifications } = await import(
+        "@/lib/account-lifecycle"
+      );
+      await createDedupedUserNotifications([
+        {
+          userId: txOutcome.student.id,
+          type: "CLASS_ENROLLED",
+          title: `Đã duyệt vào lớp ${resolvedClassesText}`,
+          message: `Bạn đã được duyệt vào lớp ${resolvedClassesText}. Có thể vào học ngay.`,
+          actionUrl: "/student/classes",
+          refId: `free_order_ok:${txOutcome.order.id}`,
+        },
+      ]);
     }
   }
 

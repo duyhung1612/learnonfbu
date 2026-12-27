@@ -34,18 +34,19 @@ export function buildUnreadFeedbackReplyWhere(
 }
 
 /**
- * Gộp thông báo phản hồi góp ý bị trùng cùng refId (giữ bản mới nhất),
- * đảm bảo không hiện 2 thẻ nổi trùng cho cùng một góp ý.
+ * Gộp thông báo bị trùng cùng loại và cùng refId (giữ bản mới nhất),
+ * đảm bảo không hiện 2 thẻ nổi trùng cho cùng một sự kiện.
  */
 export function dedupeActiveNotifications<
   T extends { id: string; type: string; refId?: string | null }
 >(rows: T[]): T[] {
-  const seenFeedbackRefIds = new Set<string>();
+  const seenRefKeys = new Set<string>();
   const result: T[] = [];
   for (const row of rows) {
-    if (isFeedbackReplyNotificationType(row.type) && row.refId) {
-      if (seenFeedbackRefIds.has(row.refId)) continue;
-      seenFeedbackRefIds.add(row.refId);
+    if (row.refId) {
+      const key = `${row.type}:${row.refId}`;
+      if (seenRefKeys.has(key)) continue;
+      seenRefKeys.add(key);
     }
     result.push(row);
   }

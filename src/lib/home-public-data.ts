@@ -47,7 +47,7 @@ export const getCachedHomePublicData = unstable_cache(
       activeBatch,
       appSettingRow,
     ] = await Promise.all([
-      prisma.user.count({ where: { role: "TEACHER", status: "ACTIVE" } }),
+      prisma.user.count({ where: { role: "TEACHER", status: "ACTIVE", deletedAt: null } }),
       prisma.exam.count({ where: { deletedAt: null } }),
       prisma.attempt.count({
         where: {

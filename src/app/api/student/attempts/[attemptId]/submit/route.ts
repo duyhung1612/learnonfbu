@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
+import { clearSessionCookie } from "@/lib/auth/session";
 import { guardApiLite } from "@/lib/auth/api-guard";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import {
@@ -223,6 +224,10 @@ export async function POST(
       ? { tabSwitchEvents }
       : {}),
   });
+
+  if (finalized && (finalized.tabSwitchCount ?? 0) >= 30) {
+    await clearSessionCookie().catch(() => null);
+  }
 
   if (wasInProgress && finalized) {
     const scoreSummary =

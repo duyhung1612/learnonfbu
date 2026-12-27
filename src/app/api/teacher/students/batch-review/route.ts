@@ -199,9 +199,33 @@ export async function POST(request: Request) {
   let approvalEmailsFailed = 0;
   let approvalQuotaExceeded = false;
   if (action === "APPROVE") {
-    const withEmail = candidates.filter((c) => Boolean(c.email));
-    for (let idx = 0; idx < withEmail.length; idx++) {
-      const cand = withEmail[idx];
+    const { createDedupedUserNotifications } = await import(
+      "@/lib/account-lifecycle"
+    );
+    const withTempPass = candidates.filter(
+      (c) => Boolean(c.email) && Boolean(tempPasswordByUserId.get(c.id))
+    );
+    const webOnlyNotifs = candidates
+      .filter((c) => !tempPasswordByUserId.get(c.id))
+      .map((c) => {
+        const clsCodes = (approvedClassCodesByUserId.get(c.id) || []).join(", ");
+        return {
+          userId: c.id,
+          type: "CLASS_ENROLLED",
+          title: "Tài khoản đã được duyệt",
+          message: clsCodes
+            ? `Tài khoản ${c.username} đã được duyệt vào lớp: ${clsCodes}.`
+            : `Tài khoản ${c.username} đã được duyệt và sẵn sàng học.`,
+          actionUrl: "/student/classes",
+          refId: `approved:${c.id}`,
+          createdById: guard.user.id,
+        };
+      });
+    if (webOnlyNotifs.length > 0) {
+      await createDedupedUserNotifications(webOnlyNotifs);
+    }
+    for (let idx = 0; idx < withTempPass.length; idx++) {
+      const cand = withTempPass[idx];
       if (!cand.email) continue;
       if (approvalQuotaExceeded) {
         approvalEmailsFailed++;
@@ -230,7 +254,7 @@ export async function POST(request: Request) {
           approvalQuotaExceeded = true;
         }
       }
-      if (idx < withEmail.length - 1 && !approvalQuotaExceeded) {
+      if (idx < withTempPass.length - 1 && !approvalQuotaExceeded) {
         await new Promise((resolve) => setTimeout(resolve, 1200));
       }
     }

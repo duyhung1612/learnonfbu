@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { Prisma } from "@prisma/client";
+import { isEffectivePremium } from "@/lib/account-lifecycle";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "@/lib/cache-tags";
 import { getAppSettings } from "@/lib/app-settings";
 import { prisma } from "@/lib/db/prisma";
@@ -123,6 +124,7 @@ const getCachedClassExamPeerStats = unstable_cache(
             AND u."role" = 'STUDENT'
             AND u."status" = 'ACTIVE'
             AND u."isTestAccount" = false
+            AND u."deletedAt" IS NULL
           GROUP BY ec."examId"
         `),
         prisma.$queryRaw<
@@ -157,6 +159,7 @@ const getCachedClassExamPeerStats = unstable_cache(
             AND u."role" = 'STUDENT'
             AND u."status" = 'ACTIVE'
             AND u."isTestAccount" = false
+            AND u."deletedAt" IS NULL
           GROUP BY ec."classId", ec."examId"
         `),
         prisma.$queryRaw<Array<{ cnt: number }>>(Prisma.sql`
@@ -168,6 +171,7 @@ const getCachedClassExamPeerStats = unstable_cache(
             AND u."role" = 'STUDENT'
             AND u."status" = 'ACTIVE'
             AND u."isTestAccount" = false
+            AND u."deletedAt" IS NULL
         `),
         prisma.$queryRaw<Array<{ examId: string; cnt: number }>>(Prisma.sql`
           SELECT
@@ -181,6 +185,7 @@ const getCachedClassExamPeerStats = unstable_cache(
             AND u."role" = 'STUDENT'
             AND u."status" = 'ACTIVE'
             AND u."isTestAccount" = false
+            AND u."deletedAt" IS NULL
             AND EXISTS (
               SELECT 1
               FROM "ClassEnrollment" ce
@@ -394,7 +399,7 @@ export async function loadStudentClassesAndExams(params: {
       ? Promise.resolve(null)
       : prisma.user.findUnique({
           where: { id: studentId },
-          select: { isPremium: true },
+          select: { isPremium: true, premiumExpiresAt: true },
         }),
   ]);
   const enrollments = allEnrollments.filter(
@@ -432,11 +437,10 @@ export async function loadStudentClassesAndExams(params: {
       hasPaidOrder: Boolean(e.sourceOrderId && paidOrderIdSet.has(e.sourceOrderId)),
     })
   );
-  const rawIsPremium =
+  const isPremium =
     typeof params.isPremium === "boolean"
-      ? params.isPremium
-      : Boolean(userRecord?.isPremium);
-  const isPremium = Boolean(appSettings?.premiumEnabled && rawIsPremium);
+      ? Boolean(appSettings?.premiumEnabled && params.isPremium)
+      : isEffectivePremium(userRecord, Boolean(appSettings?.premiumEnabled));
 
   const now = new Date();
   const classIds = enrollments.map((e) => e.classId);
@@ -762,15 +766,14 @@ export async function loadStudentCourseNavExams(params: {
       ? Promise.resolve(null)
       : prisma.user.findUnique({
           where: { id: studentId },
-          select: { isPremium: true },
+          select: { isPremium: true, premiumExpiresAt: true },
         }),
   ]);
 
-  const rawIsPremium =
+  const isPremium =
     typeof params.isPremium === "boolean"
-      ? params.isPremium
-      : Boolean(userRecord?.isPremium);
-  const isPremium = Boolean(appSettings?.premiumEnabled && rawIsPremium);
+      ? Boolean(appSettings?.premiumEnabled && params.isPremium)
+      : isEffectivePremium(userRecord, Boolean(appSettings?.premiumEnabled));
 
   const classIds = enrollments.map((e) => e.classId);
   const activeClassIdSet = new Set(

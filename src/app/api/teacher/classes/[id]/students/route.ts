@@ -186,6 +186,20 @@ export async function POST(
       });
 
       revalidateCacheTagsNow(CACHE_TAGS.classes);
+      const { createDedupedUserNotifications } = await import(
+        "@/lib/account-lifecycle"
+      );
+      await createDedupedUserNotifications([
+        {
+          userId: result.student.id,
+          type: "CLASS_ENROLLED",
+          title: `Đã vào lớp ${result.cls.code}`,
+          message: `Bạn đã được thêm vào lớp ${result.cls.code} (${result.cls.name}).`,
+          actionUrl: "/student/classes",
+          refId: `class_add:${result.cls.id}:${result.student.id}`,
+          createdById: guard.user.id,
+        },
+      ]);
       recordAccessLogAsync({
         userId: guard.user.id,
         username: guard.user.username,
@@ -340,6 +354,20 @@ export async function POST(
     });
 
     revalidateCacheTagsNow(CACHE_TAGS.classes);
+    const { createDedupedUserNotifications } = await import(
+      "@/lib/account-lifecycle"
+    );
+    await createDedupedUserNotifications([
+      {
+        userId: result.student.id,
+        type: "CLASS_ENROLLED",
+        title: `Đã chuyển sang lớp ${result.targetCls.code}`,
+        message: `Bạn đã được chuyển từ lớp ${result.sourceCls.code} sang lớp ${result.targetCls.code} (${result.targetCls.name}).`,
+        actionUrl: "/student/classes",
+        refId: `class_transfer:${result.targetCls.id}:${result.student.id}`,
+        createdById: guard.user.id,
+      },
+    ]);
     recordAccessLogAsync({
       userId: guard.user.id,
       username: guard.user.username,
@@ -450,6 +478,20 @@ export async function DELETE(
   }
 
   revalidateCacheTagsNow(CACHE_TAGS.classes);
+  const { createDedupedUserNotifications } = await import(
+    "@/lib/account-lifecycle"
+  );
+  await createDedupedUserNotifications([
+    {
+      userId: studentId,
+      type: "CLASS_REMOVED",
+      title: `Đã rời lớp ${cls.code}`,
+      message: `Bạn đã được gỡ khỏi danh sách lớp ${cls.code}.`,
+      actionUrl: "/student/classes",
+      refId: `class_remove:${cls.id}:${studentId}`,
+      createdById: guard.user.id,
+    },
+  ]);
   recordAccessLogAsync({
     userId: guard.user.id,
     username: guard.user.username,

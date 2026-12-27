@@ -125,6 +125,7 @@ export default async function AdminUsersPage({
     resetUserIds.length > 0 || resetUsernames.length > 0
       ? await prisma.user.findMany({
           where: {
+            deletedAt: null,
             OR: [
               ...(resetUserIds.length > 0 ? [{ id: { in: resetUserIds } }] : []),
               ...(resetUsernames.length > 0
@@ -205,6 +206,7 @@ export default async function AdminUsersPage({
           totalPages={listResult.totalPages}
           totalUsersCount={listResult.totalCount}
           overallUsersCount={listResult.overallCount}
+          trashCount={listResult.trashCount}
           pageSize={USERS_PAGE_SIZE}
           recentResetRequests={serializedResetRequests}
         />

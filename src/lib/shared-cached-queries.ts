@@ -71,7 +71,7 @@ const fetchCachedStudentStatusCounts = unstable_cache(
   async (): Promise<StudentStatusCounts> => {
     const grouped = await prisma.user.groupBy({
       by: ["status"],
-      where: { role: "STUDENT", isTestAccount: false },
+      where: { role: "STUDENT", isTestAccount: false, deletedAt: null },
       _count: { _all: true },
     });
     let activeCount = 0;

@@ -7,6 +7,7 @@ import { DEFAULT_SUPPORT_ZALO_PHONE } from "@/lib/app-settings";
 import {
   PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS,
   STANDARD_STUDENT_DAILY_MAX_ATTEMPTS,
+  getVietnamDayBoundsUtc,
 } from "@/lib/daily-attempts";
 import {
   generateRandomTempPassword,
@@ -83,6 +84,10 @@ export function isGmailQuotaExceededError(
 }
 
 export function isEmailTransportConfigured(): boolean {
+  const localSmtpPort = Number(process.env.LOCAL_SMTP_PORT?.trim() || "");
+  if (Number.isFinite(localSmtpPort) && localSmtpPort > 0 && localSmtpPort < 65536) {
+    return true;
+  }
   const gmailUser = normalizeOptionalEmail(process.env.GMAIL_USER?.trim());
   const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim().replace(/\s+/g, "");
   const resendKey = process.env.RESEND_API_KEY?.trim();
@@ -392,6 +397,24 @@ export function buildGmailMessageOptions(params: {
 }
 
 function createGmailTransporter(options?: { pooled?: boolean }) {
+  const localSmtpPort = Number(process.env.LOCAL_SMTP_PORT?.trim() || "");
+  if (Number.isFinite(localSmtpPort) && localSmtpPort > 0 && localSmtpPort < 65536) {
+    const user =
+      normalizeOptionalEmail(process.env.GMAIL_USER?.trim()) ||
+      "noreply@learnonfbu.local";
+    return {
+      user,
+      transporter: nodemailer.createTransport({
+        host: "127.0.0.1",
+        port: Math.floor(localSmtpPort),
+        secure: false,
+        ignoreTLS: true,
+        connectionTimeout: 5_000,
+        greetingTimeout: 5_000,
+        socketTimeout: 5_000,
+      }),
+    };
+  }
   const creds = getGmailCredentials();
   if (!creds) return null;
   const pooled = Boolean(options?.pooled);
@@ -717,24 +740,35 @@ export async function checkCredentialEmailRateLimit(params: {
     maxRequests: number;
     windowMs: number;
     reason: string;
-  }> = [
-    {
-      key: `cred_mail_cd_u:${flowKey}:${cleanUser}`,
-      maxRequests: 1,
-      windowMs: 120_000,
-      reason:
-        "Vừa có yêu cầu gửi email cho tài khoản này. Vui lòng đợi 2 phút trước khi gửi lại.",
-    },
-    {
-      key: `cred_mail_hr_u:${flowKey}:${cleanUser}`,
-      maxRequests: 3,
-      windowMs: 3_600_000,
-      reason:
-        "Tài khoản này đã đạt giới hạn 3 lần gửi email trong 1 giờ. Vui lòng thử lại sau.",
-    },
-  ];
+  }> =
+    params.flow === "FORGOT_PASSWORD"
+      ? [
+          {
+            key: `cred_mail_cd_u:${flowKey}:${cleanUser}`,
+            maxRequests: 1,
+            windowMs: 5_000,
+            reason:
+              "Vừa có yêu cầu gửi email cho tài khoản này. Vui lòng đợi ít giây trước khi thử lại.",
+          },
+        ]
+      : [
+          {
+            key: `cred_mail_cd_u:${flowKey}:${cleanUser}`,
+            maxRequests: 1,
+            windowMs: 120_000,
+            reason:
+              "Vừa có yêu cầu gửi email cho tài khoản này. Vui lòng đợi 2 phút trước khi gửi lại.",
+          },
+          {
+            key: `cred_mail_hr_u:${flowKey}:${cleanUser}`,
+            maxRequests: 3,
+            windowMs: 3_600_000,
+            reason:
+              "Tài khoản này đã đạt giới hạn 3 lần gửi email trong 1 giờ. Vui lòng thử lại sau.",
+          },
+        ];
 
-  if (cleanEmail) {
+  if (cleanEmail && params.flow !== "FORGOT_PASSWORD") {
     checks.push(
       {
         key: `cred_mail_cd_e:${flowKey}:${cleanEmail}`,
@@ -769,6 +803,33 @@ export async function checkCredentialEmailRateLimit(params: {
   }
 
   // Lớp bảo vệ bổ sung theo DB (hoạt động cả khi không cấu hình Redis trên serverless)
+  if (params.flow === "FORGOT_PASSWORD") {
+    try {
+      const vnBounds = getVietnamDayBoundsUtc(new Date());
+      const sentToday = await prisma.accessLog.count({
+        where: {
+          username: cleanUser,
+          action: "PASSWORD_RESET_REQUEST_DONE",
+          createdAt: {
+            gte: vnBounds.startUtc,
+            lt: vnBounds.nextDayStartUtc,
+          },
+        },
+      });
+      if (sentToday >= 3) {
+        return {
+          allowed: false,
+          retryAfterSeconds: 3600,
+          reason:
+            "Tài khoản này đã đạt giới hạn tối đa 3 lần cấp lại mật khẩu trong 1 ngày. Vui lòng thử lại vào ngày mai (00:00 giờ Việt Nam) hoặc liên hệ Zalo hỗ trợ.",
+        };
+      }
+    } catch {
+      // Bỏ qua lỗi đọc DB tạm thời
+    }
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+
   const twoMinutesAgo = new Date(Date.now() - 120_000);
   const oneHourAgo = new Date(Date.now() - 3_600_000);
   const oneDayAgo = new Date(Date.now() - 24 * 3_600_000);
@@ -1025,6 +1086,10 @@ export async function dispatchDeduplicatedEmail(params: {
   dedupKey: string;
   eventType:
     | "ACCOUNT_APPROVED"
+    | "ACCOUNT_LOCKED"
+    | "ACCOUNT_UNLOCKED"
+    | "PREMIUM_GRANTED"
+    | "ACCOUNT_DELETED_TRASH"
     | "NEW_EXAM"
     | "ONE_ATTEMPT_LEFT"
     | "EXPIRING_3_DAYS"
@@ -3562,6 +3627,227 @@ export async function sendApprovalRejectedEmail(params: {
   });
 }
 
+export async function sendAccountLockedEmail(params: {
+  dedupKey: string;
+  userId: string;
+  email: string | null | undefined;
+  fullName: string;
+  username: string;
+  reason: string;
+  lockedAt: Date;
+  lockedUntil?: Date | null;
+  durationDays?: number | null;
+}): Promise<{ delivered: boolean; status: string; error?: string }> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) return { delivered: false, status: "NO_EMAIL" };
+
+  const support = await getSupportContactLine();
+  const lockedAtText = formatVietnamDateTime(params.lockedAt);
+  const durationText = params.lockedUntil
+    ? params.durationDays
+      ? `${params.durationDays} ngày`
+      : "Tạm khóa có thời hạn"
+    : "Vĩnh viễn";
+  const unlockText = params.lockedUntil
+    ? `${formatVietnamDateTime(params.lockedUntil)} (giờ Việt Nam)`
+    : "Không tự mở (khóa vĩnh viễn)";
+
+  const built = buildSupportEmailPair({
+    subject: `Thông báo khóa tài khoản Learn on FBU (${params.username})`,
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      `Tài khoản Learn on FBU của bạn (${params.username}) đã bị khóa.`,
+      params.lockedUntil
+        ? "Trong thời gian bị khóa, bạn sẽ không thể đăng nhập. Khi hết thời hạn khóa, hệ thống sẽ tự mở lại tài khoản (hoặc Quản trị viên có thể mở sớm)."
+        : "Tài khoản đang bị khóa vĩnh viễn. Nếu cần hỗ trợ hoặc khiếu nại, vui lòng liên hệ Quản trị viên.",
+    ],
+    details: [
+      { label: "Tài khoản (MSV)", value: params.username },
+      { label: "Lý do khóa", value: params.reason },
+      { label: "Ngày giờ bị khóa", value: `${lockedAtText} (giờ Việt Nam)` },
+      { label: "Thời hạn khóa", value: durationText },
+      { label: "Ngày giờ mở khóa", value: unlockText },
+    ],
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  return dispatchDeduplicatedEmail({
+    dedupKey: params.dedupKey,
+    eventType: "ACCOUNT_LOCKED",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  }).catch((err) => ({
+    delivered: false,
+    status: "FAILED",
+    error: err instanceof Error ? err.message : "Email send error",
+  }));
+}
+
+export async function sendAccountUnlockedEmail(params: {
+  dedupKey: string;
+  userId: string;
+  email: string | null | undefined;
+  fullName: string;
+  username: string;
+  unlockedAt: Date;
+  note?: string | null;
+}): Promise<{ delivered: boolean; status: string; error?: string }> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) return { delivered: false, status: "NO_EMAIL" };
+
+  const baseUrl = getAppBaseUrl();
+  const support = await getSupportContactLine();
+  const unlockedAtText = formatVietnamDateTime(params.unlockedAt);
+
+  const built = buildSupportEmailPair({
+    subject: `Tài khoản Learn on FBU đã được mở khóa (${params.username})`,
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      `Tài khoản Learn on FBU của bạn (${params.username}) đã được mở khóa và hoạt động bình thường trở lại.`,
+      ...(params.note ? [`Ghi chú: ${params.note}`] : []),
+    ],
+    details: [
+      { label: "Tài khoản (MSV)", value: params.username },
+      { label: "Ngày giờ mở khóa", value: `${unlockedAtText} (giờ Việt Nam)` },
+      { label: "Trạng thái", value: "Đang hoạt động" },
+    ],
+    linkLabel: "Đăng nhập ngay",
+    linkUrl: `${baseUrl}/login`,
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  return dispatchDeduplicatedEmail({
+    dedupKey: params.dedupKey,
+    eventType: "ACCOUNT_UNLOCKED",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  }).catch((err) => ({
+    delivered: false,
+    status: "FAILED",
+    error: err instanceof Error ? err.message : "Email send error",
+  }));
+}
+
+export async function sendPremiumGrantedEmail(params: {
+  dedupKey: string;
+  userId: string;
+  email: string | null | undefined;
+  fullName: string;
+  username: string;
+  grantedAt: Date;
+  expiresAt?: Date | null;
+  durationDays?: number | null;
+}): Promise<{ delivered: boolean; status: string; error?: string }> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) return { delivered: false, status: "NO_EMAIL" };
+
+  const baseUrl = getAppBaseUrl();
+  const support = await getSupportContactLine();
+  const grantedAtText = formatVietnamDateTime(params.grantedAt);
+  const durationText = params.expiresAt
+    ? params.durationDays
+      ? `${params.durationDays} ngày`
+      : "Có thời hạn"
+    : "Vĩnh viễn";
+  const expiresText = params.expiresAt
+    ? `${formatVietnamDateTime(params.expiresAt)} (giờ Việt Nam)`
+    : "Không hết hạn (Vĩnh viễn)";
+
+  const built = buildSupportEmailPair({
+    subject: `Chúc mừng bạn nhận Premium trên Learn on FBU (${params.username})`,
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      `Quản trị viên Learn on FBU vừa tặng gói Premium cho tài khoản ${params.username}.`,
+      params.expiresAt
+        ? "Khi hết hạn Premium, tài khoản sẽ tự động chuyển về gói thường (dữ liệu và điểm số vẫn giữ nguyên)."
+        : "Tài khoản của bạn được kích hoạt Premium vĩnh viễn.",
+    ],
+    details: [
+      { label: "Tài khoản (MSV)", value: params.username },
+      { label: "Ngày nhận Premium", value: `${grantedAtText} (giờ Việt Nam)` },
+      { label: "Thời hạn", value: durationText },
+      { label: "Ngày hết hạn", value: expiresText },
+    ],
+    linkLabel: "Truy cập Learn on FBU",
+    linkUrl: `${baseUrl}/student`,
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  return dispatchDeduplicatedEmail({
+    dedupKey: params.dedupKey,
+    eventType: "PREMIUM_GRANTED",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  }).catch((err) => ({
+    delivered: false,
+    status: "FAILED",
+    error: err instanceof Error ? err.message : "Email send error",
+  }));
+}
+
+export async function sendAccountDeletedEmail(params: {
+  dedupKey: string;
+  userId: string;
+  email: string | null | undefined;
+  fullName: string;
+  username: string;
+  deletedAt: Date;
+  purgeAt: Date;
+  reason?: string | null;
+}): Promise<{ delivered: boolean; status: string; error?: string }> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) return { delivered: false, status: "NO_EMAIL" };
+
+  const support = await getSupportContactLine();
+  const deletedAtText = formatVietnamDateTime(params.deletedAt);
+  const purgeAtText = formatVietnamDateTime(params.purgeAt);
+
+  const built = buildSupportEmailPair({
+    subject: `Thông báo xóa tài khoản Learn on FBU (${params.username})`,
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      `Tài khoản Learn on FBU của bạn (${params.username}) đã được chuyển vào thùng rác.`,
+      "Trong vòng 30 ngày kể từ ngày xóa, Quản trị viên có thể khôi phục lại tài khoản cho bạn. Sau 30 ngày, tài khoản sẽ tự động xóa vĩnh viễn.",
+      "Bạn vẫn được phép đăng ký lại tài khoản mới bằng MSV cũ nếu cần.",
+    ],
+    details: [
+      { label: "Tài khoản (MSV)", value: params.username },
+      { label: "Ngày xóa", value: `${deletedAtText} (giờ Việt Nam)` },
+      { label: "Thời hạn lưu thùng rác", value: "30 ngày" },
+      { label: "Ngày tự xóa vĩnh viễn", value: `${purgeAtText} (giờ Việt Nam)` },
+      ...(params.reason ? [{ label: "Lý do", value: params.reason }] : []),
+    ],
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  return dispatchDeduplicatedEmail({
+    dedupKey: params.dedupKey,
+    eventType: "ACCOUNT_DELETED_TRASH",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  }).catch((err) => ({
+    delivered: false,
+    status: "FAILED",
+    error: err instanceof Error ? err.message : "Email send error",
+  }));
+}
+
 /**
  * Xử lý giãn nhịp hàng đợi email:
  * - Luôn ưu tiên thư GIAO DỊCH (tạo tài khoản, mật khẩu tạm Google Form, duyệt lớp, xác nhận đơn)
@@ -3902,6 +4188,124 @@ export async function processEmailQueueBatch(options?: {
         supportZaloPhone: support.zaloPhone,
         senderEmail: support.senderEmail,
       });
+    } else if (
+      (row.eventType === "ACCOUNT_LOCKED" ||
+        row.eventType === "ACCOUNT_UNLOCKED" ||
+        row.eventType === "PREMIUM_GRANTED" ||
+        row.eventType === "ACCOUNT_DELETED_TRASH") &&
+      row.userId
+    ) {
+      const user = await prisma.user.findUnique({
+        where: { id: row.userId },
+        select: {
+          id: true,
+          fullName: true,
+          username: true,
+          deletedOriginalUsername: true,
+          lockedAt: true,
+          lockedUntil: true,
+          lockReason: true,
+          premiumGrantedAt: true,
+          premiumExpiresAt: true,
+          deletedAt: true,
+          deletedReason: true,
+        },
+      });
+      if (!user) {
+        await finalizeEmailDedupSlot({
+          dedupKey: row.dedupKey,
+          eventType: row.eventType,
+          userId: row.userId,
+          toEmail: cleanEmail,
+          subject: row.subject,
+          status: "SKIPPED",
+          errorDetail: "Tài khoản không còn tồn tại.",
+        });
+        skipped++;
+        continue;
+      }
+      const displayUser = user.deletedOriginalUsername || user.username;
+      if (row.eventType === "ACCOUNT_LOCKED") {
+        built = buildSupportEmailPair({
+          subject: `Thông báo khóa tài khoản Learn on FBU (${displayUser})`,
+          greeting: `Chào bạn ${user.fullName},`,
+          paragraphs: [
+            `Tài khoản Learn on FBU của bạn (${displayUser}) đã bị khóa.`,
+          ],
+          details: [
+            { label: "Tài khoản (MSV)", value: displayUser },
+            { label: "Lý do khóa", value: user.lockReason || "Bị khóa bởi hệ thống / Quản trị viên" },
+            {
+              label: "Ngày giờ bị khóa",
+              value: user.lockedAt ? `${formatVietnamDateTime(user.lockedAt)} (giờ Việt Nam)` : "—",
+            },
+            {
+              label: "Ngày giờ mở khóa",
+              value: user.lockedUntil
+                ? `${formatVietnamDateTime(user.lockedUntil)} (giờ Việt Nam)`
+                : "Khóa vĩnh viễn",
+            },
+          ],
+          supportZaloPhone: support.zaloPhone,
+          senderEmail: support.senderEmail,
+        });
+      } else if (row.eventType === "ACCOUNT_UNLOCKED") {
+        built = buildSupportEmailPair({
+          subject: `Tài khoản Learn on FBU đã được mở khóa (${displayUser})`,
+          greeting: `Chào bạn ${user.fullName},`,
+          paragraphs: [
+            `Tài khoản Learn on FBU của bạn (${displayUser}) đã được mở khóa và hoạt động bình thường.`,
+          ],
+          linkLabel: "Đăng nhập ngay",
+          linkUrl: `${baseUrl}/login`,
+          supportZaloPhone: support.zaloPhone,
+          senderEmail: support.senderEmail,
+        });
+      } else if (row.eventType === "PREMIUM_GRANTED") {
+        built = buildSupportEmailPair({
+          subject: `Chúc mừng bạn nhận Premium trên Learn on FBU (${displayUser})`,
+          greeting: `Chào bạn ${user.fullName},`,
+          paragraphs: [
+            `Tài khoản ${displayUser} của bạn đã được kích hoạt gói Premium.`,
+          ],
+          details: [
+            {
+              label: "Ngày nhận Premium",
+              value: user.premiumGrantedAt
+                ? `${formatVietnamDateTime(user.premiumGrantedAt)} (giờ Việt Nam)`
+                : "—",
+            },
+            {
+              label: "Ngày hết hạn",
+              value: user.premiumExpiresAt
+                ? `${formatVietnamDateTime(user.premiumExpiresAt)} (giờ Việt Nam)`
+                : "Vĩnh viễn",
+            },
+          ],
+          linkLabel: "Truy cập Learn on FBU",
+          linkUrl: `${baseUrl}/student`,
+          supportZaloPhone: support.zaloPhone,
+          senderEmail: support.senderEmail,
+        });
+      } else {
+        const deletedAt = user.deletedAt || new Date();
+        const purgeAt = new Date(deletedAt.getTime() + 30 * 24 * 60 * 60 * 1000);
+        built = buildSupportEmailPair({
+          subject: `Thông báo xóa tài khoản Learn on FBU (${displayUser})`,
+          greeting: `Chào bạn ${user.fullName},`,
+          paragraphs: [
+            `Tài khoản Learn on FBU (${displayUser}) đã được chuyển vào thùng rác 30 ngày.`,
+            "Trong 30 ngày Admin có thể khôi phục; sau 30 ngày tự xóa vĩnh viễn. Bạn được phép đăng ký lại bằng MSV cũ.",
+          ],
+          details: [
+            { label: "Ngày xóa", value: `${formatVietnamDateTime(deletedAt)} (giờ Việt Nam)` },
+            { label: "Ngày tự xóa vĩnh viễn", value: `${formatVietnamDateTime(purgeAt)} (giờ Việt Nam)` },
+            ...(user.deletedReason ? [{ label: "Lý do", value: user.deletedReason }] : []),
+          ],
+          supportZaloPhone: support.zaloPhone,
+          senderEmail: support.senderEmail,
+        });
+      }
     } else if (row.eventType === "ENROLLMENT_APPROVED") {
       const enrollmentId = row.dedupKey.split(":")[1];
       const enr = enrollmentId

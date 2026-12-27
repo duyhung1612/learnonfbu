@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { after, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { DisplayMode, ExamStatus, RevealMode } from "@prisma/client";
 import { z } from "zod";
@@ -12,7 +12,6 @@ import { buildQuestionCreateData, questionInputSchema, resolveValidatedSections,
 import { ChoiceLabel, MAX_QUESTIONS_PER_FILE, validateParsedQuestion } from "@/lib/parsers/types";
 import { sanitizeExamCoverInput } from "@/lib/exam-cover";
 import { verifyTeacherExamAssetKeys } from "@/lib/exam-assets";
-import { sendNewExamPublishedEmails } from "@/lib/email";
 import { resolveDefaultExamModes } from "@/lib/exam-meta";
 
 const createExamSchema = z
@@ -472,19 +471,6 @@ export async function POST(request: Request) {
       CACHE_TAGS.examMeta
     );
   }
-    if (d.status === "PUBLISHED") {
-      const classIdsForEmail = Array.from(new Set(d.allowedClassIds));
-      const studentIdsForEmail = Array.from(new Set(d.allowedStudentIds));
-      after(async () => {
-        await sendNewExamPublishedEmails({
-          examId: exam.id,
-          examTitle: exam.title,
-          classIds: classIdsForEmail,
-          studentIds: studentIdsForEmail,
-          maxAttempts: d.maxAttempts,
-        }).catch(() => null);
-      });
-    }
     await recordAccessLog({
       userId: guard.user.id,
       username: guard.user.username,

@@ -18,10 +18,7 @@ import {
   VISIBLE_ENROLLMENT_COUNT_SELECT,
 } from "@/lib/class-service";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
-import {
-  normalizeOptionalEmail,
-  sendRegistrationReceivedPendingEmail,
-} from "@/lib/email";
+import { normalizeOptionalEmail } from "@/lib/email";
 import {
   burstRateLimitResponse,
   consumeDistributedRateLimit,
@@ -150,7 +147,10 @@ export async function POST(request: Request) {
         select: { id: true, status: true },
       }),
       prisma.user.findFirst({
-        where: { email: { equals: normalizedEmail, mode: "insensitive" } },
+        where: {
+          email: { equals: normalizedEmail, mode: "insensitive" },
+          deletedAt: null,
+        },
         select: { id: true },
       }),
       parsed.data.classId
@@ -304,24 +304,12 @@ export async function POST(request: Request) {
       xffChain,
     });
 
-    if (normalizedEmail) {
-      await sendRegistrationReceivedPendingEmail({
-        dedupKey: `register_pending:${created.id}`,
-        userId: created.id,
-        email: normalizedEmail,
-        fullName: created.fullName,
-        username: created.username,
-        classLabels: cls ? [cls.code] : [],
-        sourceLabel: "Đăng ký trực tiếp qua web",
-      }).catch(() => null);
-    }
-
     return NextResponse.json(
       {
         user: created,
         requiresApproval: true,
         message:
-          "Đã nhận yêu cầu đăng ký! Tài khoản và yêu cầu vào lớp của bạn đang chờ Admin hoặc giáo viên phụ trách duyệt. Bạn chưa thể vào lớp/làm bài cho đến khi được duyệt. Thông báo trạng thái sẽ được gửi qua Gmail (hãy kiểm tra thêm mục Spam/Thư rác). Cần hỗ trợ, liên hệ CSKH/Zalo 0356458178.",
+          "Đã nhận yêu cầu đăng ký! Tài khoản và yêu cầu vào lớp của bạn đang chờ Admin hoặc giáo viên phụ trách duyệt. Bạn chưa thể vào lớp/làm bài cho đến khi được duyệt. Cần hỗ trợ, liên hệ CSKH/Zalo 0356458178.",
       },
       { status: 201 }
     );

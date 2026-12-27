@@ -690,12 +690,30 @@ export async function PATCH(
     const classesText = result.updated.extraClass?.code
       ? `${result.updated.class.code}, ${result.updated.extraClass.code}`
       : result.updated.class.code;
+    const isFreeOrder = result.updated.amountVnd === 0;
 
     if (
       result.updated.status === "CONFIRMED" &&
       result.updated.approvalStatus === "APPROVED"
     ) {
-      if (recipientEmail) {
+      if (isFreeOrder) {
+        if (result.updated.userId) {
+          const { createDedupedUserNotifications } = await import(
+            "@/lib/account-lifecycle"
+          );
+          await createDedupedUserNotifications([
+            {
+              userId: result.updated.userId,
+              type: "CLASS_ENROLLED",
+              title: `Đã duyệt vào lớp ${classesText}`,
+              message: `Bạn đã được duyệt vào lớp ${classesText}. Có thể vào học ngay.`,
+              actionUrl: "/student/classes",
+              refId: `order_approved:${result.updated.id}`,
+              createdById: guard.user.id,
+            },
+          ]);
+        }
+      } else if (recipientEmail) {
         await sendOrderConfirmedEmail({
           orderId: result.updated.id,
           orderCode: result.updated.orderCode,
@@ -709,18 +727,41 @@ export async function PATCH(
           expiresAt: result.updated.batch?.endsAt ?? null,
         }).catch(() => null);
       }
-    } else if (result.updated.approvalStatus === "REJECTED" && recipientEmail) {
-      await sendApprovalRejectedEmail({
-        dedupKey: `order_rejected:${result.updated.id}:${Date.now()}`,
-        userId: result.updated.userId ?? null,
-        email: recipientEmail,
-        fullName: resolvedBuyerName,
-        username: result.updated.user?.username ?? result.updated.studentCode ?? null,
-        targetLabel: `đơn đăng ký ${result.updated.orderCode} (${classesText})`,
-        reason: result.updated.rejectionReason,
-        isPaidOrder: Boolean(result.keptPaidOrder),
-        orderCode: result.updated.orderCode,
-      }).catch(() => null);
+    } else if (result.updated.approvalStatus === "REJECTED") {
+      if (isFreeOrder && !result.keptPaidOrder) {
+        if (result.updated.userId) {
+          const { createDedupedUserNotifications } = await import(
+            "@/lib/account-lifecycle"
+          );
+          await createDedupedUserNotifications([
+            {
+              userId: result.updated.userId,
+              type: "CLASS_REMOVED",
+              title: `Yêu cầu vào lớp ${classesText} chưa được duyệt`,
+              message: `Yêu cầu ${result.updated.orderCode} (${classesText}) chưa được duyệt.${
+                result.updated.rejectionReason
+                  ? ` Lý do: ${result.updated.rejectionReason}.`
+                  : ""
+              }`,
+              actionUrl: "/student/classes",
+              refId: `order_rejected:${result.updated.id}`,
+              createdById: guard.user.id,
+            },
+          ]);
+        }
+      } else if (recipientEmail) {
+        await sendApprovalRejectedEmail({
+          dedupKey: `order_rejected:${result.updated.id}:${Date.now()}`,
+          userId: result.updated.userId ?? null,
+          email: recipientEmail,
+          fullName: resolvedBuyerName,
+          username: result.updated.user?.username ?? result.updated.studentCode ?? null,
+          targetLabel: `đơn đăng ký ${result.updated.orderCode} (${classesText})`,
+          reason: result.updated.rejectionReason,
+          isPaidOrder: Boolean(result.keptPaidOrder),
+          orderCode: result.updated.orderCode,
+        }).catch(() => null);
+      }
     }
 
     recordAccessLogAsync({

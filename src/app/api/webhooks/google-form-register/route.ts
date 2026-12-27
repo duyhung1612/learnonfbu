@@ -11,6 +11,10 @@ import {
   getGoogleFormProtectionState,
 } from "@/lib/app-settings";
 import { resolveImportClassTokens } from "@/lib/admin-user-import";
+import {
+  createDedupedUserNotifications,
+  notifyAllAdmins,
+} from "@/lib/account-lifecycle";
 import { checkClassJoinError } from "@/lib/class-service";
 import {
   checkGlobalEmailBurstPacing,
@@ -493,9 +497,48 @@ export async function POST(request: Request) {
       );
     }
 
+    // Kiểm tra giá lớp trực tiếp từ DB (không dùng cache) để đảm bảo lớp có phí không bao giờ tự duyệt qua Form free
+    const liveClassPrices = await prisma.class.findMany({
+      where: { id: { in: classResolution.classes.map((c) => c.id) } },
+      select: { id: true, code: true, materialPrice: true },
+    });
+    const paidClasses = liveClassPrices.filter((c) => (c.materialPrice ?? 0) > 0);
+    if (paidClasses.length > 0) {
+      const msg = `Lớp có phí (${paidClasses
+        .map((c) => c.code)
+        .join(", ")}) phải đăng ký theo luồng thanh toán hiện tại, không tự duyệt qua Google Form miễn phí.`;
+      await recordSubmissionLog({
+        idempotencyKey: data.idempotencyKey,
+        sheetRow: data.sheetRow,
+        submittedAt: data.submittedAt,
+        username: data.username,
+        fullName: data.fullName,
+        email: data.email,
+        major: data.major,
+        classesRaw: data.rawClassesText,
+        outcome: "REJECTED",
+        sheetStatus: `Lỗi: ${msg}`,
+        reason: msg,
+        ipAddress: ip,
+      });
+      return NextResponse.json(
+        {
+          ok: false,
+          status: "ERROR",
+          sheetStatus: `Lỗi: ${msg}`,
+          message: msg,
+          errors: [msg],
+        },
+        { status: 400 }
+      );
+    }
+
     // Chống chiếm tài khoản: kiểm tra MSSV đã tồn tại hay chưa
     const existingByUsername = await prisma.user.findFirst({
-      where: { username: { equals: data.username, mode: "insensitive" } },
+      where: {
+        username: { equals: data.username, mode: "insensitive" },
+        deletedAt: null,
+      },
       select: {
         id: true,
         username: true,
@@ -509,6 +552,7 @@ export async function POST(request: Request) {
         enrollments: {
           select: {
             classId: true,
+            approvalStatus: true,
             class: { select: { code: true, name: true } },
           },
         },
@@ -549,7 +593,9 @@ export async function POST(request: Request) {
         }
 
         const enrolledClassIds = new Set(
-          existingByUsername.enrollments.map((e) => e.classId)
+          existingByUsername.enrollments
+            .filter((e) => e.approvalStatus === "APPROVED")
+            .map((e) => e.classId)
         );
         const missingClasses = classResolution.classes.filter(
           (c) => !enrolledClassIds.has(c.id)
@@ -597,7 +643,7 @@ export async function POST(request: Request) {
                   select: { id: true, approvalStatus: true },
                 });
                 if (alreadyEnrolled) {
-                  if (alreadyEnrolled.approvalStatus === "PENDING") {
+                  if (alreadyEnrolled.approvalStatus !== "APPROVED") {
                     await tx.classEnrollment.update({
                       where: { id: alreadyEnrolled.id },
                       data: {
@@ -1035,6 +1081,36 @@ export async function POST(request: Request) {
           ipAddress: ip,
         });
 
+        if (addedClassCodes.length > 0) {
+          const sortedAddedKey = [...addedClassCodes].sort().join(",");
+          await Promise.all([
+            notifyAllAdmins({
+              type: "ADMIN_GOOGLE_FORM_ADD_CLASS",
+              title: `Form tự thêm lớp: ${existingByUsername.fullName} (${existingByUsername.username})`,
+              message: `Sinh viên đã có tài khoản tự động được duyệt vào thêm lớp ${addedClassCodes.join(", ")} qua Google Form (giữ nguyên mật khẩu cũ, không gửi Gmail).`,
+              actionUrl: `/admin/users?q=${encodeURIComponent(existingByUsername.username)}`,
+              refId: `gform_add_class:${existingByUsername.id}:${sortedAddedKey}`,
+            }),
+            createDedupedUserNotifications([
+              {
+                userId: existingByUsername.id,
+                type: "CLASS_ENROLLED",
+                title: `Đã vào thêm lớp ${addedClassCodes.join(", ")}`,
+                message: `Đăng ký qua Google Form của bạn đã được tự động duyệt vào lớp ${addedClassCodes.join(", ")}. Mật khẩu cũ giữ nguyên.`,
+                actionUrl: "/student/classes",
+                refId: `gform_student_add_class:${existingByUsername.id}:${sortedAddedKey}`,
+              },
+            ]),
+          ]);
+          recordAccessLogAsync({
+            username: "GOOGLE_FORM_WEBHOOK",
+            action: "GOOGLE_FORM_EXISTING_ADD_CLASS",
+            detail: `Tự duyệt thêm lớp ${addedClassCodes.join(", ")} cho tài khoản đã có ${existingByUsername.username} (${existingByUsername.fullName}) — giữ nguyên mật khẩu cũ, không gửi Gmail`,
+            ipAddress: ip,
+            xffChain,
+          });
+        }
+
         return NextResponse.json(
           {
             ok: true,
@@ -1047,7 +1123,7 @@ export async function POST(request: Request) {
             addedClasses: addedClassCodes,
             emailSent: alreadyReceivedEmail,
           },
-          { status: 409 }
+          { status: addedClassCodes.length > 0 ? 200 : 409 }
         );
       }
 
@@ -1070,6 +1146,14 @@ export async function POST(request: Request) {
         reason: reviewReason,
         createdUserId: existingByUsername.id,
         ipAddress: ip,
+      });
+
+      await notifyAllAdmins({
+        type: "ADMIN_GOOGLE_FORM_REVIEW",
+        title: `Form cần kiểm tra: ${existingByUsername.username}`,
+        message: reviewReason,
+        actionUrl: `/admin/users?q=${encodeURIComponent(existingByUsername.username)}`,
+        refId: `gform_review:${existingByUsername.id}`,
       });
 
       recordAccessLogAsync({
@@ -1097,6 +1181,7 @@ export async function POST(request: Request) {
     const distinctAccountsWithSameEmail = await prisma.user.count({
       where: {
         email: { equals: data.email, mode: "insensitive" },
+        deletedAt: null,
         NOT: { username: { equals: data.username, mode: "insensitive" } },
       },
     });

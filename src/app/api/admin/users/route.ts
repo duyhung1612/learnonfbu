@@ -95,6 +95,7 @@ export async function GET(request: Request) {
         users: result.users,
         totalCount: result.totalCount,
         overallCount: result.overallCount,
+        trashCount: result.trashCount,
       },
       { headers: { "Cache-Control": "no-store" } }
     );
@@ -111,6 +112,7 @@ export async function GET(request: Request) {
       pendingUsers: result.pendingUsers,
       totalCount: result.totalCount,
       overallCount: result.overallCount,
+      trashCount: result.trashCount,
       page: result.page,
       totalPages: result.totalPages,
       pageSize: result.pageSize,

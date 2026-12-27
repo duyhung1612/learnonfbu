@@ -45,6 +45,7 @@ export async function findUserCreationConflicts(
       ? db.user.findFirst({
           where: {
             username: { equals: cleanUsername, mode: "insensitive" },
+            deletedAt: null,
             ...(excludeId ? { id: { not: excludeId } } : {}),
           },
           select: CONFLICT_USER_SELECT,
@@ -54,6 +55,7 @@ export async function findUserCreationConflicts(
       ? db.user.findFirst({
           where: {
             email: { equals: cleanEmail, mode: "insensitive" },
+            deletedAt: null,
             ...(excludeId ? { id: { not: excludeId } } : {}),
           },
           select: CONFLICT_USER_SELECT,
@@ -64,6 +66,7 @@ export async function findUserCreationConflicts(
         ? db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
             SELECT "id" FROM "User"
             WHERE "phone" IS NOT NULL
+              AND "deletedAt" IS NULL
               AND "id" <> ${excludeId}
               AND RIGHT(regexp_replace("phone", '[^0-9]', '', 'g'), 9) = ${phoneLast9}
             LIMIT 10
@@ -71,6 +74,7 @@ export async function findUserCreationConflicts(
         : db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
             SELECT "id" FROM "User"
             WHERE "phone" IS NOT NULL
+              AND "deletedAt" IS NULL
               AND RIGHT(regexp_replace("phone", '[^0-9]', '', 'g'), 9) = ${phoneLast9}
             LIMIT 10
           `)

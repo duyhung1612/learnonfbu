@@ -3,7 +3,13 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApiLite } from "@/lib/auth/api-guard";
+import { clearSessionCookie } from "@/lib/auth/session";
 import { finalizeAttempt } from "@/lib/attempt-service";
+import {
+  maybeAutoLockStudentForTabSwitch,
+  TAB_SWITCH_AUTO_LOCK_THRESHOLD,
+} from "@/lib/account-lifecycle";
+import { formatVietnamDateTime } from "@/lib/vn-time";
 import { isAttemptHardExpired } from "@/lib/grading";
 import { computeAttemptAntiCheatFlags } from "@/lib/gamification";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
@@ -112,11 +118,12 @@ export async function POST(
     });
   }
 
-  if (attempt.exam.antiCheatMode === "OFF" && !isBatchSync) {
-    return NextResponse.json({
-      tabSwitchCount: attempt.tabSwitchCount,
-      forceAutoSubmit: false,
-    });
+  if (
+    attempt.exam.antiCheatMode === "OFF" &&
+    !isBatchSync &&
+    attempt.tabSwitchCount + 1 < TAB_SWITCH_AUTO_LOCK_THRESHOLD
+  ) {
+    // Vẫn ghi nhận sự kiện để đếm đủ ngưỡng 30 lần khóa 3 ngày
   }
 
   const nowIso = now.toISOString();
@@ -175,6 +182,32 @@ export async function POST(
     });
   }
 
+  const clientIpInfo = extractClientIpInfo(request);
+  if (nextCount >= TAB_SWITCH_AUTO_LOCK_THRESHOLD) {
+    const lockOutcome = await maybeAutoLockStudentForTabSwitch({
+      attemptId: attempt.id,
+      studentId: guard.user.id,
+      examId: attempt.examId,
+      examTitle: attempt.exam.title,
+      tabSwitchCount: nextCount,
+      now,
+      ipAddress: clientIpInfo.ipAddress,
+      xffChain: clientIpInfo.xffChain,
+    });
+    await clearSessionCookie().catch(() => null);
+    return NextResponse.json({
+      saved: true,
+      tabEventsSaved: true,
+      tabSwitchCount: nextCount,
+      antiCheatMode: attempt.exam.antiCheatMode,
+      forceAutoSubmit: true,
+      accountLocked: true,
+      lockReason: lockOutcome.lockReason,
+      lockedUntil: lockOutcome.lockedUntil.toISOString(),
+      lockedUntilFormatted: formatVietnamDateTime(lockOutcome.lockedUntil),
+    });
+  }
+
   // Đồng bộ nhật ký chuyển tab khi reload/đóng trang không bao giờ tự nộp bài hoặc trừ điểm (Thường & Premium như nhau)
   const shouldAutoSubmit =
     !isBatchSync &&
@@ -189,7 +222,7 @@ export async function POST(
       action: "ANTI_CHEAT_AUTO_SUBMIT",
       examId: attempt.examId,
       detail: `Tự động nộp bài "${attempt.exam.title}" do chuyển tab ${nextCount} lần`,
-      ...extractClientIpInfo(request),
+      ...clientIpInfo,
     });
   }
 

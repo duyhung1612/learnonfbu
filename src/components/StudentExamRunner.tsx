@@ -557,9 +557,14 @@ export function StudentExamRunner({
   );
   const [firewallChallengeBlocked, setFirewallChallengeBlocked] = useState(false);
   const [antiCheatWarning, setAntiCheatWarning] = useState("");
+  const [accountLockedNotice, setAccountLockedNotice] = useState<{
+    reason: string;
+    lockedUntil: string | null;
+  } | null>(null);
   const [tabSwitchCount, setTabSwitchCount] = useState(
     initialAttempt.tabSwitchCount ?? 0
   );
+  const tabSwitchCountRef = useRef(initialAttempt.tabSwitchCount ?? 0);
   const lastTabReportMsRef = useRef(0);
   const [matchingDupError, setMatchingDupError] = useState<
     Record<string, string>
@@ -942,6 +947,10 @@ export function StudentExamRunner({
     [persistPendingTabEvents]
   );
 
+  const stopAllAutosaveRef = useRef<
+    ((reason: "submitted" | "expired", shouldBroadcast?: boolean) => void) | null
+  >(null);
+
   const flushTabSwitchEventsOnly = useCallback(
     async (options?: { keepalive?: boolean }): Promise<boolean> => {
       if (attemptFinishedRef.current) return false;
@@ -981,6 +990,16 @@ export function StudentExamRunner({
           }
         );
         const data = await res.json().catch(() => null);
+        if (data?.accountLocked) {
+          stopAllAutosaveRef.current?.("submitted", true);
+          setAccountLockedNotice({
+            reason:
+              data.lockReason ||
+              "Tài khoản đã bị khóa 3 ngày do ra/vào tab 30 lần trong 1 bài làm.",
+            lockedUntil: data.lockedUntil || null,
+          });
+          return true;
+        }
         if (res.ok && data?.tabEventsSaved !== false) {
           clearConfirmedTabEvents(sentSnapshots);
           return true;
@@ -1045,7 +1064,11 @@ export function StudentExamRunner({
         if (firstKey) pendingTabEventsRef.current.delete(firstKey);
       }
       persistPendingTabEvents();
-      setTabSwitchCount((c) => c + 1);
+      tabSwitchCountRef.current += 1;
+      setTabSwitchCount(tabSwitchCountRef.current);
+      if (tabSwitchCountRef.current >= 30) {
+        void flushTabSwitchEventsOnlyRef.current?.({ keepalive: false });
+      }
     },
     [getServerNowMs, persistPendingTabEvents, submitting]
   );
@@ -1105,7 +1128,11 @@ export function StudentExamRunner({
         if (firstKey) pendingTabEventsRef.current.delete(firstKey);
       }
       persistPendingTabEvents();
-      setTabSwitchCount((c) => c + 1);
+      tabSwitchCountRef.current += 1;
+      setTabSwitchCount(tabSwitchCountRef.current);
+      if (tabSwitchCountRef.current >= 30) {
+        void flushTabSwitchEventsOnlyRef.current?.({ keepalive: false });
+      }
       if ((initialAttempt.exam.antiCheatMode || "WARN_ONLY") !== "OFF") {
         setAntiCheatWarning(
           `Đã ghi nhận thao tác "${reason}" gửi kèm cho giáo viên.`
@@ -1168,6 +1195,10 @@ export function StudentExamRunner({
       tabSwitchStorageKey,
     ]
   );
+
+  useEffect(() => {
+    stopAllAutosaveRef.current = stopAllAutosave;
+  }, [stopAllAutosave]);
 
   const applyLatestServerAnswers = useCallback(
     (
@@ -1486,6 +1517,17 @@ export function StudentExamRunner({
             }
 
             const data = await res.json().catch(() => null);
+
+            if (data?.accountLocked) {
+              stopAllAutosave("submitted", true);
+              setAccountLockedNotice({
+                reason:
+                  data.lockReason ||
+                  "Tài khoản đã bị khóa 3 ngày do ra/vào tab 30 lần trong 1 bài làm.",
+                lockedUntil: data.lockedUntil || null,
+              });
+              return false;
+            }
 
             if (res.status === 409 && (data?.expired || data?.finished)) {
               stopAllAutosave(data?.expired ? "expired" : "submitted", true);
@@ -4652,6 +4694,43 @@ export function StudentExamRunner({
                 duyệt và sẽ tự động gửi lên khi có mạng trở lại.
               </span>
             </motion.div>
+          )}
+
+          {accountLockedNotice && (
+            <div
+              role="alertdialog"
+              data-testid="account-locked-modal"
+              className="fixed inset-0 z-[120] flex items-center justify-center bg-slate-900/70 p-4 backdrop-blur-xs"
+            >
+              <div className="w-full max-w-md rounded-2xl border-2 border-red-300 bg-white p-6 shadow-2xl">
+                <div className="flex items-center gap-2.5 text-red-700">
+                  <AlertTriangle className="h-6 w-6 shrink-0" />
+                  <h2 className="text-lg font-extrabold">
+                    Tài khoản đã bị khóa 3 ngày
+                  </h2>
+                </div>
+                <p className="mt-3 text-sm leading-relaxed text-slate-700">
+                  {accountLockedNotice.reason}
+                </p>
+                {accountLockedNotice.lockedUntil && (
+                  <p className="mt-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-900">
+                    Mở khóa lúc:{" "}
+                    {new Date(accountLockedNotice.lockedUntil).toLocaleString(
+                      "vi-VN",
+                      { timeZone: "Asia/Ho_Chi_Minh" }
+                    )}{" "}
+                    (giờ Việt Nam)
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => window.location.assign("/login")}
+                  className="mt-5 w-full rounded-xl bg-red-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-700"
+                >
+                  Về trang đăng nhập
+                </button>
+              </div>
+            </div>
           )}
 
           {antiCheatWarning && (

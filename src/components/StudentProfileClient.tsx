@@ -147,6 +147,8 @@ interface ProfileProps {
     preferredShuffleChoices?: boolean;
     role: Role;
     isPremium?: boolean;
+    premiumGrantedAt?: string | null;
+    premiumExpiresAt?: string | null;
     premiumSystemEnabled?: boolean;
     gender: Gender;
     avatarUrl: string | null;
@@ -1626,7 +1628,13 @@ export function StudentProfileClient(props: ProfileProps) {
                           }`}
                         >
                           {isPremium
-                            ? "Bạn đang dùng gói Premium"
+                            ? props.user.premiumExpiresAt
+                              ? `Bạn đang dùng gói Premium (HSD: ${new Date(
+                                  props.user.premiumExpiresAt
+                                ).toLocaleDateString("vi-VN", {
+                                  timeZone: "Asia/Ho_Chi_Minh",
+                                })})`
+                              : "Bạn đang dùng gói Premium (Vĩnh viễn)"
                             : "Bạn đang dùng gói Thường"}
                         </span>
                       </div>

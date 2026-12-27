@@ -92,6 +92,9 @@ export type SaveAnswersOutcome =
       onlyRowFeedback: AnswerFeedback | null;
       dbWritesExecuted: number;
       tabEventsSaved?: boolean;
+      accountLocked?: boolean;
+      lockReason?: string;
+      lockedUntil?: string;
     };
 
 export function dedupeBatchItems(items: AnswerInputItem[]): AnswerInputItem[] {
@@ -324,6 +327,7 @@ interface AttemptAccessRow {
   deletedAt: Date | null;
   choiceOrders: Prisma.JsonValue | null;
   revealMode: RevealMode;
+  examTitle: string;
   closeAt: Date | null;
   examDeletedAt: Date | null;
   inAllowedStudent: boolean;
@@ -417,6 +421,7 @@ export async function saveAttemptAnswers(params: {
         a."deletedAt",
         CASE WHEN e."revealMode" = 'PRACTICE_IMMEDIATE'::"RevealMode" THEN a."choiceOrders" ELSE NULL END AS "choiceOrders",
         e."revealMode",
+        e."title" AS "examTitle",
         e."closeAt",
         e."deletedAt" AS "examDeletedAt",
         ${
@@ -1077,6 +1082,9 @@ export async function saveAttemptAnswers(params: {
   }
 
   let tabEventsSaved: boolean | undefined = undefined;
+  let accountLocked = false;
+  let lockReason: string | undefined;
+  let lockedUntil: string | undefined;
   if (params.tabSwitchEvents && params.tabSwitchEvents.length > 0) {
     try {
       const mergedCount = await persistAttemptTabSwitchEvents({
@@ -1086,6 +1094,24 @@ export async function saveAttemptAnswers(params: {
         now,
       });
       tabEventsSaved = mergedCount !== null;
+      if (mergedCount !== null && mergedCount >= 30) {
+        const { maybeAutoLockStudentForTabSwitch } = await import(
+          "@/lib/account-lifecycle"
+        );
+        const lockRes = await maybeAutoLockStudentForTabSwitch({
+          attemptId: attempt.id,
+          studentId: params.studentId,
+          examId: attempt.examId,
+          examTitle: attemptRow.examTitle,
+          tabSwitchCount: mergedCount,
+          now,
+        });
+        if (lockRes.triggered) {
+          accountLocked = true;
+          lockReason = lockRes.lockReason;
+          lockedUntil = lockRes.lockedUntil.toISOString();
+        }
+      }
     } catch (err) {
       tabEventsSaved = false;
       console.error("Merge tab-switch events error:", err);
@@ -1128,5 +1154,8 @@ export async function saveAttemptAnswers(params: {
     onlyRowFeedback,
     dbWritesExecuted,
     ...(tabEventsSaved !== undefined ? { tabEventsSaved } : {}),
+    ...(accountLocked
+      ? { accountLocked: true, lockReason, lockedUntil }
+      : {}),
   };
 }

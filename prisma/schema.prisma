@@ -198,6 +198,19 @@ model User {
   adminBonusCoins       Int        @default(0)
   equippedCharacter     Json?
   isPremium         Boolean    @default(false)
+  premiumGrantedAt  DateTime?
+  premiumExpiresAt  DateTime?
+  lockedAt          DateTime?
+  lockedUntil       DateTime?
+  lockReason        String?
+  lockedById        String?
+  deletedAt               DateTime?
+  deletedById             String?
+  deletedReason           String?
+  deletedOriginalUsername String?
+  deletedOriginalEmail    String?
+  deletedOriginalPhone    String?
+  deletedPreviousStatus   UserStatus?
   isTestAccount     Boolean    @default(false)
   email             String?
   phone             String?
@@ -287,6 +300,9 @@ model User {
   @@index([sloganTemplateId])
   @@index([email])
   @@index([phone])
+  @@index([deletedAt])
+  @@index([status, lockedUntil])
+  @@index([isPremium, premiumExpiresAt])
 }
 
 model Class {

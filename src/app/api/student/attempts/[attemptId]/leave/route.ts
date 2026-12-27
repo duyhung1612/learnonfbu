@@ -3,6 +3,12 @@ import { AttemptStatus, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApiLite } from "@/lib/auth/api-guard";
+import { clearSessionCookie } from "@/lib/auth/session";
+import {
+  maybeAutoLockStudentForTabSwitch,
+  TAB_SWITCH_AUTO_LOCK_THRESHOLD,
+} from "@/lib/account-lifecycle";
+import { extractClientIpInfo } from "@/lib/access-log";
 import { finalizeAttempt } from "@/lib/attempt-service";
 import {
   saveAttemptAnswers,
@@ -65,7 +71,7 @@ export async function POST(
       deletedAt: true,
       tabSwitchCount: true,
       tabSwitchLogs: true,
-      exam: { select: { closeAt: true } },
+      exam: { select: { title: true, closeAt: true } },
     },
   });
 
@@ -156,6 +162,22 @@ export async function POST(
           : {}),
       },
     });
+  }
+
+  if (merged && merged.count >= TAB_SWITCH_AUTO_LOCK_THRESHOLD) {
+    const ipInfo = extractClientIpInfo(request);
+    await maybeAutoLockStudentForTabSwitch({
+      attemptId: attempt.id,
+      studentId: guard.user.id,
+      examId: attempt.examId,
+      examTitle: attempt.exam.title,
+      tabSwitchCount: merged.count,
+      now,
+      ipAddress: ipInfo.ipAddress,
+      xffChain: ipInfo.xffChain,
+    });
+    await clearSessionCookie().catch(() => null);
+    return NextResponse.json({ ok: true, accountLocked: true });
   }
 
   return NextResponse.json({ ok: true });

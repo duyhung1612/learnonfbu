@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { NextResponse, after } from "next/server";
+import { NextResponse } from "next/server";
 import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { DisplayMode, ExamSectionType, ExamStatus, RevealMode } from "@prisma/client";
 import { z } from "zod";
@@ -17,7 +17,6 @@ import {
 import { ChoiceLabel, MAX_QUESTIONS_PER_FILE, validateParsedQuestion } from "@/lib/parsers/types";
 import { sanitizeExamCoverInput } from "@/lib/exam-cover";
 import { verifyTeacherExamAssetKeys } from "@/lib/exam-assets";
-import { sendNewExamPublishedEmails } from "@/lib/email";
 
 const updateExamSchema = z.object({
   title: z.string().trim().min(2).optional(),
@@ -632,22 +631,6 @@ export async function PATCH(
       CACHE_TAGS.peerStats,
       CACHE_TAGS.examMeta
     );
-  }
-  if (existing.status !== "PUBLISHED" && updated.status === "PUBLISHED") {
-    const publishExamId = updated.id;
-    const publishExamTitle = updated.title;
-    const publishClasses = [...nextClasses];
-    const publishStudents = [...nextStudents];
-    const publishMaxAttempts = updated.maxAttempts;
-    after(async () => {
-      await sendNewExamPublishedEmails({
-        examId: publishExamId,
-        examTitle: publishExamTitle,
-        classIds: publishClasses,
-        studentIds: publishStudents,
-        maxAttempts: publishMaxAttempts,
-      }).catch(() => null);
-    });
   }
   return NextResponse.json({ exam: updated });
 }

@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canStudentAccessExam } from "@/lib/exam-access";
+import { isEffectivePremium } from "@/lib/account-lifecycle";
 import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
 import {
   formatDailyExhaustedMessage,
@@ -237,8 +238,15 @@ export async function POST(
   try {
     created = await prisma.$transaction(async (tx) => {
       const [lockedUsers, appSettingRow] = await Promise.all([
-        tx.$queryRaw<Array<{ id: string; isPremium: boolean; role: string }>>`
-          SELECT id, "isPremium", role::text AS role
+        tx.$queryRaw<
+          Array<{
+            id: string;
+            isPremium: boolean;
+            premiumExpiresAt: Date | null;
+            role: string;
+          }>
+        >`
+          SELECT id, "isPremium", "premiumExpiresAt", role::text AS role
           FROM "User"
           WHERE id = ${guard.user.id}
           FOR UPDATE
@@ -253,8 +261,10 @@ export async function POST(
         }),
       ]);
       const lockedUser = lockedUsers[0];
-      const txIsPremium = Boolean(
-        appSettingRow?.premiumEnabled && lockedUser?.isPremium
+      const txIsPremium = isEffectivePremium(
+        lockedUser,
+        Boolean(appSettingRow?.premiumEnabled),
+        now
       );
 
       const concurrentInProgress = await tx.attempt.findFirst({

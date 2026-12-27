@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { after } from "next/server";
+import { isEffectivePremium } from "@/lib/account-lifecycle";
 import {
   AttemptStatus,
   EssayGradingStatus,
@@ -37,7 +38,6 @@ import {
   getVietnamDayBoundsUtc,
   resolveStudentEffectiveMaxAttempts,
 } from "@/lib/daily-attempts";
-import { sendLowAttemptRemainingEmail } from "@/lib/email";
 import {
   closeOpenTabLeaveEvents,
   mergeTabSwitchLogs,
@@ -83,7 +83,7 @@ export async function finalizeAttempt(
           tabSwitchCount: true,
           tabSwitchLogs: true,
           unsureQuestionIds: true,
-          student: { select: { id: true, isPremium: true } },
+          student: { select: { id: true, isPremium: true, premiumExpiresAt: true } },
           exam: {
             select: {
               title: true,
@@ -456,6 +456,7 @@ export async function finalizeAttempt(
         correctCount: true,
         totalQuestions: true,
         essayGradingStatus: true,
+        tabSwitchCount: true,
       },
     });
 
@@ -484,7 +485,8 @@ export async function finalizeAttempt(
               examId: attempt.examId,
               examTitle: attempt.exam.title,
               baseMaxAttempts: attempt.exam.maxAttempts,
-              studentIsPremium: attempt.student.isPremium,
+              studentIsPremium: isEffectivePremium(attempt.student, true),
+              effectiveTabSwitchCount,
               language:
                 attempt.exam.language || attempt.exam.subject || "Tiếng Anh",
               isPractice: attempt.exam.revealMode === "PRACTICE_IMMEDIATE",
@@ -536,52 +538,25 @@ export async function finalizeAttempt(
       });
     }
 
-    // Thông báo qua Gmail chạy nền qua after() nếu học sinh chỉ còn đúng 1 lượt làm bài hôm nay (không giữ HTTP /submit chờ SMTP)
-    const runLowAttemptNotice = async () => {
-      try {
-        const nowPost = new Date();
-        const dayBounds = getVietnamDayBoundsUtc(nowPost);
-        const [usedTodayCount, extraAttempts, appSettings] = await Promise.all([
-          prisma.attempt.count({
-            where: {
-              studentId: pc.studentId,
-              examId: pc.examId,
-              deletedAt: null,
-              startedAt: { gte: dayBounds.startUtc, lt: dayBounds.nextDayStartUtc },
-            },
-          }),
-          getStudentExtraAttemptsForExam(pc.studentId, pc.examId, prisma, nowPost),
-          getAppSettings().catch(() => null),
-        ]);
-        const effectiveIsPremium = Boolean(
-          appSettings?.premiumEnabled && pc.studentIsPremium
+    if (pc.effectiveTabSwitchCount >= 30) {
+      const lockTask = async () => {
+        const { maybeAutoLockStudentForTabSwitch } = await import(
+          "@/lib/account-lifecycle"
         );
-        const dailyLimit = resolveStudentEffectiveMaxAttempts({
-          baseMaxAttempts: pc.baseMaxAttempts,
-          extraAttempts,
-          isPremium: effectiveIsPremium,
-          freeDailyMaxAttempts: appSettings?.freeStudentDailyMaxAttempts,
-          premiumDailyMaxAttempts: appSettings?.premiumStudentDailyMaxAttempts,
-        });
-        const remainingToday = Math.max(0, dailyLimit - usedTodayCount);
-        if (remainingToday === 1) {
-          await sendLowAttemptRemainingEmail({
-            attemptId: pc.attemptId,
-            studentId: pc.studentId,
-            examId: pc.examId,
-            examTitle: pc.examTitle,
-            remainingAttempts: 1,
-            dailyLimit,
-          }).catch(() => null);
-        }
+        await maybeAutoLockStudentForTabSwitch({
+          attemptId: pc.attemptId,
+          studentId: pc.studentId,
+          examId: pc.examId,
+          examTitle: pc.examTitle,
+          tabSwitchCount: pc.effectiveTabSwitchCount,
+          skipFinalize: true,
+        }).catch(() => null);
+      };
+      try {
+        after(lockTask);
       } catch {
-        // Không làm ảnh hưởng kết quả nộp bài
+        void lockTask();
       }
-    };
-    try {
-      after(runLowAttemptNotice);
-    } catch {
-      void runLowAttemptNotice();
     }
   }
 
@@ -623,6 +598,7 @@ export async function buildActiveAttemptRunnerData(
       student: {
         select: {
           isPremium: true,
+          premiumExpiresAt: true,
           preferredShuffleQuestions: true,
           preferredShuffleChoices: true,
         },
@@ -726,8 +702,10 @@ export async function buildActiveAttemptRunnerData(
     ),
     getAppSettings().catch(() => null),
   ]);
-  const effectiveIsPremium = Boolean(
-    appSettings?.premiumEnabled && attempt.student.isPremium
+  const effectiveIsPremium = isEffectivePremium(
+    attempt.student,
+    Boolean(appSettings?.premiumEnabled),
+    nowRunner
   );
   const canPremiumShuffle = canPremiumShuffleExam({
     isPremium: effectiveIsPremium,

@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { DiligenceSource, Gender, Prisma, PrismaClient } from "@prisma/client";
+import { isEffectivePremium } from "@/lib/account-tier";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "./app-settings";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "./cache-tags";
@@ -595,6 +596,7 @@ async function hydrateLeaderboardProfiles(params: {
         fullName: true,
         avatarUrl: true,
         isPremium: true,
+        premiumExpiresAt: true,
         gender: true,
         equippedCharacter: true,
         enrollments: {
@@ -628,9 +630,9 @@ async function hydrateLeaderboardProfiles(params: {
 
   for (const row of profileRows) {
     const entry = entryById.get(row.id);
-    const effectiveIsPremium = Boolean(
-      params.premiumEnabled && (entry?.isPremium ?? row.isPremium)
-    );
+    const effectiveIsPremium = entry
+      ? Boolean(params.premiumEnabled && entry.isPremium)
+      : isEffectivePremium(row, params.premiumEnabled);
     const displayGender = resolveDisplayGender(
       row.gender,
       entry?.fullName ?? row.fullName,
@@ -707,6 +709,7 @@ const getCachedLeaderboardCore = unstable_cache(
           role: "STUDENT",
           status: "ACTIVE",
           isTestAccount: false,
+          deletedAt: null,
           ...(classId ? { enrollments: { some: { classId } } } : {}),
         },
         select: {
@@ -714,6 +717,7 @@ const getCachedLeaderboardCore = unstable_cache(
           fullName: true,
           username: true,
           isPremium: true,
+          premiumExpiresAt: true,
           showOnLeaderboard: true,
           nickname: true,
           nicknameColor: true,
@@ -736,6 +740,7 @@ const getCachedLeaderboardCore = unstable_cache(
               username: true,
               avatarUrl: true,
               isPremium: true,
+              premiumExpiresAt: true,
               showOnLeaderboard: true,
               nickname: true,
               nicknameColor: true,
@@ -752,8 +757,8 @@ const getCachedLeaderboardCore = unstable_cache(
     const studentIds = students.map((s) => s.id);
     const userScopeSql = (alias: string) =>
       classId
-        ? Prisma.sql`${Prisma.raw(alias)}."id" IN (${Prisma.join(studentIds)})`
-        : Prisma.sql`${Prisma.raw(alias)}."role" = 'STUDENT' AND ${Prisma.raw(alias)}."status" = 'ACTIVE' AND ${Prisma.raw(alias)}."isTestAccount" = false`;
+        ? Prisma.sql`${Prisma.raw(alias)}."id" IN (${Prisma.join(studentIds)}) AND ${Prisma.raw(alias)}."deletedAt" IS NULL`
+        : Prisma.sql`${Prisma.raw(alias)}."role" = 'STUDENT' AND ${Prisma.raw(alias)}."status" = 'ACTIVE' AND ${Prisma.raw(alias)}."isTestAccount" = false AND ${Prisma.raw(alias)}."deletedAt" IS NULL`;
 
     const logInPeriodSql =
       period === "all"
@@ -1041,7 +1046,7 @@ const getCachedLeaderboardCore = unstable_cache(
             : round2((examTotalScore + 2 * 5) / (scoredExamCount + 2));
 
         const displayGender = resolveDisplayGender(s.gender, s.fullName, null);
-        const effectiveIsPremium = Boolean(settings.premiumEnabled && s.isPremium);
+        const effectiveIsPremium = isEffectivePremium(s, settings.premiumEnabled);
         const allTimeSt = allTimeAttByUser.get(s.id) ?? {
           completed: 0,
           above8: 0,
@@ -1269,21 +1274,18 @@ const getCachedLeaderboardCore = unstable_cache(
           isHonorPreview,
           user: {
             ...aw.user,
-            isPremium: Boolean(settings.premiumEnabled && aw.user.isPremium),
+            isPremium: isEffectivePremium(aw.user, settings.premiumEnabled),
             showOnLeaderboard: aw.user.showOnLeaderboard,
             nickname: aw.user.nickname?.trim() || null,
-            nicknameColor:
-              settings.premiumEnabled && aw.user.isPremium
-                ? aw.user.nicknameColor || null
-                : null,
-            nicknameSparkle:
-              settings.premiumEnabled && aw.user.isPremium
-                ? Boolean(aw.user.nicknameSparkle)
-                : false,
-            nicknameIcon:
-              settings.premiumEnabled && aw.user.isPremium
-                ? aw.user.nicknameIcon || null
-                : null,
+            nicknameColor: isEffectivePremium(aw.user, settings.premiumEnabled)
+              ? aw.user.nicknameColor || null
+              : null,
+            nicknameSparkle: isEffectivePremium(aw.user, settings.premiumEnabled)
+              ? Boolean(aw.user.nicknameSparkle)
+              : false,
+            nicknameIcon: isEffectivePremium(aw.user, settings.premiumEnabled)
+              ? aw.user.nicknameIcon || null
+              : null,
             equippedCharacter:
               hydratedAward?.equippedCharacter ??
               (aw.user.equippedCharacter &&
@@ -1292,8 +1294,9 @@ const getCachedLeaderboardCore = unstable_cache(
                     aw.user.equippedCharacter,
                     aw.user.gender,
                     {
-                      allowPremiumItems: Boolean(
-                        settings.premiumEnabled && aw.user.isPremium
+                      allowPremiumItems: isEffectivePremium(
+                        aw.user,
+                        settings.premiumEnabled
                       ),
                       unlockedKeys: [],
                     }

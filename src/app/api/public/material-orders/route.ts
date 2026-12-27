@@ -36,7 +36,6 @@ import { getMomoConfig } from "@/lib/payments/momo";
 import {
   extractEmailFromContact,
   sendOrderCreatedEmail,
-  sendRegistrationReceivedPendingEmail,
 } from "@/lib/email";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
 import {
@@ -627,17 +626,22 @@ export async function POST(request: Request) {
     }
 
     const notifyEmail = parsedStoredContact.email || currentUser?.email || null;
-    if (notifyEmail) {
-      await sendRegistrationReceivedPendingEmail({
-        dedupKey: `free_class_req_pending:${created.id}`,
-        userId: targetStudentId,
-        email: notifyEmail,
-        fullName: effectiveBuyerName,
-        username: targetUsername,
-        classLabels: [`${cls.code} — ${cls.name}`],
-        sourceLabel: "Gửi yêu cầu vào lớp miễn phí trên web",
-      }).catch(() => null);
+    if (targetStudentId) {
+      const { createDedupedUserNotifications } = await import(
+        "@/lib/account-lifecycle"
+      );
+      await createDedupedUserNotifications([
+        {
+          userId: targetStudentId,
+          type: "CLASS_ENROLL_PENDING",
+          title: `Đã gửi yêu cầu vào lớp ${cls.code}`,
+          message: `Yêu cầu vào lớp ${cls.code} (${cls.name}) đang chờ Admin hoặc giáo viên phụ trách duyệt.`,
+          actionUrl: "/student/classes",
+          refId: `free_enroll:${created.id}`,
+        },
+      ]);
     }
+    void notifyEmail;
 
     recordAccessLogAsync({
       userId: targetStudentId ?? currentUser?.id ?? linkedUserId,

@@ -13,6 +13,7 @@ import {
   normalizeEquippedCharacter,
 } from "@/lib/avatar-shop";
 import { getAppSettings } from "@/lib/app-settings";
+import { isEffectivePremium } from "@/lib/account-lifecycle";
 import {
   buildAvatarShopState,
   computeUserMilestones,
@@ -129,6 +130,7 @@ export async function POST(request: Request) {
         where: { id: guard.user.id },
         select: {
           isPremium: true,
+          premiumExpiresAt: true,
           gender: true,
           equippedCharacter: true,
           currentStreak: true,
@@ -150,7 +152,10 @@ export async function POST(request: Request) {
           })
         : Promise.resolve(null),
     ]);
-    const effectiveIsPremium = Boolean(appSettings?.premiumEnabled && user.isPremium);
+    const effectiveIsPremium = isEffectivePremium(
+      user,
+      Boolean(appSettings?.premiumEnabled)
+    );
 
     let milestoneUnlocked = false;
     if (!isStaff && item.premiumOnly && !effectiveIsPremium) {
@@ -182,7 +187,7 @@ export async function POST(request: Request) {
     }
 
     if (!owned && !milestoneUnlocked) {
-      if (item.premiumOnly && !user.isPremium) {
+      if (item.premiumOnly && !effectiveIsPremium) {
         return NextResponse.json(
           {
             error: `Vật phẩm "${item.name}" chỉ dành cho tài khoản ★ Premium.`,
@@ -243,10 +248,10 @@ export async function POST(request: Request) {
       getAppSettings().catch(() => null),
       prisma.user.findUniqueOrThrow({
         where: { id: guard.user.id },
-        select: { isPremium: true },
+        select: { isPremium: true, premiumExpiresAt: true },
       }),
     ]);
-    if (!appSettings?.premiumEnabled || !buyer.isPremium) {
+    if (!isEffectivePremium(buyer, Boolean(appSettings?.premiumEnabled))) {
       return NextResponse.json(
         {
           error: `Vật phẩm "${item.name}" chỉ dành cho tài khoản ★ Premium (đổi bằng Xu Chăm).`,
@@ -342,6 +347,7 @@ export async function POST(request: Request) {
           where: { id: guard.user.id },
           select: {
             isPremium: true,
+            premiumExpiresAt: true,
             gender: true,
             spentVirtualCoins: true,
             premiumBonusCoins: true,
@@ -355,7 +361,10 @@ export async function POST(request: Request) {
         }),
       ]);
 
-      if (item.premiumOnly && (!appSettings?.premiumEnabled || !userRow.isPremium)) {
+      if (
+        item.premiumOnly &&
+        !isEffectivePremium(userRow, Boolean(appSettings?.premiumEnabled))
+      ) {
         throw new Error(`PREMIUM_REQUIRED:${item.name}`);
       }
 

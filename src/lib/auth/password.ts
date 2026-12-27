@@ -121,10 +121,18 @@ export function generateRandomTempPassword(length = 10): string {
 }
 
 /**
- * Chuẩn hóa tên đăng nhập (MSSV / mã GV): xóa khoảng trắng đầu cuối và khoảng trắng thừa.
+ * Chuẩn hóa tên đăng nhập (MSSV / mã GV): chuyển chữ số/chữ cái full-width về ASCII,
+ * xóa khoảng trắng đầu cuối và khoảng trắng thừa.
  */
 export function normalizeUsername(username: string): string {
-  return username.trim().replace(/\s+/g, "").toUpperCase();
+  return username
+    .replace(/[\uFF01-\uFF5E]/g, (ch) =>
+      String.fromCharCode(ch.charCodeAt(0) - 0xfee0)
+    )
+    .replace(/\u3000/g, " ")
+    .trim()
+    .replace(/\s+/g, "")
+    .toUpperCase();
 }
 
 export async function hashPassword(plain: string): Promise<string> {

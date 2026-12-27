@@ -237,6 +237,7 @@ export async function queryTeacherStudentsPage(params: {
           FROM "User" u
           WHERE u."role" = 'STUDENT'
             AND u."isTestAccount" = false
+            AND u."deletedAt" IS NULL
             AND NOT EXISTS (
               SELECT 1 FROM "ClassEnrollment" e WHERE e."studentId" = u."id"
             )
@@ -257,6 +258,7 @@ export async function queryTeacherStudentsPage(params: {
           FROM "User" u
           WHERE u."role" = 'STUDENT'
             AND u."isTestAccount" = false
+            AND u."deletedAt" IS NULL
             AND NOT EXISTS (
               SELECT 1 FROM "ClassEnrollment" e WHERE e."studentId" = u."id"
             )
@@ -288,6 +290,7 @@ export async function queryTeacherStudentsPage(params: {
               FROM "User" u
               WHERE u."role" = 'STUDENT'
                 AND u."isTestAccount" = false
+                AND u."deletedAt" IS NULL
                 AND NOT EXISTS (
                   SELECT 1 FROM "ClassEnrollment" e WHERE e."studentId" = u."id"
                 )
@@ -363,6 +366,7 @@ export async function queryTeacherStudentsPage(params: {
         FROM "User" u
         WHERE u."role" = 'STUDENT'
           AND u."isTestAccount" = false
+          AND u."deletedAt" IS NULL
           AND NOT EXISTS (
             SELECT 1 FROM "ClassEnrollment" e WHERE e."studentId" = u."id"
           )
@@ -475,6 +479,7 @@ export async function queryTeacherStudentsPage(params: {
         INNER JOIN "Class" c ON c."id" = e."classId"
         WHERE u."role" = 'STUDENT'
           AND u."isTestAccount" = false
+          AND u."deletedAt" IS NULL
           AND e."approvalStatus" = 'APPROVED'
           ${teacherClassSql}
           ${classScopeSql}
@@ -515,6 +520,7 @@ export async function queryTeacherStudentsPage(params: {
         INNER JOIN "Class" c ON c."id" = e."classId"
         WHERE u."role" = 'STUDENT'
           AND u."isTestAccount" = false
+          AND u."deletedAt" IS NULL
           AND e."approvalStatus" = 'APPROVED'
           ${teacherClassSql}
           ${classScopeSql}
@@ -552,6 +558,7 @@ export async function queryTeacherStudentsPage(params: {
             INNER JOIN "Class" c ON c."id" = e."classId"
             WHERE u."role" = 'STUDENT'
               AND u."isTestAccount" = false
+              AND u."deletedAt" IS NULL
               AND e."approvalStatus" = 'APPROVED'
               ${teacherClassSql}
               ${classScopeSql}
@@ -655,6 +662,7 @@ export async function queryTeacherStudentsPage(params: {
       INNER JOIN "Class" c ON c."id" = e."classId"
       WHERE u."role" = 'STUDENT'
         AND u."isTestAccount" = false
+        AND u."deletedAt" IS NULL
         AND e."approvalStatus" = 'APPROVED'
         ${teacherClassSql}
         ${classScopeSql}

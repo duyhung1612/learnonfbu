@@ -6,11 +6,10 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { finalizeExpiredAttemptsForExam } from "@/lib/attempt-service";
 import { MAX_ACTIVE_ATTEMPT_MS } from "@/lib/grading";
 import { purgeExpiredTrashedExams } from "@/lib/exam-trash";
+import { purgeExpiredTrashedUsers } from "@/lib/user-trash";
+import { reconcileExpiredUserStates } from "@/lib/account-lifecycle";
 import { sweepExpiredDraftFiles } from "@/lib/storage/cleanup";
-import {
-  processEmailQueueBatch,
-  sendBatchExpiringSoonEmails,
-} from "@/lib/email";
+import { processEmailQueueBatch } from "@/lib/email";
 import {
   extractClientIp,
   extractClientIpInfo,
@@ -84,13 +83,14 @@ export async function POST(request: Request) {
 
   const orphanSweep = await sweepExpiredDraftFiles(24 * 60 * 60 * 1000);
   const trashPurge = await purgeExpiredTrashedExams({ now });
-  const expiryReminders = await sendBatchExpiringSoonEmails({ now });
+  const userTrashPurge = await purgeExpiredTrashedUsers({ now });
+  const userStateReconcile = await reconcileExpiredUserStates(now);
   const queueDrain = await processEmailQueueBatch({ maxItems: 10, delayMs: 800 });
 
   recordAccessLogAsync({
     username: auth.actor,
     action: "CRON_EXPIRE_ATTEMPTS",
-    detail: `Quét lịch nền: ${checkedOverdueCount} lượt quá hạn (${finalizedCount} đã chốt), ${orphanSweep.deletedCount} file nháp mồ côi đã dọn, ${trashPurge.purgedCount} bài trong thùng rác quá 30 ngày đã xóa vĩnh viễn, ${expiryReminders.sent}/${expiryReminders.checked} email nhắc hết hạn trước 3 ngày, hàng đợi email: ${queueDrain.sent}/${queueDrain.checked} đã gửi.`,
+    detail: `Quét lịch nền: ${checkedOverdueCount} lượt quá hạn (${finalizedCount} đã chốt), ${orphanSweep.deletedCount} file nháp mồ côi đã dọn, ${trashPurge.purgedCount} bài thùng rác quá 30 ngày đã xóa vĩnh viễn, ${userTrashPurge.purgedCount} TK thùng rác quá 30 ngày đã xóa vĩnh viễn, ${userStateReconcile.expiredPremiumCount} Premium hết hạn về thường, ${userStateReconcile.autoUnlockedCount} TK tự mở khóa, hàng đợi email: ${queueDrain.sent}/${queueDrain.checked} đã gửi.`,
     ...extractClientIpInfo(request),
   });
 
@@ -100,8 +100,9 @@ export async function POST(request: Request) {
     finalizedCount,
     cleanedOrphanDrafts: orphanSweep.deletedCount,
     purgedTrashedExams: trashPurge.purgedCount,
-    expiryReminderChecked: expiryReminders.checked,
-    expiryReminderSent: expiryReminders.sent,
+    purgedTrashedUsers: userTrashPurge.purgedCount,
+    expiredPremiumCount: userStateReconcile.expiredPremiumCount,
+    autoUnlockedCount: userStateReconcile.autoUnlockedCount,
     emailQueueChecked: queueDrain.checked,
     emailQueueSent: queueDrain.sent,
     emailQueueStoppedByBudget: queueDrain.stoppedByBudget,

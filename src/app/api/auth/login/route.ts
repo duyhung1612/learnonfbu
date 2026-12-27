@@ -3,6 +3,12 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeUsername, verifyPassword } from "@/lib/auth/password";
 import { getHomePathForRole, setSessionCookie } from "@/lib/auth/session";
+import {
+  buildAccountLockedMessage,
+  isEffectivePremium,
+  isTempLockExpired,
+} from "@/lib/account-lifecycle";
+import { getAppSettings } from "@/lib/app-settings";
 import { LOGIN_EPOCH_COOKIE } from "@/lib/announcements";
 import { sanitizePresencePath } from "@/lib/presence";
 import {
@@ -123,10 +129,14 @@ export async function POST(request: Request) {
         passwordHash: true,
         role: true,
         status: true,
+        deletedAt: true,
+        lockedUntil: true,
+        lockReason: true,
         rejectionReason: true,
         isDefaultPassword: true,
         mustChangePassword: true,
         isPremium: true,
+        premiumExpiresAt: true,
         email: true,
         phone: true,
         mustCompleteProfile: true,
@@ -135,12 +145,12 @@ export async function POST(request: Request) {
       },
     });
 
-    if (!user) {
+    if (!user || user.deletedAt) {
       await verifyPassword(parsed.data.password, DUMMY_BCRYPT_HASH);
       await recordAccessLog({
         username,
         action: "LOGIN_FAILED",
-        detail: "Đăng nhập thất bại",
+        detail: user?.deletedAt ? "Đăng nhập tài khoản trong thùng rác" : "Đăng nhập thất bại",
         ipAddress,
         xffChain,
       });
@@ -203,23 +213,59 @@ export async function POST(request: Request) {
       );
     }
 
+    const nowLogin = new Date();
     if (user.status === "LOCKED") {
-      recordAccessLogAsync({
-        userId: user.id,
-        username: user.username,
-        action: "LOGIN_FAILED",
-        detail: "Tài khoản bị khóa",
-        ipAddress,
-        xffChain,
-      });
-      return NextResponse.json(
-        {
-          error:
-            "Tài khoản của bạn hiện đang bị khóa. Vui lòng liên hệ Quản trị viên hoặc giáo viên.",
-        },
-        { status: 403 }
-      );
+      if (isTempLockExpired(user, nowLogin)) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            status: "ACTIVE",
+            lockedAt: null,
+            lockedUntil: null,
+            lockReason: null,
+            lockedById: null,
+          },
+          select: { id: true },
+        });
+        recordAccessLogAsync({
+          userId: user.id,
+          username: user.username,
+          action: "AUTO_UNLOCK_EXPIRED_LOCK",
+          detail: "Tự động mở khóa tài khoản khi hết thời hạn khóa",
+          ipAddress,
+          xffChain,
+        });
+      } else {
+        recordAccessLogAsync({
+          userId: user.id,
+          username: user.username,
+          action: "LOGIN_FAILED",
+          detail: `Tài khoản bị khóa${user.lockReason ? `: ${user.lockReason}` : ""}`,
+          ipAddress,
+          xffChain,
+        });
+        return NextResponse.json(
+          {
+            error: buildAccountLockedMessage({
+              lockReason: user.lockReason,
+              lockedUntil: user.lockedUntil,
+            }),
+            code: "ACCOUNT_LOCKED",
+            lockReason: user.lockReason || "Tài khoản đang bị tạm khóa.",
+            lockedUntil: user.lockedUntil ? user.lockedUntil.toISOString() : null,
+            isPermanentLock: !user.lockedUntil,
+          },
+          { status: 403 }
+        );
+      }
     }
+
+    const appSettings = await getAppSettings().catch(() => null);
+    const effectiveIsPremium = isEffectivePremium(
+      user,
+      Boolean(appSettings?.premiumEnabled),
+      nowLogin
+    );
 
     await setSessionCookie({
       userId: user.id,
@@ -264,7 +310,7 @@ export async function POST(request: Request) {
           role: user.role,
           isDefaultPassword: user.isDefaultPassword,
           mustChangePassword: user.mustChangePassword,
-          isPremium: Boolean(user.isPremium),
+          isPremium: effectiveIsPremium,
           reduceMotion: user.reduceMotion,
         },
         redirectTo,

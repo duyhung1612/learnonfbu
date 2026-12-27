@@ -1,4 +1,5 @@
 import { Role } from "@prisma/client";
+import { isEffectivePremium } from "@/lib/account-lifecycle";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "@/lib/app-settings";
 import { buildAvatarShopState } from "@/lib/avatar-shop-server";
@@ -122,6 +123,8 @@ export async function loadPersonalProfileViewData(params: {
         sloganSpeedMode: true,
         role: true,
         isPremium: true,
+        premiumGrantedAt: true,
+        premiumExpiresAt: true,
         gender: true,
         avatarUrl: true,
         currentStreak: true,
@@ -264,7 +267,7 @@ export async function loadPersonalProfileViewData(params: {
       : null;
 
   const effectiveIsPremium = isStudent
-    ? Boolean(appSettings.premiumEnabled && dbUser.isPremium)
+    ? isEffectivePremium(dbUser, Boolean(appSettings.premiumEnabled), now)
     : false;
   const dailyLimitPerExam = resolveStudentDailyMaxAttempts(effectiveIsPremium, {
     freeDailyMaxAttempts: appSettings.freeStudentDailyMaxAttempts,
@@ -462,6 +465,12 @@ export async function loadPersonalProfileViewData(params: {
       preferredShuffleChoices: Boolean(dbUser.preferredShuffleChoices),
       role: dbUser.role,
       isPremium: effectiveIsPremium,
+      premiumGrantedAt: dbUser.premiumGrantedAt
+        ? dbUser.premiumGrantedAt.toISOString()
+        : null,
+      premiumExpiresAt: dbUser.premiumExpiresAt
+        ? dbUser.premiumExpiresAt.toISOString()
+        : null,
       premiumSystemEnabled: appSettings.premiumEnabled,
       gender: dbUser.gender,
       avatarUrl: dbUser.avatarUrl,

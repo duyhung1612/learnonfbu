@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { clearSessionCookie } from "@/lib/auth/session";
 import { guardApiLite } from "@/lib/auth/api-guard";
 import {
   batchAnswerSchema,
@@ -101,6 +102,10 @@ export async function PATCH(
     );
   }
 
+  if (outcome.kind === "ok" && outcome.accountLocked) {
+    await clearSessionCookie().catch(() => null);
+  }
+
   if (!isBatchMode) {
     return NextResponse.json({
       saved: true,
@@ -110,6 +115,13 @@ export async function PATCH(
       feedback: outcome.onlyRowFeedback,
       ...(outcome.tabEventsSaved !== undefined
         ? { tabEventsSaved: outcome.tabEventsSaved }
+        : {}),
+      ...(outcome.accountLocked
+        ? {
+            accountLocked: true,
+            lockReason: outcome.lockReason,
+            lockedUntil: outcome.lockedUntil,
+          }
         : {}),
       ...(Object.keys(outcome.latestAnswers).length > 0
         ? { latestAnswers: outcome.latestAnswers }
@@ -128,6 +140,13 @@ export async function PATCH(
     feedbacks: outcome.feedbacks,
     ...(outcome.tabEventsSaved !== undefined
       ? { tabEventsSaved: outcome.tabEventsSaved }
+      : {}),
+    ...(outcome.accountLocked
+      ? {
+          accountLocked: true,
+          lockReason: outcome.lockReason,
+          lockedUntil: outcome.lockedUntil,
+        }
       : {}),
     ...(Object.keys(outcome.latestAnswers).length > 0
       ? { latestAnswers: outcome.latestAnswers }

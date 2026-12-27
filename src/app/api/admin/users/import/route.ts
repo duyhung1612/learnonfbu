@@ -220,6 +220,7 @@ export async function POST(request: Request) {
 
     const [existingUsers, dbClasses] = await Promise.all([
       prisma.user.findMany({
+        where: { deletedAt: null },
         select: { username: true, email: true, fullName: true },
       }),
       prisma.class.findMany({
