@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
@@ -81,6 +82,8 @@ export async function POST(
         select: {
           revealMode: true,
           allowPremiumShuffle: true,
+          shuffleQuestions: true,
+          shuffleChoices: true,
           deletedAt: true,
           closeAt: true,
           questions: {
@@ -150,7 +153,14 @@ export async function POST(
     );
   }
 
-  const defaultQuestionOrder = attempt.exam.questions.map((q) => q.id);
+  const simpleQuestionOrder = attempt.exam.questions.map((q) => q.id);
+  const defaultQuestionOrder = buildOrderedQuestionIds({
+    questions: attempt.exam.questions,
+    shuffleQuestions: false,
+  });
+  const hasMatchingQuestions = attempt.exam.questions.some(
+    (q) => q.questionType === "MATCHING"
+  );
   const defaultChoiceOrders: Record<string, string[]> = {};
   for (const q of attempt.exam.questions) {
     defaultChoiceOrders[q.id] = q.choices.map((c) => c.id);
@@ -213,14 +223,35 @@ export async function POST(
     }
   }
 
+  const nextQDiffersFromSimple =
+    nextQuestionOrder.length !== simpleQuestionOrder.length ||
+    nextQuestionOrder.some((id, idx) => id !== simpleQuestionOrder[idx]);
+  const shouldStoreQuestionOrder =
+    nextShuffleQuestionsApplied ||
+    attempt.exam.shuffleQuestions ||
+    nextQDiffersFromSimple;
+  const shouldStoreChoiceOrders =
+    nextShuffleChoicesApplied ||
+    attempt.exam.shuffleChoices ||
+    hasMatchingQuestions;
+
+  const questionOrderDb: Prisma.InputJsonValue | typeof Prisma.JsonNull =
+    shouldStoreQuestionOrder ? nextQuestionOrder : Prisma.JsonNull;
+  const choiceOrdersDb: Prisma.InputJsonValue | typeof Prisma.JsonNull =
+    shouldStoreChoiceOrders ? nextChoiceOrders : Prisma.JsonNull;
+  const origQuestionOrderDb: Prisma.InputJsonValue | typeof Prisma.JsonNull =
+    nextShuffleQuestionsApplied ? originalQuestionOrder : Prisma.JsonNull;
+  const origChoiceOrdersDb: Prisma.InputJsonValue | typeof Prisma.JsonNull =
+    nextShuffleChoicesApplied ? originalChoiceOrders : Prisma.JsonNull;
+
   // Tuyệt đối không chạm vào AttemptAnswer, startedAt, expiresAt, attemptNumber hay status
   await prisma.attempt.update({
     where: { id: attempt.id },
     data: {
-      originalQuestionOrder,
-      originalChoiceOrders,
-      questionOrder: nextQuestionOrder,
-      choiceOrders: nextChoiceOrders,
+      originalQuestionOrder: origQuestionOrderDb,
+      originalChoiceOrders: origChoiceOrdersDb,
+      questionOrder: questionOrderDb,
+      choiceOrders: choiceOrdersDb,
       shuffleQuestionsApplied: nextShuffleQuestionsApplied,
       shuffleChoicesApplied: nextShuffleChoicesApplied,
     },

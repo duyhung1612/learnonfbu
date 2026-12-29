@@ -771,7 +771,6 @@ model AttemptAnswer {
 
   @@unique([attemptId, questionId])
   @@index([questionId])
-  @@index([attemptId, answeredAt])
   @@index([attemptId, isCorrect])
 }
 

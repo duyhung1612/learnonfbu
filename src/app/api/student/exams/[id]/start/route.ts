@@ -174,36 +174,44 @@ export async function POST(
     }
   }
 
-  const choiceOrders: Record<string, string[]> = {};
-  for (const q of questions) {
-    if (q.questionType === "MATCHING") {
-      const pairs = Array.isArray(q.matchingPairs)
-        ? (q.matchingPairs as unknown as MatchingPairItem[])
-        : [];
-      const rightValues = pairs.map((p) => p.right);
-      choiceOrders[`match_${q.id}`] = shuffleArray(rightValues);
-    } else {
-      const cIds = q.choices.map((c) => c.id);
-      choiceOrders[q.id] = exam.shuffleChoices ? shuffleArray(cIds) : cIds;
-    }
-  }
+  const defaultSimpleQuestionIds = questions.map((q) => q.id);
+  const hasMatchingQuestions = questions.some((q) => q.questionType === "MATCHING");
 
-  // Lưu thứ tự gốc ban đầu (sau thiết lập trộn mặc định của giảng viên nếu có)
-  const originalQuestionOrder = [...orderedQuestionIds];
-  const originalChoiceOrders: Record<string, string[]> = {};
-  for (const [k, v] of Object.entries(choiceOrders)) {
-    originalChoiceOrders[k] = [...v];
-  }
-
-  // Nếu là sinh viên Premium và đề cho phép tráo, tự áp dụng chế độ tráo yêu thích đã lưu
+  // Chỉ tạo bản đồ tráo đáp án khi đề bật trộn đáp án, có câu Matching, hoặc SV Premium bật tráo đáp án
   const allowPrefShuffle = canPremiumShuffleExam({
     isPremium: guard.user.isPremium,
     revealMode: exam.revealMode,
     allowPremiumShuffle: exam.allowPremiumShuffle,
   });
+  const willShuffleChoices = Boolean(
+    exam.shuffleChoices || (allowPrefShuffle && guard.user.preferredShuffleChoices)
+  );
+  const needsChoiceOrdersMap = willShuffleChoices || hasMatchingQuestions;
+
+  const choiceOrders: Record<string, string[]> = {};
+  if (needsChoiceOrdersMap) {
+    for (const q of questions) {
+      if (q.questionType === "MATCHING") {
+        const pairs = Array.isArray(q.matchingPairs)
+          ? (q.matchingPairs as unknown as MatchingPairItem[])
+          : [];
+        const rightValues = pairs.map((p) => p.right);
+        choiceOrders[`match_${q.id}`] = shuffleArray(rightValues);
+      } else if (willShuffleChoices) {
+        const cIds = q.choices.map((c) => c.id);
+        choiceOrders[q.id] = exam.shuffleChoices ? shuffleArray(cIds) : cIds;
+      }
+    }
+  }
+
+  // Lưu thứ tự gốc ban đầu CHỈ khi SV Premium tự động áp dụng tráo ở lúc bắt đầu (để nút Khôi phục thứ tự gốc hoạt động đúng)
   let applyPrefQuestions = false;
   let applyPrefChoices = false;
+  let originalQuestionOrderToStore: string[] | null = null;
+  let originalChoiceOrdersToStore: Record<string, string[]> | null = null;
+
   if (allowPrefShuffle && guard.user.preferredShuffleQuestions) {
+    originalQuestionOrderToStore = [...orderedQuestionIds];
     const qById = new Map(questions.map((q) => [q.id, q]));
     const orderedObjs = orderedQuestionIds
       .map((qId) => qById.get(qId))
@@ -217,6 +225,10 @@ export async function POST(
     applyPrefQuestions = true;
   }
   if (allowPrefShuffle && guard.user.preferredShuffleChoices) {
+    originalChoiceOrdersToStore = {};
+    for (const [k, v] of Object.entries(choiceOrders)) {
+      originalChoiceOrdersToStore[k] = [...v];
+    }
     const nextChoices = buildShuffledChoiceOrders({
       questions,
       existingChoiceOrders: choiceOrders,
@@ -225,6 +237,16 @@ export async function POST(
     Object.assign(choiceOrders, nextChoices);
     applyPrefChoices = true;
   }
+
+  const questionOrderDiffersFromDefault =
+    orderedQuestionIds.length !== defaultSimpleQuestionIds.length ||
+    orderedQuestionIds.some((qId, idx) => qId !== defaultSimpleQuestionIds[idx]);
+  const questionOrderToStore: Prisma.InputJsonValue | typeof Prisma.JsonNull =
+    questionOrderDiffersFromDefault ? orderedQuestionIds : Prisma.JsonNull;
+  const choiceOrdersToStore: Prisma.InputJsonValue | typeof Prisma.JsonNull =
+    needsChoiceOrdersMap && Object.keys(choiceOrders).length > 0
+      ? choiceOrders
+      : Prisma.JsonNull;
 
   const effectiveDurationMinutes = Math.min(
     Math.max(1, exam.durationMinutes),
@@ -320,10 +342,10 @@ export async function POST(
           studentId: guard.user.id,
           examId: exam.id,
           attemptNumber: nextAttemptNumber,
-          questionOrder: orderedQuestionIds,
-          choiceOrders,
-          originalQuestionOrder,
-          originalChoiceOrders,
+          questionOrder: questionOrderToStore,
+          choiceOrders: choiceOrdersToStore,
+          originalQuestionOrder: originalQuestionOrderToStore ?? Prisma.JsonNull,
+          originalChoiceOrders: originalChoiceOrdersToStore ?? Prisma.JsonNull,
           shuffleQuestionsApplied: applyPrefQuestions,
           shuffleChoicesApplied: applyPrefChoices,
           startedAt: now,

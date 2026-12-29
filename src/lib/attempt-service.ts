@@ -83,6 +83,9 @@ export async function finalizeAttempt(
           tabSwitchCount: true,
           tabSwitchLogs: true,
           unsureQuestionIds: true,
+          questionOrder: true,
+          shuffleQuestionsApplied: true,
+          shuffleChoicesApplied: true,
           student: { select: { id: true, isPremium: true, premiumExpiresAt: true } },
           exam: {
             select: {
@@ -92,6 +95,8 @@ export async function finalizeAttempt(
               subject: true,
               revealMode: true,
               closeAt: true,
+              shuffleQuestions: true,
+              shuffleChoices: true,
               sections: {
                 orderBy: { orderIndex: "asc" },
                 select: {
@@ -103,6 +108,7 @@ export async function finalizeAttempt(
                 },
               },
               questions: {
+                orderBy: { orderIndex: "asc" },
                 select: {
                   id: true,
                   sectionId: true,
@@ -415,6 +421,25 @@ export async function finalizeAttempt(
       tabSwitchCount: effectiveTabSwitchCount,
     });
 
+    // Dọn JSON thứ tự gốc dư thừa sau khi nộp bài để tránh phình TOAST trên bảng Attempt:
+    // - originalQuestionOrder / originalChoiceOrders chỉ dùng khi đang làm bài (IN_PROGRESS).
+    // - Với lượt không tráo và khớp đúng thứ tự mặc định của đề, đặt NULL để trang kết quả tự dùng thứ tự gốc.
+    const hasMatchingQuestions = attempt.exam.questions.some(
+      (q) => q.questionType === "MATCHING"
+    );
+    const shouldClearChoiceOrders =
+      !attempt.shuffleChoicesApplied &&
+      !attempt.exam.shuffleChoices &&
+      !hasMatchingQuestions;
+    const storedQOrder = parseStringArrayJson(attempt.questionOrder);
+    const simpleQOrder = attempt.exam.questions.map((q) => q.id);
+    const shouldClearQuestionOrder =
+      !attempt.shuffleQuestionsApplied &&
+      !attempt.exam.shuffleQuestions &&
+      (storedQOrder.length === 0 ||
+        (storedQOrder.length === simpleQOrder.length &&
+          storedQOrder.every((id, idx) => id === simpleQOrder[idx])));
+
     const updated = await tx.attempt.updateMany({
       where: {
         id: attemptId,
@@ -433,6 +458,10 @@ export async function finalizeAttempt(
           : (breakdown.sectionBreakdown as unknown as Prisma.InputJsonValue),
         essayGradingStatus: breakdown.essayGradingStatus,
         antiCheatFlags: flags as unknown as Prisma.InputJsonValue,
+        originalQuestionOrder: Prisma.JsonNull,
+        originalChoiceOrders: Prisma.JsonNull,
+        ...(shouldClearChoiceOrders ? { choiceOrders: Prisma.JsonNull } : {}),
+        ...(shouldClearQuestionOrder ? { questionOrder: Prisma.JsonNull } : {}),
         ...(mergedTab && mergedTab.changed
           ? {
               tabSwitchCount: mergedTab.count,
