@@ -67,6 +67,7 @@ export async function GET(request: Request) {
       AND a."submittedAt" >= ${startUtc}::timestamptz
       AND a."submittedAt" <= ${endUtc}::timestamptz
       AND u."isTestAccount" = false
+      AND u."deletedAt" IS NULL
       ${
         isAdmin
           ? Prisma.empty

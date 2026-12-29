@@ -145,10 +145,12 @@ export async function loadTeacherDashboardRangeData(params: {
         INNER JOIN "User" u ON u."id" = a."studentId"
         WHERE a."deletedAt" IS NULL
           AND e."deletedAt" IS NULL
+          AND u."deletedAt" IS NULL
           AND a."status" <> 'IN_PROGRESS'
           AND a."submittedAt" >= ${startUtc}
           AND a."submittedAt" <= ${endUtc}
           AND u."isTestAccount" = false
+          AND u."deletedAt" IS NULL
           ${teacherExamFilterSql}
       ),
       daily AS (
@@ -213,6 +215,7 @@ export async function loadTeacherDashboardRangeData(params: {
         AND a."startedAt" >= ${startUtc}
         AND a."startedAt" <= ${endUtc}
         AND u."isTestAccount" = false
+        AND u."deletedAt" IS NULL
         ${teacherExamFilterSql}
       GROUP BY 1
       ORDER BY 1
@@ -232,6 +235,7 @@ export async function loadTeacherDashboardRangeData(params: {
         INNER JOIN "User" u ON u."id" = a."studentId"
         WHERE a."deletedAt" IS NULL
           AND e."deletedAt" IS NULL
+          AND u."deletedAt" IS NULL
           ${teacherExamFilterSql}
           AND (
             (a."status" <> 'IN_PROGRESS' AND a."submittedAt" >= ${startUtc} AND a."submittedAt" <= ${endUtc})
@@ -304,6 +308,7 @@ export async function loadTeacherDashboardRangeData(params: {
               AND su."role" = 'STUDENT'
               AND su."status" = 'ACTIVE'
               AND su."isTestAccount" = false
+              AND su."deletedAt" IS NULL
           ) AS "studentCount",
           COUNT(DISTINCT mca."attemptId")::int AS "attemptCount",
           COUNT(DISTINCT mca."attemptId") FILTER (WHERE mca."status" <> 'IN_PROGRESS')::int AS "submittedCount"

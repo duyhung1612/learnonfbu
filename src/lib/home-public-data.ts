@@ -54,7 +54,7 @@ export const getCachedHomePublicData = unstable_cache(
           deletedAt: null,
           status: { not: "IN_PROGRESS" },
           exam: { deletedAt: null },
-          student: { isTestAccount: false },
+          student: { isTestAccount: false, deletedAt: null },
         },
       }),
       getLeaderboardData({
@@ -98,6 +98,7 @@ export const getCachedHomePublicData = unstable_cache(
                     role: "STUDENT",
                     status: "ACTIVE",
                     isTestAccount: false,
+                    deletedAt: null,
                   },
                 },
               },

@@ -2,8 +2,16 @@ import { NextResponse } from "next/server";
 import { CACHE_TAGS, revalidateCacheTagsNow } from "@/lib/cache-revalidate";
 import { guardApi } from "@/lib/auth/api-guard";
 import { extractClientIpInfo, recordAccessLog } from "@/lib/access-log";
-import { notifyStudentAndClassTeachers } from "@/lib/account-lifecycle";
+import {
+  notifyAllAdmins,
+  notifyStudentAndClassTeachers,
+} from "@/lib/account-lifecycle";
 import { restoreUserFromTrash, UserTrashError } from "@/lib/user-trash";
+import {
+  sendAccountRestoredEmail,
+  sendTeacherRelatedStudentLifecycleEmail,
+} from "@/lib/email";
+import { formatVietnamDateTime } from "@/lib/vn-time";
 
 export async function POST(
   request: Request,
@@ -29,37 +37,98 @@ export async function POST(
     CACHE_TAGS.studentStatusCounts,
     CACHE_TAGS.testAccountStats,
     CACHE_TAGS.leaderboard,
-    CACHE_TAGS.homePublic
+    CACHE_TAGS.homePublic,
+    CACHE_TAGS.accessLogActions
   );
 
-  await notifyStudentAndClassTeachers({
+  const actorDisplay = `${guard.user.fullName} (${guard.user.username})`;
+  const deletedAtText = formatVietnamDateTime(restored.deletedAt);
+  const purgeAtText = formatVietnamDateTime(restored.purgeAt);
+  const restoredAtText = formatVietnamDateTime(restored.restoredAt);
+  const dedupMinute = restored.restoredAt.toISOString().slice(0, 16);
+
+  const restoreNotifRes = await notifyStudentAndClassTeachers({
     studentId: restored.id,
     studentName: restored.fullName,
     studentUsername: restored.username,
     presetClasses: restored.classes,
     typeForStudent: "ACCOUNT_RESTORED",
     titleForStudent: "Tài khoản đã được khôi phục",
-    messageForStudent:
-      "Quản trị viên đã khôi phục tài khoản của bạn từ thùng rác. Toàn bộ lớp học và lịch sử làm bài đã được giữ nguyên.",
+    messageForStudent: `Admin ${actorDisplay} đã khôi phục tài khoản của bạn từ thùng rác lúc ${restoredAtText} (ngày xóa cũ: ${deletedAtText}, hạn 30 ngày cũ: ${purgeAtText}). Toàn bộ lớp học, điểm số và lượt làm bài đã trở lại đầy đủ.`,
     titleForTeacher: `SV được khôi phục: ${restored.fullName} (${restored.username})`,
-    messageForTeacher: `Tài khoản ${restored.fullName} (${restored.username}) đã được khôi phục từ thùng rác.`,
-    actionUrlForStudent: "/student/classes",
+    messageForTeacher: `Tài khoản ${restored.fullName} (${restored.username}) đã được Admin ${actorDisplay} khôi phục từ thùng rác lúc ${restoredAtText} (ngày xóa cũ: ${deletedAtText}, hạn 30 ngày cũ: ${purgeAtText}).`,
+    actionUrlForStudent:
+      restored.role === "TEACHER"
+        ? "/teacher"
+        : restored.role === "ADMIN"
+        ? "/admin"
+        : "/student/classes",
     actionUrlForTeacher: "/teacher/students",
-    refId: `account_restored:${restored.id}:${Date.now()}`,
+    refId: `account_restored:${restored.id}:${dedupMinute}`,
     actorId: guard.user.id,
   });
+
+  if (restored.role !== "STUDENT") {
+    await notifyAllAdmins({
+      type: "ACCOUNT_RESTORED",
+      title: `Khôi phục tài khoản ${restored.role === "ADMIN" ? "Admin" : "Giảng viên"}: ${restored.fullName} (${restored.username})`,
+      message: `Admin ${actorDisplay} đã khôi phục tài khoản ${restored.fullName} (${restored.username}) từ thùng rác lúc ${restoredAtText} (ngày xóa cũ: ${deletedAtText}).`,
+      actionUrl: `/admin/users?q=${encodeURIComponent(restored.username)}`,
+      refId: `admin_restored_staff:${restored.id}:${dedupMinute}`,
+      createdById: guard.user.id,
+      excludeUserIds: [guard.user.id, restored.id],
+    });
+  }
+
+  if (restored.email) {
+    await sendAccountRestoredEmail({
+      dedupKey: `account_restored:${restored.id}:${dedupMinute}`,
+      userId: restored.id,
+      email: restored.email,
+      fullName: restored.fullName,
+      username: restored.username,
+      deletedAt: restored.deletedAt,
+      purgeAt: restored.purgeAt,
+      restoredAt: restored.restoredAt,
+      actorLabel: `Admin ${actorDisplay}`,
+    }).catch(() => null);
+  }
+
+  if (restored.role === "STUDENT" && restoreNotifRes.relatedTeachers.length > 0) {
+    await Promise.allSettled(
+      restoreNotifRes.relatedTeachers
+        .filter((t) => Boolean(t.email) && t.emailNotificationsEnabled)
+        .map((teacher) =>
+          sendTeacherRelatedStudentLifecycleEmail({
+            dedupKey: `teacher_restored:${teacher.id}:${restored.id}:${dedupMinute}`,
+            teacherId: teacher.id,
+            teacherEmail: teacher.email,
+            teacherName: teacher.fullName,
+            studentFullName: restored.fullName,
+            studentUsername: restored.username,
+            classCodes: teacher.classCodes,
+            eventKind: "RESTORED",
+            startedAt: restored.restoredAt,
+            expiresAt: restored.purgeAt,
+            reason: `Khôi phục từ thùng rác (ngày xóa cũ: ${deletedAtText})`,
+            actorLabel: `Admin ${actorDisplay}`,
+          })
+        )
+    );
+  }
 
   await recordAccessLog({
     userId: guard.user.id,
     username: guard.user.username,
     action: "ADMIN_RESTORE_USER",
-    detail: `Khôi phục tài khoản ${restored.username} (${restored.fullName}) từ thùng rác`,
+    detail: `Admin ${actorDisplay} khôi phục tài khoản ${restored.username} (${restored.fullName}, ${restored.role}) từ thùng rác lúc ${restoredAtText} — Ngày xóa cũ: ${deletedAtText} · Hạn tự xóa cũ: ${purgeAtText} · Giữ nguyên ${restored.classes.length} lớp, ${restored.attemptsCount} lượt làm`,
     ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({
     ok: true,
     user: restored,
-    message: `Đã khôi phục tài khoản ${restored.username} (${restored.fullName}) thành công.`,
+    restoredAt: restored.restoredAt.toISOString(),
+    message: `Đã khôi phục tài khoản ${restored.username} (${restored.fullName}) thành công — toàn bộ lớp, điểm và lượt làm bài đã trở lại như cũ.`,
   });
 }

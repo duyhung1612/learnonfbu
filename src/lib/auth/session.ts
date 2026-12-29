@@ -97,6 +97,8 @@ async function findSessionUserWithRetry(userId: string) {
         isPremium: true,
         premiumGrantedAt: true,
         premiumExpiresAt: true,
+        lockedUntil: true,
+        lockReason: true,
         deletedAt: true,
         isTestAccount: true,
         nickname: true,
@@ -206,6 +208,8 @@ async function findSessionUserLiteWithRetry(userId: string) {
         phone: true,
         role: true,
         status: true,
+        lockedUntil: true,
+        lockReason: true,
         deletedAt: true,
         mustChangePassword: true,
         mustCompleteProfile: true,
@@ -227,53 +231,152 @@ async function findSessionUserLiteWithRetry(userId: string) {
   }
 }
 
+export type SessionRevokedReason =
+  | "account_locked"
+  | "account_deleted"
+  | "session_revoked";
+
+export interface SessionCheckResult<T> {
+  user: T | null;
+  revokedReason: SessionRevokedReason | null;
+  lockReason?: string | null;
+  lockedUntil?: string | null;
+  isPermanentLock?: boolean;
+}
+
+function classifyInvalidSessionUser(
+  user: {
+    status: string;
+    deletedAt: Date | null;
+    lockedUntil?: Date | null;
+    lockReason?: string | null;
+    tokenVersion: number;
+  } | null,
+  expectedTokenVersion: number
+): Omit<SessionCheckResult<never>, "user"> | null {
+  if (!user || user.deletedAt) {
+    return { revokedReason: "account_deleted" };
+  }
+  if (user.status === "LOCKED") {
+    const expired = Boolean(
+      user.lockedUntil && user.lockedUntil.getTime() <= Date.now()
+    );
+    if (!expired) {
+      return {
+        revokedReason: "account_locked",
+        lockReason: user.lockReason ?? null,
+        lockedUntil: user.lockedUntil ? user.lockedUntil.toISOString() : null,
+        isPermanentLock: !user.lockedUntil,
+      };
+    }
+    return { revokedReason: "session_revoked" };
+  }
+  if (user.status !== "ACTIVE" || user.tokenVersion !== expectedTokenVersion) {
+    return { revokedReason: "session_revoked" };
+  }
+  return null;
+}
+
+export const getSessionUserLiteWithStatus = cache(
+  async (): Promise<
+    SessionCheckResult<{
+      id: string;
+      username: string;
+      email: string | null;
+      phone: string | null;
+      role: Role;
+      status: "ACTIVE";
+      mustChangePassword: boolean;
+      mustCompleteProfile: boolean;
+      lastActiveAt: Date | null;
+      lastOfflineAt: Date | null;
+    }>
+  > => {
+    const cookieStore = await cookies();
+    const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+    if (!token) return { user: null, revokedReason: null };
+
+    const payload = await verifySessionToken(token);
+    if (!payload) return { user: null, revokedReason: null };
+
+    const user = await findSessionUserLiteWithRetry(payload.userId);
+    const invalid = classifyInvalidSessionUser(user, payload.tokenVersion);
+    if (invalid || !user) {
+      return {
+        user: null,
+        revokedReason: invalid?.revokedReason ?? "session_revoked",
+        lockReason: invalid?.lockReason ?? null,
+        lockedUntil: invalid?.lockedUntil ?? null,
+        isPermanentLock: invalid?.isPermanentLock,
+      };
+    }
+
+    return {
+      user: {
+        id: user.id,
+        username: user.username,
+        email: user.email,
+        phone: user.phone,
+        role: user.role,
+        status: "ACTIVE",
+        mustChangePassword: user.mustChangePassword,
+        mustCompleteProfile: user.mustCompleteProfile,
+        lastActiveAt: user.lastActiveAt,
+        lastOfflineAt: user.lastOfflineAt,
+      },
+      revokedReason: null,
+    };
+  }
+);
+
 export const getSessionUserLite = cache(async () => {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (!token) return null;
-
-  const payload = await verifySessionToken(token);
-  if (!payload) return null;
-
-  const user = await findSessionUserLiteWithRetry(payload.userId);
-  if (!user || user.deletedAt) return null;
-  if (user.status !== "ACTIVE") return null;
-  if (user.tokenVersion !== payload.tokenVersion) return null;
-
-  return {
-    id: user.id,
-    username: user.username,
-    email: user.email,
-    phone: user.phone,
-    role: user.role,
-    status: user.status,
-    mustChangePassword: user.mustChangePassword,
-    mustCompleteProfile: user.mustCompleteProfile,
-    lastActiveAt: user.lastActiveAt,
-    lastOfflineAt: user.lastOfflineAt,
-  };
+  const res = await getSessionUserLiteWithStatus();
+  return res.user;
 });
 
 export type SessionUserLite = NonNullable<
   Awaited<ReturnType<typeof getSessionUserLite>>
 >;
 
-export const getCurrentUser = cache(async () => {
+export const getCurrentUserWithStatus = cache(async () => {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (!token) return null;
+  if (!token) {
+    return {
+      user: null,
+      revokedReason: null as SessionRevokedReason | null,
+      lockReason: null as string | null,
+      lockedUntil: null as string | null,
+      isPermanentLock: undefined as boolean | undefined,
+    };
+  }
 
   const payload = await verifySessionToken(token);
-  if (!payload) return null;
+  if (!payload) {
+    return {
+      user: null,
+      revokedReason: null as SessionRevokedReason | null,
+      lockReason: null as string | null,
+      lockedUntil: null as string | null,
+      isPermanentLock: undefined as boolean | undefined,
+    };
+  }
 
   const [user, appSettings] = await Promise.all([
     findSessionUserWithRetry(payload.userId),
     getAppSettings().catch(() => null),
   ]);
 
-  if (!user || user.deletedAt) return null;
-  if (user.status !== "ACTIVE") return null;
-  if (user.tokenVersion !== payload.tokenVersion) return null;
+  const invalid = classifyInvalidSessionUser(user, payload.tokenVersion);
+  if (invalid || !user) {
+    return {
+      user: null,
+      revokedReason: invalid?.revokedReason ?? ("session_revoked" as SessionRevokedReason),
+      lockReason: invalid?.lockReason ?? null,
+      lockedUntil: invalid?.lockedUntil ?? null,
+      isPermanentLock: invalid?.isPermanentLock,
+    };
+  }
 
   // Tự ghi nhận hoạt động nền cho mọi vai trò khi mở trang, giảm mạnh số lần gọi /api/presence/heartbeat
   schedulePresenceTouch(user.id, user.lastActiveAt, user.lastOfflineAt);
@@ -311,19 +414,34 @@ export const getCurrentUser = cache(async () => {
     lastActiveAt: _la,
     lastOfflineAt: _lo,
     deletedAt: _da,
+    lockedUntil: _lu,
+    lockReason: _lr,
     ...safeUser
   } = user;
   void _tv;
   void _la;
   void _lo;
   void _da;
+  void _lu;
+  void _lr;
   return {
-    ...safeUser,
-    isPremium: Boolean(
-      appSettings?.premiumEnabled && safeUser.isPremium && !premiumExpired
-    ),
-    premiumExpiresAt: premiumExpired ? null : safeUser.premiumExpiresAt,
+    user: {
+      ...safeUser,
+      isPremium: Boolean(
+        appSettings?.premiumEnabled && safeUser.isPremium && !premiumExpired
+      ),
+      premiumExpiresAt: premiumExpired ? null : safeUser.premiumExpiresAt,
+    },
+    revokedReason: null as SessionRevokedReason | null,
+    lockReason: null as string | null,
+    lockedUntil: null as string | null,
+    isPermanentLock: undefined as boolean | undefined,
   };
+});
+
+export const getCurrentUser = cache(async () => {
+  const res = await getCurrentUserWithStatus();
+  return res.user;
 });
 
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
@@ -331,16 +449,17 @@ export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>
 export async function requireUser(options?: {
   allowForcePasswordChange?: boolean;
 }): Promise<CurrentUser> {
-  const user = await getCurrentUser();
+  const { user, revokedReason } = await getCurrentUserWithStatus();
   if (!user) {
     const headerStore = await headers();
     const currentPath = sanitizeInternalRedirectPath(
       headerStore.get("x-fbu-current-path")
     );
+    const reason = revokedReason || "auth_required";
     redirect(
       currentPath
-        ? `/login?reason=auth_required&next=${encodeURIComponent(currentPath)}`
-        : "/login?reason=auth_required"
+        ? `/login?reason=${encodeURIComponent(reason)}&next=${encodeURIComponent(currentPath)}`
+        : `/login?reason=${encodeURIComponent(reason)}`
     );
   }
   if (user.mustChangePassword && !options?.allowForcePasswordChange) {

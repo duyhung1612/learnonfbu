@@ -115,7 +115,7 @@ export default async function TeacherSubmissionsPage({
     : undefined;
 
   const baseFilterWhere = {
-    student: { isTestAccount: false },
+    student: { isTestAccount: false, deletedAt: null },
     examId:
       examId && allowedExamIds.includes(examId)
         ? examId

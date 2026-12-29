@@ -30,7 +30,55 @@ import {
 
 function AuthRequiredNotice() {
   const searchParams = useSearchParams();
-  if (searchParams.get("reason") !== "auth_required") return null;
+  const reason = searchParams.get("reason");
+  if (!reason) return null;
+
+  if (reason === "account_locked") {
+    return (
+      <div
+        role="alert"
+        data-testid="login-revoked-alert"
+        className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-900"
+      >
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+        <span>
+          Tài khoản của bạn đã bị Quản trị viên khóa và phiên đăng nhập đã bị đăng xuất ngay lập tức. Hãy nhập thông tin đăng nhập để xem lý do &amp; thời hạn mở khóa hoặc liên hệ Quản trị viên.
+        </span>
+      </div>
+    );
+  }
+
+  if (reason === "account_deleted") {
+    return (
+      <div
+        role="alert"
+        data-testid="login-revoked-alert"
+        className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-900"
+      >
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+        <span>
+          Tài khoản của bạn đã bị Quản trị viên xóa (chuyển vào thùng rác 30 ngày) và phiên đăng nhập đã bị đăng xuất. Vui lòng liên hệ Quản trị viên nếu cần khôi phục.
+        </span>
+      </div>
+    );
+  }
+
+  if (reason === "session_revoked") {
+    return (
+      <div
+        role="alert"
+        data-testid="login-revoked-alert"
+        className="mb-5 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900"
+      >
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+        <span>
+          Phiên đăng nhập trước đó đã hết hiệu lực hoặc được Quản trị viên làm mới. Vui lòng đăng nhập lại.
+        </span>
+      </div>
+    );
+  }
+
+  if (reason !== "auth_required") return null;
 
   return (
     <div

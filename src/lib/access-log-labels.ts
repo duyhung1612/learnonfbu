@@ -25,6 +25,8 @@ const ACTION_LABELS: Record<string, string> = {
   BUY_AVATAR_ITEM: "Mua phụ kiện nhân vật",
   ADMIN_CREATE_USER: "Admin tạo tài khoản",
   ADMIN_UPDATE_USER: "Admin cập nhật tài khoản",
+  ADMIN_LOCK_USER: "Admin khóa tài khoản",
+  ADMIN_UNLOCK_USER: "Admin mở khóa tài khoản",
   ADMIN_LAUNCH_PROFILE_CHECK: "Bật đợt kiểm tra thông tin SV",
   ADMIN_CREATE_ANNOUNCEMENT: "Tạo thông báo toàn web",
   ADMIN_UPDATE_ANNOUNCEMENT: "Sửa thông báo toàn web",

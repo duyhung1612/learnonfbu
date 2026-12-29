@@ -69,7 +69,7 @@ export default async function AdminExamsPage({
   const [totalCount, teachers, classes, testSummary] = await Promise.all([
     prisma.exam.count({ where: examWhere }),
     prisma.user.findMany({
-      where: { role: "TEACHER", status: "ACTIVE" },
+      where: { role: "TEACHER", status: "ACTIVE", deletedAt: null },
       orderBy: { fullName: "asc" },
       select: { id: true, fullName: true, username: true },
     }),
@@ -98,7 +98,7 @@ export default async function AdminExamsPage({
           questions: true,
           allowedStudents: true,
           attempts: {
-            where: { deletedAt: null, student: { isTestAccount: false } },
+            where: { deletedAt: null, student: { isTestAccount: false, deletedAt: null } },
           },
         },
       },

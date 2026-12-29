@@ -84,6 +84,7 @@ export async function buildTeacherClassSummary(params: {
         role: "STUDENT",
         status: "ACTIVE",
         isTestAccount: false,
+        deletedAt: null,
         ...(params.classId || params.teacherId
           ? {
               enrollments: {

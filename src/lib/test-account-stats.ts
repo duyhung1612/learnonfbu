@@ -15,7 +15,7 @@ export interface TestAccountStatsSummary {
 
 async function loadTestAccountStatsSummary(): Promise<TestAccountStatsSummary> {
   const testUsers = await prisma.user.findMany({
-    where: { role: "STUDENT", isTestAccount: true },
+    where: { role: "STUDENT", isTestAccount: true, deletedAt: null },
     orderBy: { username: "asc" },
     select: { id: true, username: true, fullName: true },
   });

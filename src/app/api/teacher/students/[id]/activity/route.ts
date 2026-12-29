@@ -83,6 +83,7 @@ export async function GET(
       username: true,
       fullName: true,
       role: true,
+      deletedAt: true,
       currentStreak: true,
       longestStreak: true,
       enrollments: {
@@ -91,7 +92,7 @@ export async function GET(
     },
   });
 
-  if (!student || student.role !== "STUDENT") {
+  if (!student || student.role !== "STUDENT" || student.deletedAt) {
     return NextResponse.json(
       { error: "Không tìm thấy hồ sơ sinh viên." },
       { status: 404 }

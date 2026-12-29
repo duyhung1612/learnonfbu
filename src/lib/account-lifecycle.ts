@@ -4,7 +4,11 @@ import { prisma } from "@/lib/db/prisma";
 import { formatVietnamDateTime } from "@/lib/vn-time";
 import { recordAccessLogAsync } from "@/lib/access-log";
 import { finalizeAttempt } from "@/lib/attempt-service";
-import { sendAccountLockedEmail } from "@/lib/email";
+import {
+  sendAccountLockedEmail,
+  sendAccountUnlockedEmail,
+  sendTeacherRelatedStudentLifecycleEmail,
+} from "@/lib/email";
 
 export const TAB_SWITCH_AUTO_LOCK_THRESHOLD = 30;
 export const TAB_SWITCH_LOCK_DAYS = 3;
@@ -121,13 +125,18 @@ export async function notifyAllAdmins(params: {
   actionUrl?: string | null;
   refId?: string | null;
   createdById?: string | null;
+  excludeUserIds?: string[];
 }): Promise<number> {
+  const excluded = Array.from(
+    new Set((params.excludeUserIds ?? []).filter(Boolean))
+  );
   const admins = await prisma.user
     .findMany({
       where: {
         role: "ADMIN",
         status: "ACTIVE",
         deletedAt: null,
+        ...(excluded.length > 0 ? { id: { notIn: excluded } } : {}),
       },
       select: { id: true },
     })
@@ -148,6 +157,15 @@ export async function notifyAllAdmins(params: {
   );
 }
 
+export interface RelatedTeacherContact {
+  id: string;
+  fullName: string;
+  username: string;
+  email: string | null;
+  emailNotificationsEnabled: boolean;
+  classCodes: string[];
+}
+
 export async function notifyStudentAndClassTeachers(params: {
   studentId: string;
   studentName: string;
@@ -166,7 +184,11 @@ export async function notifyStudentAndClassTeachers(params: {
   actorId?: string | null;
   skipStudent?: boolean;
   presetClasses?: Array<{ code: string; name: string; teacherId: string | null }>;
-}): Promise<{ classCodes: string[]; notifiedTeachers: number }> {
+}): Promise<{
+  classCodes: string[];
+  notifiedTeachers: number;
+  relatedTeachers: RelatedTeacherContact[];
+}> {
   const classes =
     params.presetClasses ??
     (await prisma.classEnrollment
@@ -185,16 +207,20 @@ export async function notifyStudentAndClassTeachers(params: {
       .catch(() => []));
 
   const classCodes = Array.from(new Set(classes.map((c) => c.code)));
-  const teacherIds = Array.from(
-    new Set(
-      classes
-        .map((c) => c.teacherId)
-        .filter(
-          (tid): tid is string =>
-            Boolean(tid) && tid !== params.actorId && tid !== params.studentId
-        )
-    )
-  );
+  const teacherClassCodesMap = new Map<string, Set<string>>();
+  for (const c of classes) {
+    if (!c.teacherId) continue;
+    if (c.teacherId === params.actorId || c.teacherId === params.studentId) {
+      continue;
+    }
+    let set = teacherClassCodesMap.get(c.teacherId);
+    if (!set) {
+      set = new Set<string>();
+      teacherClassCodesMap.set(c.teacherId, set);
+    }
+    set.add(c.code);
+  }
+  const teacherIds = Array.from(teacherClassCodesMap.keys());
 
   const activeTeachers =
     teacherIds.length > 0
@@ -205,12 +231,26 @@ export async function notifyStudentAndClassTeachers(params: {
               status: "ACTIVE",
               deletedAt: null,
             },
-            select: { id: true },
+            select: {
+              id: true,
+              fullName: true,
+              username: true,
+              email: true,
+              emailNotificationsEnabled: true,
+            },
           })
           .catch(() => [])
       : [];
 
-  const classLabel = classCodes.length > 0 ? classCodes.join(", ") : "";
+  const relatedTeachers: RelatedTeacherContact[] = activeTeachers.map((t) => ({
+    id: t.id,
+    fullName: t.fullName,
+    username: t.username,
+    email: t.email,
+    emailNotificationsEnabled: t.emailNotificationsEnabled,
+    classCodes: Array.from(teacherClassCodesMap.get(t.id) ?? classCodes),
+  }));
+
   const items: DedupedNotificationInput[] = [];
 
   if (!params.skipStudent) {
@@ -227,9 +267,13 @@ export async function notifyStudentAndClassTeachers(params: {
     });
   }
 
-  for (const teacher of activeTeachers) {
-    const teacherMsg = classLabel
-      ? `${params.messageForTeacher} (Lớp: ${classLabel})`
+  for (const teacher of relatedTeachers) {
+    const tClassLabel =
+      teacher.classCodes.length > 0
+        ? teacher.classCodes.join(", ")
+        : classCodes.join(", ");
+    const teacherMsg = tClassLabel
+      ? `${params.messageForTeacher} (Lớp: ${tClassLabel})`
       : params.messageForTeacher;
     items.push({
       userId: teacher.id,
@@ -244,7 +288,11 @@ export async function notifyStudentAndClassTeachers(params: {
   }
 
   await createDedupedUserNotifications(items);
-  return { classCodes, notifiedTeachers: activeTeachers.length };
+  return {
+    classCodes,
+    notifiedTeachers: relatedTeachers.length,
+    relatedTeachers,
+  };
 }
 
 export async function maybeAutoLockStudentForTabSwitch(params: {
@@ -401,11 +449,172 @@ export async function maybeAutoLockStudentForTabSwitch(params: {
   };
 }
 
+export async function autoUnlockSingleExpiredUser(params: {
+  userId: string;
+  now?: Date;
+  ipAddress?: string | null;
+  xffChain?: string | null;
+  sendEmails?: boolean;
+}): Promise<boolean> {
+  const now = params.now ?? new Date();
+  const target = await prisma.user.findUnique({
+    where: { id: params.userId },
+    select: {
+      id: true,
+      fullName: true,
+      username: true,
+      email: true,
+      role: true,
+      status: true,
+      deletedAt: true,
+      lockedAt: true,
+      lockedUntil: true,
+    },
+  });
+  if (
+    !target ||
+    target.deletedAt ||
+    target.status !== "LOCKED" ||
+    !target.lockedUntil ||
+    target.lockedUntil.getTime() > now.getTime()
+  ) {
+    return false;
+  }
+
+  const updated = await prisma.user.updateMany({
+    where: {
+      id: target.id,
+      deletedAt: null,
+      status: "LOCKED",
+      lockedUntil: { not: null, lte: now },
+    },
+    data: {
+      status: "ACTIVE",
+      lockedAt: null,
+      lockedUntil: null,
+      lockReason: null,
+      lockedById: null,
+    },
+  });
+  if (updated.count === 0) return false;
+
+  const unlockedAtText = formatVietnamDateTime(now);
+  const prevLockStartText = target.lockedAt
+    ? formatVietnamDateTime(target.lockedAt)
+    : null;
+  const prevLockEndText = formatVietnamDateTime(target.lockedUntil);
+  const dedupSuffix = target.lockedUntil.toISOString().slice(0, 16);
+
+  const notifRes = await notifyStudentAndClassTeachers({
+    studentId: target.id,
+    studentName: target.fullName,
+    studentUsername: target.username,
+    typeForStudent: "ACCOUNT_UNLOCKED",
+    titleForStudent: "Tài khoản đã tự động mở khóa",
+    messageForStudent: `Hết thời hạn khóa (${prevLockEndText}). Tài khoản đã tự động mở khóa lúc ${unlockedAtText} — toàn bộ lớp, điểm và lượt làm bài được giữ nguyên.`,
+    titleForTeacher: `SV tự mở khóa hết hạn: ${target.fullName} (${target.username})`,
+    messageForTeacher: `Tài khoản ${target.fullName} (${target.username}) đã hết hạn khóa (${prevLockEndText}) và tự động mở khóa lúc ${unlockedAtText}.`,
+    actionUrlForStudent:
+      target.role === "TEACHER"
+        ? "/teacher"
+        : target.role === "ADMIN"
+        ? "/admin"
+        : "/student/classes",
+    actionUrlForTeacher: "/teacher/students",
+    refId: `account_auto_unlocked:${target.id}:${dedupSuffix}`,
+  });
+
+  if (params.sendEmails !== false) {
+    if (target.email) {
+      await sendAccountUnlockedEmail({
+        dedupKey: `account_auto_unlocked:${target.id}:${dedupSuffix}`,
+        userId: target.id,
+        email: target.email,
+        fullName: target.fullName,
+        username: target.username,
+        unlockedAt: now,
+        isAutoUnlock: true,
+        previousLockedAt: target.lockedAt,
+        previousLockedUntil: target.lockedUntil,
+        actorLabel: "Hệ thống tự động mở khóa khi hết thời hạn",
+      }).catch(() => null);
+    }
+
+    if (target.role === "STUDENT" && notifRes.relatedTeachers.length > 0) {
+      await Promise.allSettled(
+        notifRes.relatedTeachers
+          .filter((t) => Boolean(t.email) && t.emailNotificationsEnabled)
+          .map((teacher) =>
+            sendTeacherRelatedStudentLifecycleEmail({
+              dedupKey: `teacher_auto_unlock:${teacher.id}:${target.id}:${dedupSuffix}`,
+              teacherId: teacher.id,
+              teacherEmail: teacher.email,
+              teacherName: teacher.fullName,
+              studentFullName: target.fullName,
+              studentUsername: target.username,
+              classCodes: teacher.classCodes,
+              eventKind: "AUTO_UNLOCKED",
+              startedAt: target.lockedAt ?? now,
+              expiresAt: target.lockedUntil,
+              actorLabel: "Hệ thống tự động mở khóa khi hết thời hạn",
+            })
+          )
+      );
+    }
+  }
+
+  recordAccessLogAsync({
+    userId: target.id,
+    username: target.username,
+    action: "AUTO_UNLOCK_EXPIRED_LOCK",
+    detail: `Tự động mở khóa tài khoản ${target.username} (${target.fullName}) lúc ${unlockedAtText} do hết thời hạn khóa${
+      prevLockStartText ? ` (bắt đầu khóa: ${prevLockStartText}, hết hạn: ${prevLockEndText})` : ` (hết hạn: ${prevLockEndText})`
+    }`,
+    ipAddress: params.ipAddress ?? null,
+    xffChain: params.xffChain ?? null,
+  });
+
+  revalidateCacheTagsNow(
+    CACHE_TAGS.studentStatusCounts,
+    CACHE_TAGS.classes,
+    CACHE_TAGS.leaderboard,
+    CACHE_TAGS.homePublic
+  );
+
+  return true;
+}
+
+export async function reconcileExpiredLockedUsers(
+  now: Date = new Date()
+): Promise<number> {
+  const expiredLocked = await prisma.user.findMany({
+    where: {
+      deletedAt: null,
+      status: "LOCKED",
+      lockedUntil: { not: null, lte: now },
+    },
+    select: { id: true },
+    take: 50,
+    orderBy: { lockedUntil: "asc" },
+  });
+
+  if (expiredLocked.length === 0) return 0;
+
+  let unlockedCount = 0;
+  for (const row of expiredLocked) {
+    const ok = await autoUnlockSingleExpiredUser({ userId: row.id, now }).catch(
+      () => false
+    );
+    if (ok) unlockedCount += 1;
+  }
+  return unlockedCount;
+}
+
 export async function reconcileExpiredUserStates(now: Date = new Date()): Promise<{
   expiredPremiumCount: number;
   autoUnlockedCount: number;
 }> {
-  const [premRes, unlockRes] = await Promise.all([
+  const [premRes, autoUnlockedCount] = await Promise.all([
     prisma.user.updateMany({
       where: {
         isPremium: true,
@@ -416,23 +625,10 @@ export async function reconcileExpiredUserStates(now: Date = new Date()): Promis
         premiumExpiresAt: null,
       },
     }),
-    prisma.user.updateMany({
-      where: {
-        deletedAt: null,
-        status: "LOCKED",
-        lockedUntil: { not: null, lte: now },
-      },
-      data: {
-        status: "ACTIVE",
-        lockedAt: null,
-        lockedUntil: null,
-        lockReason: null,
-        lockedById: null,
-      },
-    }),
+    reconcileExpiredLockedUsers(now),
   ]);
 
-  if (premRes.count > 0 || unlockRes.count > 0) {
+  if (premRes.count > 0) {
     revalidateCacheTagsNow(
       CACHE_TAGS.studentStatusCounts,
       CACHE_TAGS.leaderboard,
@@ -442,7 +638,7 @@ export async function reconcileExpiredUserStates(now: Date = new Date()): Promis
 
   return {
     expiredPremiumCount: premRes.count,
-    autoUnlockedCount: unlockRes.count,
+    autoUnlockedCount,
   };
 }
 

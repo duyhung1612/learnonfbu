@@ -52,7 +52,7 @@ export async function GET(
               enrollments: {
                 where: {
                   approvalStatus: "APPROVED",
-                  student: { isTestAccount: false },
+                  student: { isTestAccount: false, deletedAt: null },
                 },
                 select: {
                   student: {
@@ -71,7 +71,7 @@ export async function GET(
         },
       },
       allowedStudents: {
-        where: { student: { isTestAccount: false } },
+        where: { student: { isTestAccount: false, deletedAt: null } },
         select: {
           student: {
             select: { id: true, fullName: true, username: true, nickname: true, status: true },
@@ -103,7 +103,7 @@ export async function GET(
         },
       },
       attempts: {
-        where: { deletedAt: null, student: { isTestAccount: false } },
+        where: { deletedAt: null, student: { isTestAccount: false, deletedAt: null } },
         orderBy: [{ startedAt: "desc" }],
         select: {
           id: true,

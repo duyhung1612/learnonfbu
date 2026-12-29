@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { Role } from "@prisma/client";
+import { buildAccountLockedMessage } from "@/lib/account-lifecycle";
 import {
   CurrentUser,
+  SESSION_COOKIE_NAME,
+  SessionCheckResult,
   SessionUserLite,
-  getCurrentUser,
-  getSessionUserLite,
+  getCurrentUserWithStatus,
+  getSessionUserLiteWithStatus,
 } from "./session";
 
 export type ApiGuardResult =
@@ -15,6 +18,62 @@ export type ApiGuardLiteResult =
   | { ok: true; user: SessionUserLite }
   | { ok: false; response: NextResponse };
 
+function buildUnauthorizedResponse<T>(check: SessionCheckResult<T>): NextResponse {
+  const { revokedReason, lockReason, lockedUntil, isPermanentLock } = check;
+  let error =
+    "Bạn chưa đăng nhập hoặc tài khoản đã bị khóa. Vui lòng đăng nhập lại.";
+  let code: string | undefined;
+
+  if (revokedReason === "account_locked") {
+    error = buildAccountLockedMessage({ lockReason, lockedUntil });
+    code = "ACCOUNT_LOCKED";
+  } else if (revokedReason === "account_deleted") {
+    error =
+      "Tài khoản của bạn đã bị Quản trị viên xóa (chuyển vào thùng rác) và phiên đăng nhập đã bị đăng xuất ngay lập tức.";
+    code = "ACCOUNT_DELETED";
+  } else if (revokedReason === "session_revoked") {
+    error =
+      "Phiên đăng nhập của bạn đã hết hiệu lực hoặc bị quản trị viên thu hồi. Vui lòng đăng nhập lại.";
+    code = "SESSION_REVOKED";
+  }
+
+  const response = NextResponse.json(
+    {
+      error,
+      ...(code ? { code, forceLogout: true } : {}),
+      ...(revokedReason === "account_locked"
+        ? {
+            accountLocked: true,
+            lockReason: lockReason || "Tài khoản đang bị khóa bởi Quản trị viên.",
+            lockedUntil: lockedUntil ?? null,
+            isPermanentLock: Boolean(isPermanentLock),
+          }
+        : {}),
+    },
+    {
+      status: 401,
+      headers: {
+        "Cache-Control": "no-store",
+        ...(revokedReason ? { "X-Auth-Revoked": revokedReason } : {}),
+      },
+    }
+  );
+
+  // Xóa ngay cookie phiên trên trình duyệt khi tài khoản vừa bị khóa/xóa/thu hồi phiên
+  if (revokedReason) {
+    response.cookies.set(SESSION_COOKIE_NAME, "", {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 0,
+      expires: new Date(0),
+    });
+  }
+
+  return response;
+}
+
 function validateGuardedUser<
   T extends {
     role: Role;
@@ -24,20 +83,15 @@ function validateGuardedUser<
     email: string | null;
   },
 >(
-  user: T | null,
+  check: SessionCheckResult<T>,
   allowedRoles?: Role[],
   options?: { allowForcePasswordChange?: boolean }
 ): { ok: true; user: T } | { ok: false; response: NextResponse } {
+  const user = check.user;
   if (!user) {
     return {
       ok: false,
-      response: NextResponse.json(
-        {
-          error:
-            "Bạn chưa đăng nhập hoặc tài khoản đã bị khóa. Vui lòng đăng nhập lại.",
-        },
-        { status: 401 }
-      ),
+      response: buildUnauthorizedResponse(check),
     };
   }
 
@@ -90,8 +144,8 @@ export async function guardApi(
   allowedRoles?: Role[],
   options?: { allowForcePasswordChange?: boolean }
 ): Promise<ApiGuardResult> {
-  const user = await getCurrentUser();
-  return validateGuardedUser(user, allowedRoles, options);
+  const check = await getCurrentUserWithStatus();
+  return validateGuardedUser(check, allowedRoles, options);
 }
 
 /**
@@ -102,6 +156,6 @@ export async function guardApiLite(
   allowedRoles?: Role[],
   options?: { allowForcePasswordChange?: boolean }
 ): Promise<ApiGuardLiteResult> {
-  const user = await getSessionUserLite();
-  return validateGuardedUser(user, allowedRoles, options);
+  const check = await getSessionUserLiteWithStatus();
+  return validateGuardedUser(check, allowedRoles, options);
 }

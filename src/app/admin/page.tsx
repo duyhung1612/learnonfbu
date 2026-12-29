@@ -53,10 +53,10 @@ export default async function AdminDashboardPage() {
   ] = await Promise.all([
     prisma.user.groupBy({
       by: ["status"],
-      where: { role: "STUDENT", isTestAccount: false },
+      where: { role: "STUDENT", isTestAccount: false, deletedAt: null },
       _count: { _all: true },
     }),
-    prisma.user.count({ where: { role: "TEACHER", status: "ACTIVE" } }),
+    prisma.user.count({ where: { role: "TEACHER", status: "ACTIVE", deletedAt: null } }),
     prisma.class.count(),
     prisma.class.count({
       where: {
@@ -82,7 +82,7 @@ export default async function AdminDashboardPage() {
         deletedAt: null,
         status: { not: "IN_PROGRESS" },
         exam: { deletedAt: null },
-        student: { isTestAccount: false },
+        student: { isTestAccount: false, deletedAt: null },
       },
     }),
     prisma.accessLog.findMany({

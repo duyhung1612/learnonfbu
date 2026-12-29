@@ -53,6 +53,7 @@ export async function PATCH(
       email: true,
       role: true,
       status: true,
+      deletedAt: true,
       isDefaultPassword: true,
       mustChangePassword: true,
       approvedAt: true,
@@ -69,7 +70,7 @@ export async function PATCH(
     },
   });
 
-  if (!target) {
+  if (!target || target.deletedAt) {
     return NextResponse.json(
       { error: "Không tìm thấy tài khoản sinh viên." },
       { status: 404 }
@@ -134,6 +135,21 @@ export async function PATCH(
       data: {
         status: nextStatus,
         ...approvedAtUpdate,
+        ...(nextStatus === "LOCKED"
+          ? {
+              lockedAt: now,
+              lockedUntil: null,
+              lockReason: `Giảng viên/Admin ${guard.user.username} tạm khóa tài khoản.`,
+              lockedById: guard.user.id,
+            }
+          : nextStatus === "ACTIVE" && target.status === "LOCKED"
+          ? {
+              lockedAt: null,
+              lockedUntil: null,
+              lockReason: null,
+              lockedById: null,
+            }
+          : {}),
         ...(newPasswordHash
           ? {
               passwordHash: newPasswordHash,
@@ -293,6 +309,7 @@ export async function DELETE(
       email: true,
       role: true,
       status: true,
+      deletedAt: true,
       isDefaultPassword: true,
       mustChangePassword: true,
       approvedAt: true,
@@ -309,7 +326,7 @@ export async function DELETE(
     },
   });
 
-  if (!target) {
+  if (!target || target.deletedAt) {
     return NextResponse.json(
       { error: "Không tìm thấy tài khoản sinh viên." },
       { status: 404 }

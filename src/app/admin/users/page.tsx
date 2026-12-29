@@ -28,6 +28,10 @@ export const metadata = buildPageMetadata({
 
 const USERS_PAGE_SIZE = 25;
 
+function getServerNowMs(): number {
+  return new Date().getTime();
+}
+
 export default async function AdminUsersPage({
   searchParams,
 }: {
@@ -86,7 +90,7 @@ export default async function AdminUsersPage({
       },
     }),
     prisma.user.findMany({
-      where: { major: { not: null } },
+      where: { major: { not: null }, deletedAt: null },
       distinct: ["major"],
       select: { major: true },
     }),
@@ -129,7 +133,7 @@ export default async function AdminUsersPage({
     )
   );
 
-  const nowMs = Date.now();
+  const nowMs = getServerNowMs();
   const fiveMinAgo = new Date(nowMs - 5 * 60 * 1000);
   const touchAdmin = () =>
     prisma.user

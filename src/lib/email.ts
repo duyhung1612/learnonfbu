@@ -1090,6 +1090,9 @@ export async function dispatchDeduplicatedEmail(params: {
     | "ACCOUNT_UNLOCKED"
     | "PREMIUM_GRANTED"
     | "ACCOUNT_DELETED_TRASH"
+    | "ACCOUNT_RESTORED"
+    | "ACCOUNT_PURGED"
+    | "TEACHER_STUDENT_LIFECYCLE"
     | "NEW_EXAM"
     | "ONE_ATTEMPT_LEFT"
     | "EXPIRING_3_DAYS"
@@ -1322,6 +1325,7 @@ export async function sendNewExamPublishedEmails(
       role: "STUDENT",
       status: "ACTIVE",
       isTestAccount: false,
+      deletedAt: null,
       emailNotificationsEnabled: true,
       email: { not: null },
       OR: [
@@ -3637,13 +3641,17 @@ export async function sendAccountLockedEmail(params: {
   lockedAt: Date;
   lockedUntil?: Date | null;
   durationDays?: number | null;
+  durationLabel?: string | null;
+  actorLabel?: string | null;
 }): Promise<{ delivered: boolean; status: string; error?: string }> {
   const cleanEmail = normalizeOptionalEmail(params.email);
   if (!cleanEmail) return { delivered: false, status: "NO_EMAIL" };
 
   const support = await getSupportContactLine();
   const lockedAtText = formatVietnamDateTime(params.lockedAt);
-  const durationText = params.lockedUntil
+  const durationText = params.durationLabel?.trim()
+    ? params.durationLabel.trim()
+    : params.lockedUntil
     ? params.durationDays
       ? `${params.durationDays} ngày`
       : "Tạm khóa có thời hạn"
@@ -3656,17 +3664,20 @@ export async function sendAccountLockedEmail(params: {
     subject: `Thông báo khóa tài khoản Learn on FBU (${params.username})`,
     greeting: `Chào bạn ${params.fullName},`,
     paragraphs: [
-      `Tài khoản Learn on FBU của bạn (${params.username}) đã bị khóa.`,
+      `Tài khoản Learn on FBU của bạn (${params.username}) đã bị khóa và phiên đăng nhập hiện tại đã bị đăng xuất ngay lập tức.`,
       params.lockedUntil
-        ? "Trong thời gian bị khóa, bạn sẽ không thể đăng nhập. Khi hết thời hạn khóa, hệ thống sẽ tự mở lại tài khoản (hoặc Quản trị viên có thể mở sớm)."
-        : "Tài khoản đang bị khóa vĩnh viễn. Nếu cần hỗ trợ hoặc khiếu nại, vui lòng liên hệ Quản trị viên.",
+        ? "Trong thời gian bị khóa, bạn sẽ không thể đăng nhập hay làm bài. Khi hết thời hạn khóa, hệ thống sẽ tự động mở khóa tài khoản (hoặc Quản trị viên có thể mở sớm). Toàn bộ lớp học, điểm số và lượt làm bài của bạn vẫn được giữ nguyên."
+        : "Tài khoản đang bị khóa vĩnh viễn. Toàn bộ dữ liệu lớp học, điểm số và lượt làm bài vẫn được lưu giữ; nếu cần hỗ trợ hoặc khiếu nại, vui lòng liên hệ Quản trị viên.",
     ],
     details: [
-      { label: "Tài khoản (MSV)", value: params.username },
+      { label: "Tài khoản (MSV / Mã)", value: params.username },
       { label: "Lý do khóa", value: params.reason },
-      { label: "Ngày giờ bị khóa", value: `${lockedAtText} (giờ Việt Nam)` },
+      { label: "Ngày bắt đầu khóa", value: `${lockedAtText} (giờ Việt Nam)` },
       { label: "Thời hạn khóa", value: durationText },
-      { label: "Ngày giờ mở khóa", value: unlockText },
+      { label: "Ngày hết hạn khóa", value: unlockText },
+      ...(params.actorLabel
+        ? [{ label: "Thực hiện bởi", value: params.actorLabel }]
+        : []),
     ],
     supportZaloPhone: support.zaloPhone,
     senderEmail: support.senderEmail,
@@ -3695,6 +3706,11 @@ export async function sendAccountUnlockedEmail(params: {
   username: string;
   unlockedAt: Date;
   note?: string | null;
+  wasEarlyUnlock?: boolean;
+  isAutoUnlock?: boolean;
+  previousLockedAt?: Date | null;
+  previousLockedUntil?: Date | null;
+  actorLabel?: string | null;
 }): Promise<{ delivered: boolean; status: string; error?: string }> {
   const cleanEmail = normalizeOptionalEmail(params.email);
   if (!cleanEmail) return { delivered: false, status: "NO_EMAIL" };
@@ -3704,16 +3720,42 @@ export async function sendAccountUnlockedEmail(params: {
   const unlockedAtText = formatVietnamDateTime(params.unlockedAt);
 
   const built = buildSupportEmailPair({
-    subject: `Tài khoản Learn on FBU đã được mở khóa (${params.username})`,
+    subject: params.isAutoUnlock
+      ? `Tài khoản Learn on FBU đã tự động mở khóa (${params.username})`
+      : `Tài khoản Learn on FBU đã được mở khóa (${params.username})`,
     greeting: `Chào bạn ${params.fullName},`,
     paragraphs: [
-      `Tài khoản Learn on FBU của bạn (${params.username}) đã được mở khóa và hoạt động bình thường trở lại.`,
+      params.isAutoUnlock
+        ? `Thời hạn khóa tài khoản Learn on FBU (${params.username}) đã kết thúc. Hệ thống đã tự động mở khóa tài khoản của bạn.`
+        : params.wasEarlyUnlock
+        ? `Quản trị viên đã mở khóa sớm tài khoản Learn on FBU của bạn (${params.username}).`
+        : `Tài khoản Learn on FBU của bạn (${params.username}) đã được mở khóa và hoạt động bình thường trở lại.`,
+      "Toàn bộ lớp học, điểm số và lịch sử làm bài của bạn đều được giữ nguyên.",
       ...(params.note ? [`Ghi chú: ${params.note}`] : []),
     ],
     details: [
-      { label: "Tài khoản (MSV)", value: params.username },
+      { label: "Tài khoản (MSV / Mã)", value: params.username },
+      ...(params.previousLockedAt
+        ? [
+            {
+              label: "Ngày bắt đầu khóa trước đó",
+              value: `${formatVietnamDateTime(params.previousLockedAt)} (giờ Việt Nam)`,
+            },
+          ]
+        : []),
+      ...(params.previousLockedUntil
+        ? [
+            {
+              label: "Ngày hết hạn khóa cũ",
+              value: `${formatVietnamDateTime(params.previousLockedUntil)} (giờ Việt Nam)`,
+            },
+          ]
+        : []),
       { label: "Ngày giờ mở khóa", value: `${unlockedAtText} (giờ Việt Nam)` },
-      { label: "Trạng thái", value: "Đang hoạt động" },
+      { label: "Trạng thái hiện tại", value: "Đang hoạt động" },
+      ...(params.actorLabel
+        ? [{ label: "Thực hiện bởi", value: params.actorLabel }]
+        : []),
     ],
     linkLabel: "Đăng nhập ngay",
     linkUrl: `${baseUrl}/login`,
@@ -3824,6 +3866,7 @@ export async function sendAccountDeletedEmail(params: {
   deletedAt: Date;
   purgeAt: Date;
   reason?: string | null;
+  actorLabel?: string | null;
 }): Promise<{ delivered: boolean; status: string; error?: string }> {
   const cleanEmail = normalizeOptionalEmail(params.email);
   if (!cleanEmail) return { delivered: false, status: "NO_EMAIL" };
@@ -3836,16 +3879,19 @@ export async function sendAccountDeletedEmail(params: {
     subject: `Thông báo xóa tài khoản Learn on FBU (${params.username})`,
     greeting: `Chào bạn ${params.fullName},`,
     paragraphs: [
-      `Tài khoản Learn on FBU của bạn (${params.username}) đã được chuyển vào thùng rác.`,
-      "Trong vòng 30 ngày kể từ ngày xóa, Quản trị viên có thể khôi phục lại tài khoản cho bạn. Sau 30 ngày, tài khoản sẽ tự động xóa vĩnh viễn.",
+      `Tài khoản Learn on FBU của bạn (${params.username}) đã được chuyển vào thùng rác và phiên đăng nhập đã bị đăng xuất ngay lập tức.`,
+      "Trong vòng 30 ngày kể từ ngày xóa, Quản trị viên có thể khôi phục lại toàn bộ tài khoản, lớp học, điểm số và lượt làm bài như chưa xóa. Sau 30 ngày, hệ thống sẽ tự động xóa vĩnh viễn.",
       "Bạn vẫn được phép đăng ký lại tài khoản mới bằng MSV cũ nếu cần.",
     ],
     details: [
-      { label: "Tài khoản (MSV)", value: params.username },
-      { label: "Ngày xóa", value: `${deletedAtText} (giờ Việt Nam)` },
+      { label: "Tài khoản (MSV / Mã)", value: params.username },
+      { label: "Ngày bắt đầu xóa", value: `${deletedAtText} (giờ Việt Nam)` },
       { label: "Thời hạn lưu thùng rác", value: "30 ngày" },
-      { label: "Ngày tự xóa vĩnh viễn", value: `${purgeAtText} (giờ Việt Nam)` },
-      ...(params.reason ? [{ label: "Lý do", value: params.reason }] : []),
+      { label: "Ngày hết hạn (tự xóa vĩnh viễn)", value: `${purgeAtText} (giờ Việt Nam)` },
+      ...(params.reason ? [{ label: "Lý do xóa", value: params.reason }] : []),
+      ...(params.actorLabel
+        ? [{ label: "Thực hiện bởi", value: params.actorLabel }]
+        : []),
     ],
     supportZaloPhone: support.zaloPhone,
     senderEmail: support.senderEmail,
@@ -3855,6 +3901,239 @@ export async function sendAccountDeletedEmail(params: {
     dedupKey: params.dedupKey,
     eventType: "ACCOUNT_DELETED_TRASH",
     userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  }).catch((err) => ({
+    delivered: false,
+    status: "FAILED",
+    error: err instanceof Error ? err.message : "Email send error",
+  }));
+}
+
+export async function sendAccountRestoredEmail(params: {
+  dedupKey: string;
+  userId: string;
+  email: string | null | undefined;
+  fullName: string;
+  username: string;
+  deletedAt: Date;
+  purgeAt: Date;
+  restoredAt: Date;
+  actorLabel?: string | null;
+}): Promise<{ delivered: boolean; status: string; error?: string }> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) return { delivered: false, status: "NO_EMAIL" };
+
+  const baseUrl = getAppBaseUrl();
+  const support = await getSupportContactLine();
+  const deletedAtText = formatVietnamDateTime(params.deletedAt);
+  const purgeAtText = formatVietnamDateTime(params.purgeAt);
+  const restoredAtText = formatVietnamDateTime(params.restoredAt);
+
+  const built = buildSupportEmailPair({
+    subject: `Tài khoản Learn on FBU đã được khôi phục (${params.username})`,
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      `Quản trị viên đã khôi phục tài khoản Learn on FBU của bạn (${params.username}) từ thùng rác.`,
+      "Toàn bộ tài khoản, lớp học, điểm số và lượt làm bài của bạn đã trở lại đầy đủ như trước khi xóa.",
+    ],
+    details: [
+      { label: "Tài khoản (MSV / Mã)", value: params.username },
+      { label: "Ngày xóa trước đó", value: `${deletedAtText} (giờ Việt Nam)` },
+      { label: "Hạn thùng rác 30 ngày cũ", value: `${purgeAtText} (giờ Việt Nam)` },
+      { label: "Ngày giờ khôi phục", value: `${restoredAtText} (giờ Việt Nam)` },
+      { label: "Trạng thái hiện tại", value: "Đã khôi phục (hoạt động trở lại)" },
+      ...(params.actorLabel
+        ? [{ label: "Thực hiện bởi", value: params.actorLabel }]
+        : []),
+    ],
+    linkLabel: "Đăng nhập lại ngay",
+    linkUrl: `${baseUrl}/login`,
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  return dispatchDeduplicatedEmail({
+    dedupKey: params.dedupKey,
+    eventType: "ACCOUNT_RESTORED",
+    userId: params.userId,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  }).catch((err) => ({
+    delivered: false,
+    status: "FAILED",
+    error: err instanceof Error ? err.message : "Email send error",
+  }));
+}
+
+export async function sendAccountPurgedEmail(params: {
+  dedupKey: string;
+  email: string | null | undefined;
+  fullName: string;
+  username: string;
+  deletedAt: Date;
+  purgeAt: Date;
+}): Promise<{ delivered: boolean; status: string; error?: string }> {
+  const cleanEmail = normalizeOptionalEmail(params.email);
+  if (!cleanEmail) return { delivered: false, status: "NO_EMAIL" };
+
+  const support = await getSupportContactLine();
+  const deletedAtText = formatVietnamDateTime(params.deletedAt);
+  const purgeAtText = formatVietnamDateTime(params.purgeAt);
+
+  const built = buildSupportEmailPair({
+    subject: `Tài khoản Learn on FBU đã tự xóa vĩnh viễn sau 30 ngày (${params.username})`,
+    greeting: `Chào bạn ${params.fullName},`,
+    paragraphs: [
+      `Tài khoản Learn on FBU (${params.username}) đã hết thời hạn 30 ngày trong thùng rác và vừa được hệ thống tự động xóa vĩnh viễn.`,
+    ],
+    details: [
+      { label: "Tài khoản (MSV / Mã)", value: params.username },
+      { label: "Ngày đưa vào thùng rác", value: `${deletedAtText} (giờ Việt Nam)` },
+      { label: "Ngày hết hạn tự xóa vĩnh viễn", value: `${purgeAtText} (giờ Việt Nam)` },
+    ],
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  return dispatchDeduplicatedEmail({
+    dedupKey: params.dedupKey,
+    eventType: "ACCOUNT_PURGED",
+    userId: null,
+    toEmail: cleanEmail,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+  }).catch((err) => ({
+    delivered: false,
+    status: "FAILED",
+    error: err instanceof Error ? err.message : "Email send error",
+  }));
+}
+
+export async function sendTeacherRelatedStudentLifecycleEmail(params: {
+  dedupKey: string;
+  teacherId: string;
+  teacherEmail: string | null | undefined;
+  teacherName: string;
+  studentFullName: string;
+  studentUsername: string;
+  classCodes: string[];
+  eventKind:
+    | "LOCKED"
+    | "UNLOCKED"
+    | "AUTO_UNLOCKED"
+    | "DELETED_TRASH"
+    | "RESTORED"
+    | "PURGED";
+  startedAt: Date;
+  expiresAt?: Date | null;
+  durationLabel?: string | null;
+  reason?: string | null;
+  actorLabel?: string | null;
+}): Promise<{ delivered: boolean; status: string; error?: string }> {
+  const cleanEmail = normalizeOptionalEmail(params.teacherEmail);
+  if (!cleanEmail) return { delivered: false, status: "NO_EMAIL" };
+
+  const baseUrl = getAppBaseUrl();
+  const support = await getSupportContactLine();
+  const startedText = `${formatVietnamDateTime(params.startedAt)} (giờ Việt Nam)`;
+  const expiresText = params.expiresAt
+    ? `${formatVietnamDateTime(params.expiresAt)} (giờ Việt Nam)`
+    : params.eventKind === "LOCKED"
+    ? "Vĩnh viễn (không tự mở)"
+    : "Không áp dụng";
+  const classText =
+    params.classCodes.length > 0 ? params.classCodes.join(", ") : "Lớp phụ trách";
+
+  const actionMeta: Record<
+    typeof params.eventKind,
+    { subject: string; headline: string; statusLabel: string }
+  > = {
+    LOCKED: {
+      subject: `Thông báo khóa tài khoản SV ${params.studentUsername} (${classText})`,
+      headline: `Tài khoản sinh viên ${params.studentFullName} (${params.studentUsername}) thuộc lớp ${classText} vừa bị khóa. Lớp học, điểm và lượt làm bài vẫn được giữ nguyên.`,
+      statusLabel: "Đã khóa",
+    },
+    UNLOCKED: {
+      subject: `Thông báo mở khóa tài khoản SV ${params.studentUsername} (${classText})`,
+      headline: `Tài khoản sinh viên ${params.studentFullName} (${params.studentUsername}) thuộc lớp ${classText} vừa được mở khóa và hoạt động trở lại.`,
+      statusLabel: "Đã mở khóa (Hoạt động)",
+    },
+    AUTO_UNLOCKED: {
+      subject: `SV ${params.studentUsername} đã tự động mở khóa khi hết hạn (${classText})`,
+      headline: `Tài khoản sinh viên ${params.studentFullName} (${params.studentUsername}) thuộc lớp ${classText} đã hết hạn khóa và được hệ thống tự động mở khóa.`,
+      statusLabel: "Tự động mở khóa (Hoạt động)",
+    },
+    DELETED_TRASH: {
+      subject: `Thông báo xóa tài khoản SV ${params.studentUsername} vào thùng rác 30 ngày (${classText})`,
+      headline: `Tài khoản sinh viên ${params.studentFullName} (${params.studentUsername}) thuộc lớp ${classText} vừa được chuyển vào thùng rác 30 ngày và ẩn khỏi danh sách lớp. Trong 30 ngày Admin có thể khôi phục nguyên vẹn.`,
+      statusLabel: "Đã xóa vào thùng rác (30 ngày)",
+    },
+    RESTORED: {
+      subject: `Thông báo khôi phục tài khoản SV ${params.studentUsername} (${classText})`,
+      headline: `Tài khoản sinh viên ${params.studentFullName} (${params.studentUsername}) thuộc lớp ${classText} vừa được khôi phục từ thùng rác. Lớp học, điểm và lượt làm bài đã trở lại đầy đủ.`,
+      statusLabel: "Đã khôi phục từ thùng rác",
+    },
+    PURGED: {
+      subject: `SV ${params.studentUsername} đã tự xóa vĩnh viễn sau 30 ngày (${classText})`,
+      headline: `Tài khoản sinh viên ${params.studentFullName} (${params.studentUsername}) thuộc lớp ${classText} đã hết hạn 30 ngày trong thùng rác và vừa bị xóa vĩnh viễn.`,
+      statusLabel: "Đã tự xóa vĩnh viễn",
+    },
+  };
+
+  const meta = actionMeta[params.eventKind];
+  const details: Array<{ label: string; value: string }> = [
+    { label: "Sinh viên", value: `${params.studentFullName} (${params.studentUsername})` },
+    { label: "Lớp liên quan", value: classText },
+    { label: "Trạng thái", value: meta.statusLabel },
+    { label: "Ngày bắt đầu", value: startedText },
+  ];
+  if (params.durationLabel) {
+    details.push({ label: "Thời hạn", value: params.durationLabel });
+  }
+  if (
+    params.eventKind === "LOCKED" ||
+    params.eventKind === "DELETED_TRASH" ||
+    params.eventKind === "RESTORED" ||
+    params.eventKind === "PURGED"
+  ) {
+    details.push({
+      label:
+        params.eventKind === "DELETED_TRASH" || params.eventKind === "PURGED"
+          ? "Ngày hết hạn tự xóa vĩnh viễn"
+          : params.eventKind === "RESTORED"
+          ? "Hạn thùng rác 30 ngày cũ"
+          : "Ngày hết hạn khóa",
+      value: expiresText,
+    });
+  }
+  if (params.reason) {
+    details.push({ label: "Lý do", value: params.reason });
+  }
+  if (params.actorLabel) {
+    details.push({ label: "Thực hiện bởi", value: params.actorLabel });
+  }
+
+  const built = buildSupportEmailPair({
+    subject: meta.subject,
+    greeting: `Chào thầy/cô ${params.teacherName},`,
+    paragraphs: [meta.headline],
+    details,
+    linkLabel: "Xem danh sách sinh viên",
+    linkUrl: `${baseUrl}/teacher/students`,
+    supportZaloPhone: support.zaloPhone,
+    senderEmail: support.senderEmail,
+  });
+
+  return dispatchDeduplicatedEmail({
+    dedupKey: params.dedupKey,
+    eventType: "TEACHER_STUDENT_LIFECYCLE",
+    userId: params.teacherId,
     toEmail: cleanEmail,
     subject: built.subject,
     html: built.html,
@@ -4210,7 +4489,8 @@ export async function processEmailQueueBatch(options?: {
       (row.eventType === "ACCOUNT_LOCKED" ||
         row.eventType === "ACCOUNT_UNLOCKED" ||
         row.eventType === "PREMIUM_GRANTED" ||
-        row.eventType === "ACCOUNT_DELETED_TRASH") &&
+        row.eventType === "ACCOUNT_DELETED_TRASH" ||
+        row.eventType === "ACCOUNT_RESTORED") &&
       row.userId
     ) {
       const user = await prisma.user.findUnique({
@@ -4302,6 +4582,18 @@ export async function processEmailQueueBatch(options?: {
           ],
           linkLabel: "Truy cập Learn on FBU",
           linkUrl: `${baseUrl}/student`,
+          supportZaloPhone: support.zaloPhone,
+          senderEmail: support.senderEmail,
+        });
+      } else if (row.eventType === "ACCOUNT_RESTORED") {
+        built = buildSupportEmailPair({
+          subject: `Tài khoản Learn on FBU đã được khôi phục (${displayUser})`,
+          greeting: `Chào bạn ${user.fullName},`,
+          paragraphs: [
+            `Tài khoản Learn on FBU (${displayUser}) đã được khôi phục từ thùng rác. Toàn bộ lớp học, điểm số và lượt làm bài đã trở lại đầy đủ.`,
+          ],
+          linkLabel: "Đăng nhập lại ngay",
+          linkUrl: `${baseUrl}/login`,
           supportZaloPhone: support.zaloPhone,
           senderEmail: support.senderEmail,
         });

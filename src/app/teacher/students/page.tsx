@@ -103,7 +103,7 @@ export default async function TeacherStudentsPage({
       ? prisma.user
           .groupBy({
             by: ["status"],
-            where: { role: "STUDENT", isTestAccount: false },
+            where: { role: "STUDENT", isTestAccount: false, deletedAt: null },
             _count: { _all: true },
           })
           .then((rows) => {
@@ -124,6 +124,7 @@ export default async function TeacherStudentsPage({
           where: {
             role: "STUDENT",
             isTestAccount: false,
+            deletedAt: null,
             enrollments: { none: {} },
           },
         })

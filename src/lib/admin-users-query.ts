@@ -1,6 +1,15 @@
 import { Prisma, Role, UserStatus } from "@prisma/client";
-import { isEffectivePremium, isTempLockExpired } from "@/lib/account-lifecycle";
-import { getUserPurgeDate, getUserTrashDaysRemaining } from "@/lib/user-trash";
+import {
+  isEffectivePremium,
+  isTempLockExpired,
+  reconcileExpiredLockedUsers,
+} from "@/lib/account-lifecycle";
+import { getPrimaryAdminIds } from "@/lib/admin-protection";
+import {
+  getUserPurgeDate,
+  getUserTrashDaysRemaining,
+  purgeExpiredTrashedUsers,
+} from "@/lib/user-trash";
 import { prisma } from "@/lib/db/prisma";
 import { ADMIN_USERS_NO_MAJOR_FILTER } from "@/lib/admin-user-shared";
 import {
@@ -40,14 +49,19 @@ export interface AdminUserRow {
   lockedAt?: string | null;
   lockedUntil?: string | null;
   lockReason?: string | null;
+  lockedById?: string | null;
+  lockedByName?: string | null;
   isLockExpired?: boolean;
   deletedAt?: string | null;
+  deletedById?: string | null;
+  deletedByName?: string | null;
   deletedReason?: string | null;
   deletedOriginalUsername?: string | null;
   deletedOriginalEmail?: string | null;
   deletedOriginalPhone?: string | null;
   purgeAt?: string | null;
   trashDaysRemaining?: number | null;
+  isPrimaryAdmin?: boolean;
   premiumBonusCoins?: number;
   adminBonusCoins?: number;
   isTestAccount?: boolean;
@@ -95,7 +109,9 @@ export const ADMIN_USERS_ROW_SELECT = {
   lockedAt: true,
   lockedUntil: true,
   lockReason: true,
+  lockedById: true,
   deletedAt: true,
+  deletedById: true,
   deletedReason: true,
   deletedOriginalUsername: true,
   deletedOriginalEmail: true,
@@ -296,7 +312,11 @@ export function buildBaseAdminUsersWhere(
 
 export function serializeAdminUserRow(
   u: SelectedAdminUserRow,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  extra?: {
+    primaryAdminIds?: Set<string>;
+    actorNameById?: Map<string, string>;
+  }
 ): AdminUserRow {
   const nowDate = new Date(nowMs);
   const purgeDate = u.deletedAt ? getUserPurgeDate(u.deletedAt) : null;
@@ -324,14 +344,25 @@ export function serializeAdminUserRow(
     lockedAt: u.lockedAt ? u.lockedAt.toISOString() : null,
     lockedUntil: u.lockedUntil ? u.lockedUntil.toISOString() : null,
     lockReason: u.lockReason ?? null,
+    lockedById: u.lockedById ?? null,
+    lockedByName: u.lockedById
+      ? extra?.actorNameById?.get(u.lockedById) ?? null
+      : null,
     isLockExpired: isTempLockExpired(u, nowDate),
     deletedAt: u.deletedAt ? u.deletedAt.toISOString() : null,
+    deletedById: u.deletedById ?? null,
+    deletedByName: u.deletedById
+      ? extra?.actorNameById?.get(u.deletedById) ?? null
+      : null,
     deletedReason: u.deletedReason ?? null,
     deletedOriginalUsername: u.deletedOriginalUsername ?? null,
     deletedOriginalEmail: u.deletedOriginalEmail ?? null,
     deletedOriginalPhone: u.deletedOriginalPhone ?? null,
     purgeAt: purgeDate ? purgeDate.toISOString() : null,
     trashDaysRemaining,
+    isPrimaryAdmin: Boolean(
+      u.role === "ADMIN" && extra?.primaryAdminIds?.has(u.id)
+    ),
     premiumBonusCoins: u.premiumBonusCoins,
     adminBonusCoins: u.adminBonusCoins,
     isTestAccount: u.isTestAccount,
@@ -476,6 +507,34 @@ function buildSqlBaseConditions(
   return conds;
 }
 
+async function resolveActorNamesMap(
+  rows: SelectedAdminUserRow[]
+): Promise<Map<string, string>> {
+  const actorIds = Array.from(
+    new Set(
+      rows
+        .flatMap((r) => [r.lockedById, r.deletedById])
+        .filter((id): id is string => Boolean(id))
+    )
+  );
+  if (actorIds.length === 0) return new Map();
+  const actors = await prisma.user.findMany({
+    where: { id: { in: actorIds } },
+    select: {
+      id: true,
+      fullName: true,
+      username: true,
+      deletedOriginalUsername: true,
+    },
+  });
+  return new Map(
+    actors.map((a) => [
+      a.id,
+      `${a.fullName} (${a.deletedOriginalUsername || a.username})`,
+    ])
+  );
+}
+
 export async function queryAdminUsersList(
   filters: ParsedAdminUsersFilters & { includePending?: boolean }
 ): Promise<{
@@ -488,12 +547,19 @@ export async function queryAdminUsersList(
   totalPages: number;
   pageSize: number;
 }> {
-  const nowMs = Date.now();
+  const nowDate = new Date();
+  // Tự mở khóa ngay các tài khoản đã hết thời hạn khóa (truy vấn theo composite index <1ms)
+  await reconcileExpiredLockedUsers(nowDate).catch(() => 0);
+  if (filters.status === "TRASH") {
+    await purgeExpiredTrashedUsers({ now: nowDate }).catch(() => null);
+  }
+
+  const nowMs = nowDate.getTime();
   const baseWhere = buildBaseAdminUsersWhere(filters, nowMs);
   const normalizedQuery = normalizeAdminSearchText(filters.q);
   const digitQuery = extractPhoneSearchDigits(filters.q);
 
-  const [overallCount, trashCount, pendingRaw] = await Promise.all([
+  const [overallCount, trashCount, pendingRaw, primaryAdminIds] = await Promise.all([
     prisma.user.count({ where: { deletedAt: null } }),
     prisma.user.count({ where: { deletedAt: { not: null } } }),
     filters.includePending
@@ -503,9 +569,12 @@ export async function queryAdminUsersList(
           select: ADMIN_USERS_ROW_SELECT,
         })
       : Promise.resolve([] as SelectedAdminUserRow[]),
+    getPrimaryAdminIds(),
   ]);
 
-  const pendingUsers = pendingRaw.map((u) => serializeAdminUserRow(u, nowMs));
+  const pendingUsers = pendingRaw.map((u) =>
+    serializeAdminUserRow(u, nowMs, { primaryAdminIds })
+  );
 
   if (!normalizedQuery) {
     const totalCount = await prisma.user.count({ where: baseWhere });
@@ -522,9 +591,12 @@ export async function queryAdminUsersList(
       take: filters.pageSize,
       select: ADMIN_USERS_ROW_SELECT,
     });
+    const actorNameById = await resolveActorNamesMap(rows);
 
     return {
-      users: rows.map((u) => serializeAdminUserRow(u, nowMs)),
+      users: rows.map((u) =>
+        serializeAdminUserRow(u, nowMs, { primaryAdminIds, actorNameById })
+      ),
       pendingUsers,
       totalCount,
       overallCount,
@@ -655,9 +727,12 @@ export async function queryAdminUsersList(
   const orderedRows = pageIds
     .map((id) => rowMap.get(id))
     .filter((row): row is SelectedAdminUserRow => Boolean(row));
+  const actorNameById = await resolveActorNamesMap(orderedRows);
 
   return {
-    users: orderedRows.map((u) => serializeAdminUserRow(u, nowMs)),
+    users: orderedRows.map((u) =>
+      serializeAdminUserRow(u, nowMs, { primaryAdminIds, actorNameById })
+    ),
     pendingUsers,
     totalCount,
     overallCount,

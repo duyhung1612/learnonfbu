@@ -76,6 +76,7 @@ export async function PATCH(
         id: { in: uniqueStudentIds },
         role: "STUDENT",
         status: "ACTIVE",
+        deletedAt: null,
       },
       select: { id: true },
     });

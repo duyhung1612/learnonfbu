@@ -48,6 +48,7 @@ const PERSISTENT_NOTIFICATION_TYPES = new Set([
   "ADMIN_ANTI_CHEAT_LOCK",
   "ACCOUNT_LOCKED",
   "ACCOUNT_DELETED_TRASH",
+  "TEACHER_STUDENT_STATUS_NOTICE",
   "CLASS_REMOVED",
   "ADMIN_COIN_GIFT",
   "PREMIUM_GRANTED",
@@ -116,6 +117,7 @@ function getNotificationTone(type: string) {
     type === "ADMIN_ANTI_CHEAT_LOCK" ||
     type === "ACCOUNT_LOCKED" ||
     type === "ACCOUNT_DELETED_TRASH" ||
+    type === "TEACHER_STUDENT_STATUS_NOTICE" ||
     type === "CLASS_REMOVED";
   const isGoldTone = type === "PREMIUM_GRANTED" || type === "ADMIN_COIN_GIFT";
   const isSuccessTone =

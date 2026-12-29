@@ -63,7 +63,7 @@ export default async function AdminClassesPage() {
       },
     }),
     prisma.user.findMany({
-      where: { role: "TEACHER", status: "ACTIVE" },
+      where: { role: "TEACHER", status: "ACTIVE", deletedAt: null },
       orderBy: { fullName: "asc" },
       select: { id: true, fullName: true, username: true },
     }),
@@ -79,7 +79,7 @@ export default async function AdminClassesPage() {
           select: {
             enrollments: {
               where: {
-                student: { role: "STUDENT", isTestAccount: false },
+                student: { role: "STUDENT", isTestAccount: false, deletedAt: null },
               },
             },
             materialOrders: { where: { status: "CONFIRMED" } },
@@ -93,6 +93,7 @@ export default async function AdminClassesPage() {
       where: {
         student: {
           isTestAccount: false,
+          deletedAt: null,
           OR: [
             { role: { not: "STUDENT" } },
             { status: { not: "ACTIVE" } },

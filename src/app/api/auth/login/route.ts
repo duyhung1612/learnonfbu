@@ -4,10 +4,13 @@ import { prisma } from "@/lib/db/prisma";
 import { normalizeUsername, verifyPassword } from "@/lib/auth/password";
 import { getHomePathForRole, setSessionCookie } from "@/lib/auth/session";
 import {
+  autoUnlockSingleExpiredUser,
   buildAccountLockedMessage,
   isEffectivePremium,
   isTempLockExpired,
 } from "@/lib/account-lifecycle";
+import { getUserPurgeDate } from "@/lib/user-trash";
+import { formatVietnamDateTime } from "@/lib/vn-time";
 import { getAppSettings } from "@/lib/app-settings";
 import { LOGIN_EPOCH_COOKIE } from "@/lib/announcements";
 import { sanitizePresencePath } from "@/lib/presence";
@@ -146,7 +149,58 @@ export async function POST(request: Request) {
     });
 
     if (!user || user.deletedAt) {
-      await verifyPassword(parsed.data.password, DUMMY_BCRYPT_HASH);
+      // Nếu không có tài khoản hoạt động trùng mã, kiểm tra xem có bản ghi thùng rác khớp mật khẩu không để thông báo rõ (không lộ tài khoản khi sai mật khẩu)
+      const trashedMatch = !user
+        ? await prisma.user.findFirst({
+            where: {
+              deletedOriginalUsername: { equals: username, mode: "insensitive" },
+              deletedAt: { not: null },
+            },
+            orderBy: { deletedAt: "desc" },
+            select: {
+              id: true,
+              passwordHash: true,
+              deletedAt: true,
+              deletedReason: true,
+              deletedOriginalUsername: true,
+            },
+          })
+        : null;
+
+      if (trashedMatch && trashedMatch.deletedAt) {
+        const trashedPwOk = await verifyPassword(
+          parsed.data.password,
+          trashedMatch.passwordHash
+        );
+        if (trashedPwOk) {
+          const delText = formatVietnamDateTime(trashedMatch.deletedAt);
+          const purgeText = formatVietnamDateTime(
+            getUserPurgeDate(trashedMatch.deletedAt)
+          );
+          await recordAccessLog({
+            userId: trashedMatch.id,
+            username: trashedMatch.deletedOriginalUsername || username,
+            action: "LOGIN_FAILED",
+            detail: "Đăng nhập tài khoản đang nằm trong thùng rác 30 ngày",
+            ipAddress,
+            xffChain,
+          });
+          return NextResponse.json(
+            {
+              error: `Tài khoản của bạn đã bị Quản trị viên xóa vào ngày ${delText} và đang nằm trong thùng rác (tự xóa vĩnh viễn ngày ${purgeText}).${
+                trashedMatch.deletedReason
+                  ? `\nLý do: ${trashedMatch.deletedReason}.`
+                  : ""
+              }\nVui lòng liên hệ Quản trị viên nếu cần khôi phục.`,
+              code: "ACCOUNT_DELETED",
+            },
+            { status: 403 }
+          );
+        }
+      } else {
+        await verifyPassword(parsed.data.password, DUMMY_BCRYPT_HASH);
+      }
+
       await recordAccessLog({
         username,
         action: "LOGIN_FAILED",
@@ -216,22 +270,9 @@ export async function POST(request: Request) {
     const nowLogin = new Date();
     if (user.status === "LOCKED") {
       if (isTempLockExpired(user, nowLogin)) {
-        await prisma.user.update({
-          where: { id: user.id },
-          data: {
-            status: "ACTIVE",
-            lockedAt: null,
-            lockedUntil: null,
-            lockReason: null,
-            lockedById: null,
-          },
-          select: { id: true },
-        });
-        recordAccessLogAsync({
+        await autoUnlockSingleExpiredUser({
           userId: user.id,
-          username: user.username,
-          action: "AUTO_UNLOCK_EXPIRED_LOCK",
-          detail: "Tự động mở khóa tài khoản khi hết thời hạn khóa",
+          now: nowLogin,
           ipAddress,
           xffChain,
         });

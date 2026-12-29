@@ -24,6 +24,7 @@ import type { ActiveGiftNotification } from "@/components/GiftNotificationCenter
 import { MobileBottomNavSpacer } from "@/components/NavbarClient";
 import { Navbar } from "@/components/Navbar";
 import { PresenceHeartbeat } from "@/components/PresenceHeartbeat";
+import { SessionRevocationListener } from "@/components/SessionRevocationListener";
 import {
   AnnouncementBannerStrip,
   AnnouncementProvider,
@@ -337,10 +338,13 @@ export default async function RootLayout({
                 hasInProgressAttempt={hasInProgressAttempt}
               />
               {user && (
-                <PresenceHeartbeat
-                  userId={user.id}
-                  userRole={user.role}
-                />
+                <>
+                  <SessionRevocationListener userId={user.id} />
+                  <PresenceHeartbeat
+                    userId={user.id}
+                    userRole={user.role}
+                  />
+                </>
               )}
             </ColorThemeProvider>
           </ToastProvider>

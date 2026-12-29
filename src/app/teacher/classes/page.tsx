@@ -54,7 +54,7 @@ export default async function TeacherClassesPage({
         enrollments: {
           where: {
             approvalStatus: "APPROVED",
-            student: { isTestAccount: false },
+            student: { isTestAccount: false, deletedAt: null },
           },
           select: {
             studentOrder: true,

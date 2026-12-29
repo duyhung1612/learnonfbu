@@ -18,8 +18,13 @@ import {
   DAY_MS,
   createDedupedUserNotifications,
   isEffectivePremium,
+  notifyAllAdmins,
   notifyStudentAndClassTeachers,
 } from "@/lib/account-lifecycle";
+import {
+  evaluateAdminAccountAction,
+  getPrimaryAdminIds,
+} from "@/lib/admin-protection";
 import { moveUserToTrash, UserTrashError } from "@/lib/user-trash";
 import { formatVietnamDateTime } from "@/lib/vn-time";
 import {
@@ -33,6 +38,7 @@ import {
   sendAccountUnlockedEmail,
   sendPasswordResetTempEmail,
   sendPremiumGrantedEmail,
+  sendTeacherRelatedStudentLifecycleEmail,
 } from "@/lib/email";
 import { maskContact } from "@/lib/mask-pii";
 import { PREMIUM_WELCOME_BONUS_COINS } from "@/lib/avatar-shop";
@@ -93,12 +99,31 @@ const patchUserSchema = z.object({
     .max(3650, "Thời hạn khóa tối đa 3650 ngày.")
     .nullable()
     .optional(),
+  lockDurationHours: z
+    .number()
+    .int("Số giờ khóa phải là số nguyên.")
+    .min(1, "Thời hạn khóa tối thiểu 1 giờ.")
+    .max(87600, "Thời hạn khóa tối đa 87600 giờ.")
+    .nullable()
+    .optional(),
+  lockDurationMinutes: z
+    .number()
+    .int("Số phút khóa phải là số nguyên.")
+    .min(1, "Thời hạn khóa tối thiểu 1 phút.")
+    .max(5256000, "Thời hạn khóa tối đa 5256000 phút.")
+    .nullable()
+    .optional(),
+  lockedUntil: z.string().trim().max(60).nullable().optional(),
+  lockPermanent: z.boolean().optional(),
   lockReason: z
     .string()
     .trim()
     .max(300, "Lý do khóa tối đa 300 ký tự.")
     .nullable()
     .optional(),
+  confirmSensitiveAdminAction: z.boolean().optional(),
+  confirmTargetUsername: z.string().trim().max(50).optional(),
+  confirmReason: z.string().trim().max(300).optional(),
   isTestAccount: z.boolean().optional(),
   classIds: z.array(z.string()).optional(),
   giftCoinsAmount: z
@@ -149,11 +174,70 @@ export async function PATCH(
     );
   }
 
-  if (target.id === guard.user.id && parsed.data.status === "LOCKED") {
-    return NextResponse.json(
-      { error: "Không thể tự khóa chính tài khoản Quản trị viên đang đăng nhập." },
-      { status: 400 }
-    );
+  let confirmedSensitiveAdminAction = false;
+  let targetIsPrimaryAdmin = false;
+
+  const isLockAttempt = parsed.data.status === "LOCKED" ||
+    (target.status === "LOCKED" &&
+      (parsed.data.lockDurationDays !== undefined ||
+        parsed.data.lockDurationHours !== undefined ||
+        parsed.data.lockDurationMinutes !== undefined ||
+        parsed.data.lockedUntil !== undefined ||
+        parsed.data.lockPermanent === true));
+
+  const isDemoteAttempt =
+    Boolean(parsed.data.role && parsed.data.role !== target.role) &&
+    target.role === "ADMIN";
+
+  if (isLockAttempt) {
+    const protection = await evaluateAdminAccountAction({
+      actorId: guard.user.id,
+      target,
+      action: "LOCK",
+      confirmSensitiveAdminAction: parsed.data.confirmSensitiveAdminAction,
+      confirmTargetUsername: parsed.data.confirmTargetUsername,
+      confirmReason: parsed.data.confirmReason || parsed.data.lockReason,
+    });
+    if (!protection.ok) {
+      return NextResponse.json(
+        {
+          error: protection.error,
+          code: protection.code,
+          isPrimaryAdmin: protection.isPrimaryAdmin,
+          requiresAdminConfirmation: protection.requiresAdminConfirmation,
+          targetUsername: protection.targetUsername,
+        },
+        { status: protection.status }
+      );
+    }
+    confirmedSensitiveAdminAction = protection.confirmedAdminAction;
+    targetIsPrimaryAdmin = protection.isPrimaryAdmin;
+  }
+
+  if (isDemoteAttempt) {
+    const protection = await evaluateAdminAccountAction({
+      actorId: guard.user.id,
+      target,
+      action: "DEMOTE",
+      confirmSensitiveAdminAction: parsed.data.confirmSensitiveAdminAction,
+      confirmTargetUsername: parsed.data.confirmTargetUsername,
+      confirmReason: parsed.data.confirmReason || parsed.data.lockReason,
+    });
+    if (!protection.ok) {
+      return NextResponse.json(
+        {
+          error: protection.error,
+          code: protection.code,
+          isPrimaryAdmin: protection.isPrimaryAdmin,
+          requiresAdminConfirmation: protection.requiresAdminConfirmation,
+          targetUsername: protection.targetUsername,
+        },
+        { status: protection.status }
+      );
+    }
+    confirmedSensitiveAdminAction =
+      confirmedSensitiveAdminAction || protection.confirmedAdminAction;
+    targetIsPrimaryAdmin = targetIsPrimaryAdmin || protection.isPrimaryAdmin;
   }
 
   if (
@@ -328,31 +412,83 @@ export async function PATCH(
   let nextLockedByIdUpdate: string | null | undefined;
   let lockedNow = false;
   let unlockedNow = false;
+  const previousLockedAt = target.lockedAt ?? null;
+  const previousLockedUntil = target.lockedUntil ?? null;
+  const wasEarlyUnlock = Boolean(
+    target.status === "LOCKED" &&
+      parsed.data.status === "ACTIVE" &&
+      target.lockedUntil &&
+      target.lockedUntil.getTime() > nowApprove.getTime()
+  );
   let effectiveLockedUntil: Date | null = target.lockedUntil ?? null;
   let effectiveLockReason: string =
     target.lockReason?.trim() || "Quản trị viên tạm khóa tài khoản.";
   let effectiveLockDurationDays: number | null = null;
+  let effectiveLockDurationLabel: string | null = null;
+
+  const hasExplicitLockSchedule =
+    parsed.data.lockPermanent === true ||
+    parsed.data.lockedUntil !== undefined ||
+    parsed.data.lockDurationMinutes !== undefined ||
+    parsed.data.lockDurationHours !== undefined ||
+    parsed.data.lockDurationDays !== undefined;
 
   const effectiveNextStatus = parsed.data.status ?? target.status;
   if (
     effectiveNextStatus === "LOCKED" &&
     (target.status !== "LOCKED" ||
-      parsed.data.lockDurationDays !== undefined ||
+      hasExplicitLockSchedule ||
       parsed.data.lockReason !== undefined)
   ) {
     nextLockedAtUpdate = nowApprove;
-    if (parsed.data.lockDurationDays) {
+    if (parsed.data.lockPermanent === true) {
+      nextLockedUntilUpdate = null;
+      effectiveLockedUntil = null;
+      effectiveLockDurationLabel = "Vĩnh viễn";
+    } else if (typeof parsed.data.lockedUntil === "string" && parsed.data.lockedUntil.trim()) {
+      const parsedUntil = new Date(parsed.data.lockedUntil.trim());
+      if (Number.isNaN(parsedUntil.getTime()) || parsedUntil.getTime() <= nowApprove.getTime() + 15_000) {
+        return NextResponse.json(
+          { error: "Thời điểm hết hạn khóa phải nằm ở tương lai." },
+          { status: 400 }
+        );
+      }
+      nextLockedUntilUpdate = parsedUntil;
+      effectiveLockedUntil = parsedUntil;
+      effectiveLockDurationLabel = `Đến ${formatVietnamDateTime(parsedUntil)}`;
+    } else if (parsed.data.lockDurationMinutes) {
+      nextLockedUntilUpdate = new Date(
+        nowApprove.getTime() + parsed.data.lockDurationMinutes * 60 * 1000
+      );
+      effectiveLockedUntil = nextLockedUntilUpdate;
+      effectiveLockDurationLabel = `${parsed.data.lockDurationMinutes} phút`;
+    } else if (parsed.data.lockDurationHours) {
+      nextLockedUntilUpdate = new Date(
+        nowApprove.getTime() + parsed.data.lockDurationHours * 60 * 60 * 1000
+      );
+      effectiveLockedUntil = nextLockedUntilUpdate;
+      effectiveLockDurationLabel = `${parsed.data.lockDurationHours} giờ`;
+    } else if (parsed.data.lockDurationDays) {
       effectiveLockDurationDays = parsed.data.lockDurationDays;
       nextLockedUntilUpdate = new Date(
         nowApprove.getTime() + parsed.data.lockDurationDays * DAY_MS
       );
       effectiveLockedUntil = nextLockedUntilUpdate;
-    } else if (parsed.data.lockDurationDays === null || target.status !== "LOCKED") {
+      effectiveLockDurationLabel = `${parsed.data.lockDurationDays} ngày`;
+    } else if (
+      parsed.data.lockDurationDays === null ||
+      parsed.data.lockDurationHours === null ||
+      parsed.data.lockDurationMinutes === null ||
+      parsed.data.lockedUntil === null ||
+      target.status !== "LOCKED"
+    ) {
       nextLockedUntilUpdate = null;
       effectiveLockedUntil = null;
+      effectiveLockDurationLabel = "Vĩnh viễn";
     }
     effectiveLockReason =
       parsed.data.lockReason?.trim() ||
+      parsed.data.confirmReason?.trim() ||
       (target.status === "LOCKED" ? target.lockReason?.trim() : "") ||
       "Quản trị viên tạm khóa tài khoản.";
     nextLockReasonUpdate = effectiveLockReason;
@@ -594,8 +730,16 @@ export async function PATCH(
         select: ADMIN_USERS_ROW_SELECT,
       });
 
+      const primaryIds = await getPrimaryAdminIds(tx);
+      const actorNameMap = new Map<string, string>([
+        [guard.user.id, `${guard.user.fullName} (${guard.user.username})`],
+      ]);
+
       return {
-        user: serializeAdminUserRow(fullRow, Date.now()),
+        user: serializeAdminUserRow(fullRow, Date.now(), {
+          primaryAdminIds: primaryIds,
+          actorNameById: actorNameMap,
+        }),
         premiumBonusGranted: grantedBonus,
         addedClassCodes: addedCodes,
         removedClassCodes: removedCodes,
@@ -693,68 +837,103 @@ export async function PATCH(
       !phoneChanged &&
       !majorChanged;
 
+    const actorDisplay = `${guard.user.fullName} (${guard.user.username})`;
+    const nowFormattedText = formatVietnamDateTime(nowApprove);
+    const lockExpiryLogText = effectiveLockedUntil
+      ? formatVietnamDateTime(effectiveLockedUntil)
+      : "Vĩnh viễn";
+    const sensitiveTag = confirmedSensitiveAdminAction
+      ? targetIsPrimaryAdmin
+        ? " [Đã xác nhận rõ thao tác Admin chính]"
+        : " [Đã xác nhận rõ thao tác Admin]"
+      : "";
+
+    const auditAction = lockedNow
+      ? "ADMIN_LOCK_USER"
+      : unlockedNow
+      ? "ADMIN_UNLOCK_USER"
+      : target.status === "PENDING" && updated.status === "ACTIVE"
+      ? "ADMIN_APPROVE_USER"
+      : isCoinGiftOnly
+      ? "ADMIN_GIFT_COINS"
+      : "ADMIN_UPDATE_USER";
+
+    const auditDetail = lockedNow
+      ? `Admin ${actorDisplay} khóa tài khoản ${updated.username} (${updated.fullName}, ${updated.role}) lúc ${nowFormattedText} — Bắt đầu: ${nowFormattedText} · Hết hạn: ${lockExpiryLogText}${
+          effectiveLockDurationLabel ? ` (${effectiveLockDurationLabel})` : ""
+        } · Lý do: ${effectiveLockReason}${sensitiveTag}`
+      : unlockedNow
+      ? `Admin ${actorDisplay} ${wasEarlyUnlock ? "mở khóa sớm" : "mở khóa"} tài khoản ${updated.username} (${updated.fullName}, ${updated.role}) lúc ${nowFormattedText}${
+          previousLockedAt
+            ? ` · Ngày bắt đầu khóa trước đó: ${formatVietnamDateTime(previousLockedAt)}`
+            : ""
+        }${
+          previousLockedUntil
+            ? ` · Hạn khóa cũ: ${formatVietnamDateTime(previousLockedUntil)}`
+            : " · Hạn khóa cũ: Vĩnh viễn"
+        }`
+      : `Cập nhật ${updated.username}: ${
+          fullNameChanged ? `họ tên="${updated.fullName}" ` : ""
+        }${
+          usernameChanged ? `tên ĐN=${target.username}->${updated.username} ` : ""
+        }${
+          emailChanged ? `gmail=${updated.email || "trống"} ` : ""
+        }${
+          phoneChanged ? `sđt=${updated.phone || "trống"} ` : ""
+        }${
+          majorChanged ? `ngành=${updated.major || "trống"} ` : ""
+        }${
+          parsed.data.role && parsed.data.role !== target.role
+            ? `role=${parsed.data.role} `
+            : ""
+        }${
+          parsed.data.status ? `status=${parsed.data.status} ` : ""
+        }${
+          parsed.data.classIds ? `lớp(${parsed.data.classIds.length}) ` : ""
+        }${
+          parsed.data.isPremium !== undefined
+            ? `isPremium=${parsed.data.isPremium}${
+                premiumBonusGranted
+                  ? ` (+${PREMIUM_WELCOME_BONUS_COINS} Xu Premium)`
+                  : ""
+              } `
+            : ""
+        }${
+          parsed.data.giftCoinsAmount
+            ? `tặng +${parsed.data.giftCoinsAmount} Xu${
+                parsed.data.giftCoinsNote
+                  ? ` (${parsed.data.giftCoinsNote})`
+                  : ""
+              } `
+            : ""
+        }${
+          parsed.data.isTestAccount !== undefined
+            ? `isTestAccount=${parsed.data.isTestAccount} `
+            : ""
+        }${
+          parsed.data.resetToDefaultPassword && newPlainPassword
+            ? resetEmailSent
+              ? "cấp lại mật khẩu tạm (đã gửi tự động qua Gmail đã lưu)"
+              : resetEmailTargetMasked
+              ? `cấp lại mật khẩu tạm (gửi Gmail thất bại: ${resetEmailStatus || "ERROR"})`
+              : "cấp lại mật khẩu tạm (tài khoản chưa lưu Gmail)"
+            : newPlainPassword
+            ? "đặt mật khẩu tùy chỉnh"
+            : ""
+        }${sensitiveTag}`.trim();
+
     await recordAccessLog({
       userId: guard.user.id,
       username: guard.user.username,
-      action:
-        target.status === "PENDING" && updated.status === "ACTIVE"
-          ? "ADMIN_APPROVE_USER"
-          : isCoinGiftOnly
-          ? "ADMIN_GIFT_COINS"
-          : "ADMIN_UPDATE_USER",
-      detail: `Cập nhật ${updated.username}: ${
-        fullNameChanged ? `họ tên="${updated.fullName}" ` : ""
-      }${
-        usernameChanged ? `tên ĐN=${target.username}->${updated.username} ` : ""
-      }${
-        emailChanged ? `gmail=${updated.email || "trống"} ` : ""
-      }${
-        phoneChanged ? `sđt=${updated.phone || "trống"} ` : ""
-      }${
-        majorChanged ? `ngành=${updated.major || "trống"} ` : ""
-      }${
-        parsed.data.role && parsed.data.role !== target.role
-          ? `role=${parsed.data.role} `
-          : ""
-      }${
-        parsed.data.status ? `status=${parsed.data.status} ` : ""
-      }${
-        parsed.data.classIds ? `lớp(${parsed.data.classIds.length}) ` : ""
-      }${
-        parsed.data.isPremium !== undefined
-          ? `isPremium=${parsed.data.isPremium}${
-              premiumBonusGranted
-                ? ` (+${PREMIUM_WELCOME_BONUS_COINS} Xu Premium)`
-                : ""
-            } `
-          : ""
-      }${
-        parsed.data.giftCoinsAmount
-          ? `tặng +${parsed.data.giftCoinsAmount} Xu${
-              parsed.data.giftCoinsNote
-                ? ` (${parsed.data.giftCoinsNote})`
-                : ""
-            } `
-          : ""
-      }${
-        parsed.data.isTestAccount !== undefined
-          ? `isTestAccount=${parsed.data.isTestAccount} `
-          : ""
-      }${
-        parsed.data.resetToDefaultPassword && newPlainPassword
-          ? resetEmailSent
-            ? "cấp lại mật khẩu tạm (đã gửi tự động qua Gmail đã lưu)"
-            : resetEmailTargetMasked
-            ? `cấp lại mật khẩu tạm (gửi Gmail thất bại: ${resetEmailStatus || "ERROR"})`
-            : "cấp lại mật khẩu tạm (tài khoản chưa lưu Gmail)"
-          : newPlainPassword
-          ? "đặt mật khẩu tùy chỉnh"
-          : ""
-      }`.trim(),
+      action: auditAction,
+      detail: auditDetail,
       ...extractClientIpInfo(request),
     });
 
     const tagsToBust: CacheTagName[] = [];
+    if (lockedNow || unlockedNow) {
+      tagsToBust.push(CACHE_TAGS.accessLogActions);
+    }
     if (
       parsed.data.classIds ||
       parsed.data.status ||
@@ -880,24 +1059,35 @@ export async function PATCH(
     if (lockedNow) {
       const lockedAtText = formatVietnamDateTime(nowApprove);
       const lockDurationText = effectiveLockedUntil
-        ? effectiveLockDurationDays
-          ? `${effectiveLockDurationDays} ngày (mở khóa lúc ${formatVietnamDateTime(effectiveLockedUntil)})`
+        ? effectiveLockDurationLabel
+          ? `${effectiveLockDurationLabel} (hết hạn: ${formatVietnamDateTime(effectiveLockedUntil)})`
           : `đến ${formatVietnamDateTime(effectiveLockedUntil)}`
         : "Vĩnh viễn";
-      await notifyStudentAndClassTeachers({
+      const lockNotifRes = await notifyStudentAndClassTeachers({
         studentId: updated.id,
         studentName: updated.fullName,
         studentUsername: updated.username,
         typeForStudent: "ACCOUNT_LOCKED",
         titleForStudent: "Tài khoản của bạn đang bị khóa",
-        messageForStudent: `Ngày khóa: ${lockedAtText}. Thời hạn: ${lockDurationText}. Lý do: ${effectiveLockReason}.`,
+        messageForStudent: `Ngày bắt đầu khóa: ${lockedAtText}. Thời hạn: ${lockDurationText}. Lý do: ${effectiveLockReason}. Người thực hiện: Admin ${actorDisplay}.`,
         titleForTeacher: `SV bị khóa tài khoản: ${updated.fullName} (${updated.username})`,
-        messageForTeacher: `Tài khoản ${updated.fullName} (${updated.username}) bị khóa ngày ${lockedAtText} (${lockDurationText}). Lý do: ${effectiveLockReason}.`,
+        messageForTeacher: `Tài khoản ${updated.fullName} (${updated.username}) bị Admin ${actorDisplay} khóa từ ${lockedAtText} (${lockDurationText}). Lý do: ${effectiveLockReason}.`,
         actionUrlForStudent: "/login",
         actionUrlForTeacher: "/teacher/students",
         refId: `account_locked:${updated.id}:${minuteBucket}`,
         actorId: guard.user.id,
       });
+      if (updated.role !== "STUDENT") {
+        await notifyAllAdmins({
+          type: "ACCOUNT_LOCKED",
+          title: `Khóa tài khoản ${updated.role === "ADMIN" ? "Admin" : "Giảng viên"}: ${updated.fullName} (${updated.username})`,
+          message: `Admin ${actorDisplay} khóa tài khoản ${updated.fullName} (${updated.username}) từ ${lockedAtText} (${lockDurationText}). Lý do: ${effectiveLockReason}.`,
+          actionUrl: `/admin/users?q=${encodeURIComponent(updated.username)}`,
+          refId: `admin_locked_staff:${updated.id}:${minuteBucket}`,
+          createdById: guard.user.id,
+          excludeUserIds: [guard.user.id, updated.id],
+        });
+      }
       if (updated.email) {
         await sendAccountLockedEmail({
           dedupKey: `account_locked:${updated.id}:${minuteBucket}`,
@@ -909,26 +1099,72 @@ export async function PATCH(
           lockedAt: nowApprove,
           lockedUntil: effectiveLockedUntil,
           durationDays: effectiveLockDurationDays,
+          durationLabel: effectiveLockDurationLabel,
+          actorLabel: `Admin ${actorDisplay}`,
         }).catch(() => null);
+      }
+      if (updated.role === "STUDENT" && lockNotifRes.relatedTeachers.length > 0) {
+        await Promise.allSettled(
+          lockNotifRes.relatedTeachers
+            .filter((t) => Boolean(t.email) && t.emailNotificationsEnabled)
+            .map((teacher) =>
+              sendTeacherRelatedStudentLifecycleEmail({
+                dedupKey: `teacher_locked:${teacher.id}:${updated.id}:${minuteBucket}`,
+                teacherId: teacher.id,
+                teacherEmail: teacher.email,
+                teacherName: teacher.fullName,
+                studentFullName: updated.fullName,
+                studentUsername: updated.username,
+                classCodes: teacher.classCodes,
+                eventKind: "LOCKED",
+                startedAt: nowApprove,
+                expiresAt: effectiveLockedUntil,
+                durationLabel: effectiveLockDurationLabel,
+                reason: effectiveLockReason,
+                actorLabel: `Admin ${actorDisplay}`,
+              })
+            )
+        );
       }
     }
 
     if (unlockedNow) {
       const unlockedAtText = formatVietnamDateTime(nowApprove);
-      await notifyStudentAndClassTeachers({
+      const prevLockSummary = previousLockedUntil
+        ? ` (hạn khóa cũ: ${formatVietnamDateTime(previousLockedUntil)})`
+        : " (hạn khóa cũ: Vĩnh viễn)";
+      const unlockNotifRes = await notifyStudentAndClassTeachers({
         studentId: updated.id,
         studentName: updated.fullName,
         studentUsername: updated.username,
         typeForStudent: "ACCOUNT_UNLOCKED",
-        titleForStudent: "Tài khoản đã được mở khóa",
-        messageForStudent: `Quản trị viên đã mở khóa tài khoản của bạn lúc ${unlockedAtText}. Bạn có thể đăng nhập lại bình thường.`,
+        titleForStudent: wasEarlyUnlock
+          ? "Tài khoản đã được mở khóa sớm"
+          : "Tài khoản đã được mở khóa",
+        messageForStudent: `Admin ${actorDisplay} đã ${wasEarlyUnlock ? "mở khóa sớm" : "mở khóa"} tài khoản của bạn lúc ${unlockedAtText}${prevLockSummary}. Toàn bộ lớp học, điểm số và lượt làm bài được giữ nguyên.`,
         titleForTeacher: `SV được mở khóa: ${updated.fullName} (${updated.username})`,
-        messageForTeacher: `Tài khoản ${updated.fullName} (${updated.username}) đã được mở khóa lúc ${unlockedAtText}.`,
-        actionUrlForStudent: "/student/classes",
+        messageForTeacher: `Tài khoản ${updated.fullName} (${updated.username}) đã được Admin ${actorDisplay} ${wasEarlyUnlock ? "mở khóa sớm" : "mở khóa"} lúc ${unlockedAtText}${prevLockSummary}.`,
+        actionUrlForStudent:
+          updated.role === "TEACHER"
+            ? "/teacher"
+            : updated.role === "ADMIN"
+            ? "/admin"
+            : "/student/classes",
         actionUrlForTeacher: "/teacher/students",
         refId: `account_unlocked:${updated.id}:${minuteBucket}`,
         actorId: guard.user.id,
       });
+      if (updated.role !== "STUDENT") {
+        await notifyAllAdmins({
+          type: "ACCOUNT_UNLOCKED",
+          title: `Mở khóa tài khoản ${updated.role === "ADMIN" ? "Admin" : "Giảng viên"}: ${updated.fullName} (${updated.username})`,
+          message: `Admin ${actorDisplay} đã ${wasEarlyUnlock ? "mở khóa sớm" : "mở khóa"} tài khoản ${updated.fullName} (${updated.username}) lúc ${unlockedAtText}${prevLockSummary}.`,
+          actionUrl: `/admin/users?q=${encodeURIComponent(updated.username)}`,
+          refId: `admin_unlocked_staff:${updated.id}:${minuteBucket}`,
+          createdById: guard.user.id,
+          excludeUserIds: [guard.user.id, updated.id],
+        });
+      }
       if (updated.email) {
         await sendAccountUnlockedEmail({
           dedupKey: `account_unlocked:${updated.id}:${minuteBucket}`,
@@ -937,7 +1173,33 @@ export async function PATCH(
           fullName: updated.fullName,
           username: updated.username,
           unlockedAt: nowApprove,
+          wasEarlyUnlock,
+          previousLockedAt,
+          previousLockedUntil,
+          actorLabel: `Admin ${actorDisplay}`,
         }).catch(() => null);
+      }
+      if (updated.role === "STUDENT" && unlockNotifRes.relatedTeachers.length > 0) {
+        await Promise.allSettled(
+          unlockNotifRes.relatedTeachers
+            .filter((t) => Boolean(t.email) && t.emailNotificationsEnabled)
+            .map((teacher) =>
+              sendTeacherRelatedStudentLifecycleEmail({
+                dedupKey: `teacher_unlocked:${teacher.id}:${updated.id}:${minuteBucket}`,
+                teacherId: teacher.id,
+                teacherEmail: teacher.email,
+                teacherName: teacher.fullName,
+                studentFullName: updated.fullName,
+                studentUsername: updated.username,
+                classCodes: teacher.classCodes,
+                eventKind: "UNLOCKED",
+                startedAt: nowApprove,
+                expiresAt: previousLockedUntil,
+                reason: wasEarlyUnlock ? "Admin mở khóa sớm trước thời hạn" : null,
+                actorLabel: `Admin ${actorDisplay}`,
+              })
+            )
+        );
       }
     }
 
@@ -1033,18 +1295,70 @@ export async function DELETE(
   if (!guard.ok) return guard.response;
 
   const { id } = await context.params;
-  if (id === guard.user.id) {
-    return NextResponse.json(
-      { error: "Không thể tự xóa tài khoản Quản trị viên đang đăng nhập." },
-      { status: 400 }
-    );
-  }
 
   const body = (await request.json().catch(() => null)) as {
     reason?: unknown;
+    confirmSensitiveAdminAction?: unknown;
+    confirmTargetUsername?: unknown;
+    confirmReason?: unknown;
   } | null;
   const reason =
-    typeof body?.reason === "string" ? body.reason.trim().slice(0, 300) : null;
+    typeof body?.reason === "string"
+      ? body.reason.trim().slice(0, 300)
+      : typeof body?.confirmReason === "string"
+      ? body.confirmReason.trim().slice(0, 300)
+      : null;
+
+  const targetRow = await prisma.user.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      username: true,
+      fullName: true,
+      role: true,
+      status: true,
+      deletedAt: true,
+    },
+  });
+  if (!targetRow) {
+    return NextResponse.json(
+      { error: "Không tìm thấy tài khoản." },
+      { status: 404 }
+    );
+  }
+  if (targetRow.deletedAt) {
+    return NextResponse.json(
+      { error: "Tài khoản này đã nằm trong thùng rác trước đó." },
+      { status: 409 }
+    );
+  }
+
+  const protection = await evaluateAdminAccountAction({
+    actorId: guard.user.id,
+    target: targetRow,
+    action: "DELETE",
+    confirmSensitiveAdminAction: body?.confirmSensitiveAdminAction === true,
+    confirmTargetUsername:
+      typeof body?.confirmTargetUsername === "string"
+        ? body.confirmTargetUsername
+        : null,
+    confirmReason:
+      typeof body?.confirmReason === "string"
+        ? body.confirmReason
+        : reason,
+  });
+  if (!protection.ok) {
+    return NextResponse.json(
+      {
+        error: protection.error,
+        code: protection.code,
+        isPrimaryAdmin: protection.isPrimaryAdmin,
+        requiresAdminConfirmation: protection.requiresAdminConfirmation,
+        targetUsername: protection.targetUsername,
+      },
+      { status: protection.status }
+    );
+  }
 
   let trashed;
   try {
@@ -1066,35 +1380,52 @@ export async function DELETE(
     CACHE_TAGS.studentStatusCounts,
     CACHE_TAGS.testAccountStats,
     CACHE_TAGS.leaderboard,
-    CACHE_TAGS.homePublic
+    CACHE_TAGS.homePublic,
+    CACHE_TAGS.accessLogActions
   );
 
+  const actorDisplay = `${guard.user.fullName} (${guard.user.username})`;
   const deletedAtText = formatVietnamDateTime(trashed.deletedAt);
   const purgeAtText = formatVietnamDateTime(trashed.purgeAt);
+  const dedupMinute = trashed.deletedAt.toISOString().slice(0, 16);
 
-  await notifyStudentAndClassTeachers({
+  const trashNotifRes = await notifyStudentAndClassTeachers({
     studentId: trashed.id,
     studentName: trashed.fullName,
     studentUsername: trashed.originalUsername,
     presetClasses: trashed.classes,
     typeForStudent: "ACCOUNT_DELETED_TRASH",
     titleForStudent: "Tài khoản đã được chuyển vào thùng rác (30 ngày)",
-    messageForStudent: `Ngày xóa: ${deletedAtText}. Tự xóa vĩnh viễn: ${purgeAtText}.${
+    messageForStudent: `Ngày bắt đầu xóa: ${deletedAtText}. Ngày hết hạn tự xóa vĩnh viễn: ${purgeAtText}. Người thực hiện: Admin ${actorDisplay}.${
       trashed.reason ? ` Lý do: ${trashed.reason}.` : ""
-    } Bạn có thể liên hệ Admin khôi phục trong 30 ngày hoặc đăng ký lại bằng MSV cũ.`,
+    } Trong 30 ngày Admin có thể khôi phục nguyên vẹn toàn bộ lớp, điểm và lượt làm bài.`,
     titleForTeacher: `SV bị xóa vào thùng rác: ${trashed.fullName} (${trashed.originalUsername})`,
-    messageForTeacher: `Tài khoản ${trashed.fullName} (${trashed.originalUsername}) đã chuyển vào thùng rác ngày ${deletedAtText}, tự xóa vĩnh viễn ngày ${purgeAtText}.${
+    messageForTeacher: `Tài khoản ${trashed.fullName} (${trashed.originalUsername}) đã bị Admin ${actorDisplay} chuyển vào thùng rác ngày ${deletedAtText}, tự xóa vĩnh viễn ngày ${purgeAtText}.${
       trashed.reason ? ` Lý do: ${trashed.reason}.` : ""
     }`,
     actionUrlForStudent: "/login",
     actionUrlForTeacher: "/teacher/students",
-    refId: `account_trashed:${trashed.id}:${trashed.deletedAt.toISOString().slice(0, 16)}`,
+    refId: `account_trashed:${trashed.id}:${dedupMinute}`,
     actorId: guard.user.id,
   });
 
+  if (trashed.role !== "STUDENT") {
+    await notifyAllAdmins({
+      type: "ACCOUNT_DELETED_TRASH",
+      title: `Xóa tài khoản ${trashed.role === "ADMIN" ? "Admin" : "Giảng viên"} vào thùng rác: ${trashed.fullName} (${trashed.originalUsername})`,
+      message: `Admin ${actorDisplay} chuyển tài khoản ${trashed.fullName} (${trashed.originalUsername}) vào thùng rác ngày ${deletedAtText}, tự xóa vĩnh viễn ngày ${purgeAtText}.${
+        trashed.reason ? ` Lý do: ${trashed.reason}.` : ""
+      }`,
+      actionUrl: "/admin/users?status=TRASH",
+      refId: `admin_trashed_staff:${trashed.id}:${dedupMinute}`,
+      createdById: guard.user.id,
+      excludeUserIds: [guard.user.id, trashed.id],
+    });
+  }
+
   if (trashed.originalEmail) {
     await sendAccountDeletedEmail({
-      dedupKey: `account_deleted:${trashed.id}:${trashed.deletedAt.toISOString().slice(0, 16)}`,
+      dedupKey: `account_deleted:${trashed.id}:${dedupMinute}`,
       userId: trashed.id,
       email: trashed.originalEmail,
       fullName: trashed.fullName,
@@ -1102,16 +1433,47 @@ export async function DELETE(
       deletedAt: trashed.deletedAt,
       purgeAt: trashed.purgeAt,
       reason: trashed.reason,
+      actorLabel: `Admin ${actorDisplay}`,
     }).catch(() => null);
   }
+
+  if (trashed.role === "STUDENT" && trashNotifRes.relatedTeachers.length > 0) {
+    await Promise.allSettled(
+      trashNotifRes.relatedTeachers
+        .filter((t) => Boolean(t.email) && t.emailNotificationsEnabled)
+        .map((teacher) =>
+          sendTeacherRelatedStudentLifecycleEmail({
+            dedupKey: `teacher_trashed:${teacher.id}:${trashed.id}:${dedupMinute}`,
+            teacherId: teacher.id,
+            teacherEmail: teacher.email,
+            teacherName: teacher.fullName,
+            studentFullName: trashed.fullName,
+            studentUsername: trashed.originalUsername,
+            classCodes: teacher.classCodes,
+            eventKind: "DELETED_TRASH",
+            startedAt: trashed.deletedAt,
+            expiresAt: trashed.purgeAt,
+            durationLabel: "30 ngày trong thùng rác",
+            reason: trashed.reason,
+            actorLabel: `Admin ${actorDisplay}`,
+          })
+        )
+    );
+  }
+
+  const sensitiveTag = protection.confirmedAdminAction
+    ? protection.isPrimaryAdmin
+      ? " [Đã xác nhận rõ thao tác Admin chính]"
+      : " [Đã xác nhận rõ thao tác Admin]"
+    : "";
 
   await recordAccessLog({
     userId: guard.user.id,
     username: guard.user.username,
     action: "ADMIN_TRASH_USER",
-    detail: `Chuyển tài khoản ${trashed.originalUsername} (${trashed.fullName}, ${trashed.role}, ${trashed.attemptsCount} lượt làm) vào thùng rác 30 ngày (tự xóa: ${purgeAtText})${
-      trashed.reason ? ` — Lý do: ${trashed.reason}` : ""
-    }`,
+    detail: `Admin ${actorDisplay} chuyển tài khoản ${trashed.originalUsername} (${trashed.fullName}, ${trashed.role}, ${trashed.attemptsCount} lượt làm) vào thùng rác 30 ngày lúc ${deletedAtText} — Bắt đầu: ${deletedAtText} · Hết hạn tự xóa vĩnh viễn: ${purgeAtText}${
+      trashed.reason ? ` · Lý do: ${trashed.reason}` : ""
+    }${sensitiveTag}`,
     ...extractClientIpInfo(request),
   });
 

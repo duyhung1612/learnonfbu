@@ -207,6 +207,15 @@ export function StudentLearningResourceViewer({
         body: payload,
       })
         .then(async (res) => {
+          if (res.status === 401) {
+            sessionIdRef.current = null;
+            const revoked =
+              res.headers.get("x-auth-revoked")?.trim() || "session_revoked";
+            window.location.replace(
+              `/login?reason=${encodeURIComponent(revoked)}`
+            );
+            return;
+          }
           const data = await res.json().catch(() => null);
           if (data?.durationExceeded) {
             durationExpiredRef.current = true;
@@ -246,6 +255,14 @@ export function StudentLearningResourceViewer({
         if (cancelled) return;
 
         if (!res.ok) {
+          if (res.status === 401) {
+            const revoked =
+              res.headers.get("x-auth-revoked")?.trim() || "session_revoked";
+            window.location.replace(
+              `/login?reason=${encodeURIComponent(revoked)}`
+            );
+            return;
+          }
           setBlockedError(
             data?.error || "Không thể mở tài liệu này lúc này."
           );

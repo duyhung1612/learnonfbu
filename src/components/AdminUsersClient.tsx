@@ -79,14 +79,19 @@ export interface AdminUserRow {
   lockedAt?: string | null;
   lockedUntil?: string | null;
   lockReason?: string | null;
+  lockedById?: string | null;
+  lockedByName?: string | null;
   isLockExpired?: boolean;
   deletedAt?: string | null;
+  deletedById?: string | null;
+  deletedByName?: string | null;
   deletedReason?: string | null;
   deletedOriginalUsername?: string | null;
   deletedOriginalEmail?: string | null;
   deletedOriginalPhone?: string | null;
   purgeAt?: string | null;
   trashDaysRemaining?: number | null;
+  isPrimaryAdmin?: boolean;
   premiumBonusCoins?: number;
   adminBonusCoins?: number;
   isTestAccount?: boolean;
@@ -153,6 +158,29 @@ function formatDateTimeParts(iso: string | null | undefined): {
     }),
     full: d.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }),
   };
+}
+
+function getCurrentTimeMs(): number {
+  return new Date().getTime();
+}
+
+function toVietnamDateTimeLocalValue(date: Date): string {
+  const vnMs = date.getTime() + 7 * 60 * 60 * 1000;
+  const d = new Date(vnMs);
+  const yyyy = d.getUTCFullYear();
+  const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(d.getUTCDate()).padStart(2, "0");
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const min = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
+}
+
+function parseVietnamDateTimeLocalToIso(value: string): string | null {
+  const trimmed = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(trimmed)) return null;
+  const parsed = new Date(`${trimmed}:00+07:00`);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString();
 }
 
 export interface PasswordResetRequestLog {
@@ -412,9 +440,12 @@ export function AdminUsersClient(props: {
   const [editIsPremium, setEditIsPremium] = useState(false);
   const [editPremiumMode, setEditPremiumMode] = useState<"KEEP" | "DAYS" | "PERMANENT">("KEEP");
   const [editPremiumDays, setEditPremiumDays] = useState("30");
-  const [editLockMode, setEditLockMode] = useState<"KEEP" | "DAYS" | "PERMANENT">("KEEP");
+  const [editLockMode, setEditLockMode] = useState<"KEEP" | "DAYS" | "HOURS" | "PERMANENT">("KEEP");
   const [editLockDays, setEditLockDays] = useState("3");
   const [editLockReason, setEditLockReason] = useState("");
+  const [editConfirmAdminChecked, setEditConfirmAdminChecked] = useState(false);
+  const [editConfirmAdminUsername, setEditConfirmAdminUsername] = useState("");
+  const [editConfirmAdminReason, setEditConfirmAdminReason] = useState("");
   const [editIsTestAccount, setEditIsTestAccount] = useState(false);
   const [editClassIds, setEditClassIds] = useState<string[]>([]);
   const [editCustomPassword, setEditCustomPassword] = useState("");
@@ -427,11 +458,17 @@ export function AdminUsersClient(props: {
   const [premiumModalDays, setPremiumModalDays] = useState("30");
 
   const [lockModalUser, setLockModalUser] = useState<AdminUserRow | null>(null);
-  const [lockModalMode, setLockModalMode] = useState<"DAYS" | "PERMANENT">("DAYS");
+  const [lockModalMode, setLockModalMode] = useState<"DURATION" | "UNTIL" | "PERMANENT">("DURATION");
+  const [lockModalUnit, setLockModalUnit] = useState<"MINUTES" | "HOURS" | "DAYS">("DAYS");
   const [lockModalDays, setLockModalDays] = useState("3");
+  const [lockModalUntil, setLockModalUntil] = useState("");
   const [lockModalReason, setLockModalReason] = useState("");
+  const [lockConfirmAdminChecked, setLockConfirmAdminChecked] = useState(false);
+  const [lockConfirmAdminUsername, setLockConfirmAdminUsername] = useState("");
 
   const [deleteReason, setDeleteReason] = useState("");
+  const [deleteConfirmAdminChecked, setDeleteConfirmAdminChecked] = useState(false);
+  const [deleteConfirmAdminUsername, setDeleteConfirmAdminUsername] = useState("");
 
   const [cancelResetConfirm, setCancelResetConfirm] =
     useState<PasswordResetRequestLog | null>(null);
@@ -966,30 +1003,96 @@ export function AdminUsersClient(props: {
 
   function openLockModal(user: AdminUserRow) {
     setLockModalUser(user);
-    setLockModalMode("DAYS");
+    setLockModalMode("DURATION");
+    setLockModalUnit("DAYS");
     setLockModalDays("3");
-    setLockModalReason("");
+    setLockModalUntil(
+      toVietnamDateTimeLocalValue(new Date(getCurrentTimeMs() + 24 * 60 * 60 * 1000))
+    );
+    setLockModalReason(user.lockReason || "");
+    setLockConfirmAdminChecked(false);
+    setLockConfirmAdminUsername("");
+  }
+
+  function openDeleteModal(user: AdminUserRow) {
+    setDeleteReason("");
+    setDeleteConfirmAdminChecked(false);
+    setDeleteConfirmAdminUsername("");
+    setDeleteConfirmUser(user);
   }
 
   async function handleConfirmLock(user: AdminUserRow) {
-    const parsedDays = Math.floor(Number(lockModalDays));
+    const isAdminTarget = user.role === "ADMIN";
+    const parsedAmount = Math.floor(Number(lockModalDays));
+    const maxByUnit =
+      lockModalUnit === "MINUTES"
+        ? 5256000
+        : lockModalUnit === "HOURS"
+        ? 87600
+        : 3650;
+
     if (
-      lockModalMode === "DAYS" &&
-      (!Number.isFinite(parsedDays) || parsedDays < 1 || parsedDays > 3650)
+      lockModalMode === "DURATION" &&
+      (!Number.isFinite(parsedAmount) || parsedAmount < 1 || parsedAmount > maxByUnit)
     ) {
-      showToast("Vui lòng nhập số ngày khóa từ 1 đến 3650.", "err");
+      showToast(
+        `Vui lòng nhập thời lượng khóa hợp lệ (từ 1 đến ${maxByUnit.toLocaleString("vi-VN")}).`,
+        "err"
+      );
       return;
     }
+
+    let parsedUntilIso: string | null = null;
+    if (lockModalMode === "UNTIL") {
+      parsedUntilIso = parseVietnamDateTimeLocalToIso(lockModalUntil);
+      if (!parsedUntilIso || new Date(parsedUntilIso).getTime() <= getCurrentTimeMs() + 30_000) {
+        showToast("Vui lòng chọn thời điểm mở khóa hợp lệ ở tương lai.", "err");
+        return;
+      }
+    }
+
+    const cleanReason = lockModalReason.trim();
+    if (isAdminTarget) {
+      if (
+        !lockConfirmAdminChecked ||
+        lockConfirmAdminUsername.trim().toUpperCase() !== user.username.trim().toUpperCase() ||
+        cleanReason.length < 5
+      ) {
+        showToast(
+          `Vui lòng xác nhận rõ, nhập đúng mã "${user.username}" và lý do (tối thiểu 5 ký tự) trước khi khóa tài khoản Admin.`,
+          "err"
+        );
+        return;
+      }
+    }
+
     setLockModalUser(null);
     await runUserAction(user.id, async () => {
+      const lockPayload: Record<string, unknown> = {
+        status: "LOCKED",
+        lockReason: cleanReason || undefined,
+      };
+      if (lockModalMode === "PERMANENT") {
+        lockPayload.lockPermanent = true;
+      } else if (lockModalMode === "UNTIL" && parsedUntilIso) {
+        lockPayload.lockedUntil = parsedUntilIso;
+      } else if (lockModalUnit === "MINUTES") {
+        lockPayload.lockDurationMinutes = parsedAmount;
+      } else if (lockModalUnit === "HOURS") {
+        lockPayload.lockDurationHours = parsedAmount;
+      } else {
+        lockPayload.lockDurationDays = parsedAmount;
+      }
+      if (isAdminTarget) {
+        lockPayload.confirmSensitiveAdminAction = true;
+        lockPayload.confirmTargetUsername = lockConfirmAdminUsername.trim();
+        lockPayload.confirmReason = cleanReason;
+      }
+
       const res = await fetch(`/api/admin/users/${user.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status: "LOCKED",
-          lockDurationDays: lockModalMode === "DAYS" ? parsedDays : null,
-          lockReason: lockModalReason.trim() || undefined,
-        }),
+        body: JSON.stringify(lockPayload),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -998,10 +1101,18 @@ export function AdminUsersClient(props: {
         showToast(msg, "err");
         return;
       }
+      const unitLabel =
+        lockModalUnit === "MINUTES"
+          ? "phút"
+          : lockModalUnit === "HOURS"
+          ? "giờ"
+          : "ngày";
       const okMsg =
-        lockModalMode === "DAYS"
-          ? `Đã khóa tài khoản ${user.username} trong ${parsedDays} ngày.`
-          : `Đã khóa vĩnh viễn tài khoản ${user.username}.`;
+        lockModalMode === "PERMANENT"
+          ? `Đã khóa vĩnh viễn tài khoản ${user.username} và đăng xuất phiên hiện tại ngay lập tức.`
+          : lockModalMode === "UNTIL" && parsedUntilIso
+          ? `Đã khóa tài khoản ${user.username} đến ${new Date(parsedUntilIso).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })} và đăng xuất phiên hiện tại ngay lập tức.`
+          : `Đã khóa tài khoản ${user.username} trong ${parsedAmount} ${unitLabel} và đăng xuất phiên hiện tại ngay lập tức.`;
       setBanner({ type: "ok", text: okMsg });
       showToast(okMsg, "ok");
       await refreshUsers();
@@ -1009,10 +1120,13 @@ export function AdminUsersClient(props: {
   }
 
   async function handleToggleLock(user: AdminUserRow) {
-    if (user.status === "ACTIVE") {
+    if (user.status !== "LOCKED") {
       openLockModal(user);
       return;
     }
+    const isEarly = Boolean(
+      user.lockedUntil && new Date(user.lockedUntil).getTime() > getCurrentTimeMs()
+    );
     await runUserAction(user.id, async () => {
       const res = await fetch(`/api/admin/users/${user.id}`, {
         method: "PATCH",
@@ -1026,7 +1140,9 @@ export function AdminUsersClient(props: {
         showToast(msg, "err");
         return;
       }
-      const okMsg = `Đã mở khóa tài khoản ${user.username}.`;
+      const okMsg = isEarly
+        ? `Đã mở khóa sớm tài khoản ${user.username} (giữ nguyên toàn bộ lớp, điểm và lượt làm bài).`
+        : `Đã mở khóa tài khoản ${user.username} (giữ nguyên toàn bộ lớp, điểm và lượt làm bài).`;
       setBanner({ type: "ok", text: okMsg });
       showToast(okMsg, "ok");
       await refreshUsers();
@@ -1176,6 +1292,9 @@ export function AdminUsersClient(props: {
     setEditLockMode("KEEP");
     setEditLockDays("3");
     setEditLockReason(user.lockReason || "");
+    setEditConfirmAdminChecked(false);
+    setEditConfirmAdminUsername("");
+    setEditConfirmAdminReason("");
     setEditIsTestAccount(Boolean(user.isTestAccount));
     setEditClassIds(user.enrollments.map((e) => e.class.id));
     setEditCustomPassword("");
@@ -1214,6 +1333,33 @@ export function AdminUsersClient(props: {
       return;
     }
 
+    const requiresSensitiveEditAdminConfirm =
+      editUser.role === "ADMIN" &&
+      editUser.id !== props.currentAdminId &&
+      (editStatus === "LOCKED" || editRole !== "ADMIN");
+
+    const effectiveAdminConfirmReason = (
+      editConfirmAdminReason.trim() || editLockReason.trim()
+    ).trim();
+
+    if (requiresSensitiveEditAdminConfirm) {
+      if (
+        !editConfirmAdminChecked ||
+        editConfirmAdminUsername.trim().toUpperCase() !==
+          editUser.username.trim().toUpperCase() ||
+        effectiveAdminConfirmReason.length < 5
+      ) {
+        setEditError(
+          `Đây là tài khoản ${
+            editUser.isPrimaryAdmin ? "Admin chính" : "Quản trị viên"
+          }. Vui lòng tích xác nhận, nhập đúng mã "${
+            editUser.username
+          }" và ghi lý do (tối thiểu 5 ký tự) trước khi khóa hoặc đổi vai trò.`
+        );
+        return;
+      }
+    }
+
     setEditError("");
     setEditSaving(true);
     try {
@@ -1238,15 +1384,31 @@ export function AdminUsersClient(props: {
               }
             : {}),
           ...(editStatus === "LOCKED" && editLockMode !== "KEEP"
-            ? {
-                lockDurationDays:
-                  editLockMode === "DAYS"
-                    ? Math.max(1, Math.min(3650, Math.floor(Number(editLockDays) || 3)))
-                    : null,
-              }
+            ? editLockMode === "PERMANENT"
+              ? { lockPermanent: true }
+              : editLockMode === "HOURS"
+              ? {
+                  lockDurationHours: Math.max(
+                    1,
+                    Math.min(87600, Math.floor(Number(editLockDays) || 24))
+                  ),
+                }
+              : {
+                  lockDurationDays: Math.max(
+                    1,
+                    Math.min(3650, Math.floor(Number(editLockDays) || 3))
+                  ),
+                }
             : {}),
           ...(editStatus === "LOCKED" && editLockReason.trim()
             ? { lockReason: editLockReason.trim() }
+            : {}),
+          ...(requiresSensitiveEditAdminConfirm
+            ? {
+                confirmSensitiveAdminAction: true,
+                confirmTargetUsername: editConfirmAdminUsername.trim(),
+                confirmReason: effectiveAdminConfirmReason,
+              }
             : {}),
           isTestAccount: editRole === "STUDENT" ? editIsTestAccount : false,
           ...(editRole === "STUDENT" ? { classIds: editClassIds } : {}),
@@ -1412,13 +1574,39 @@ export function AdminUsersClient(props: {
 
   async function handleDeleteUser(user: AdminUserRow) {
     const reasonText = deleteReason.trim();
+    const isAdminTarget = user.role === "ADMIN";
+    if (isAdminTarget) {
+      if (
+        !deleteConfirmAdminChecked ||
+        deleteConfirmAdminUsername.trim().toUpperCase() !==
+          user.username.trim().toUpperCase() ||
+        reasonText.length < 5
+      ) {
+        showToast(
+          `Vui lòng tích xác nhận, nhập đúng mã "${user.username}" và lý do (tối thiểu 5 ký tự) trước khi xóa tài khoản Admin.`,
+          "err"
+        );
+        return;
+      }
+    }
     setDeleteConfirmUser(null);
     setDeleteReason("");
+    setDeleteConfirmAdminChecked(false);
+    setDeleteConfirmAdminUsername("");
     await runUserAction(user.id, async () => {
       const res = await fetch(`/api/admin/users/${user.id}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason: reasonText || undefined }),
+        body: JSON.stringify({
+          reason: reasonText || undefined,
+          ...(isAdminTarget
+            ? {
+                confirmSensitiveAdminAction: true,
+                confirmTargetUsername: deleteConfirmAdminUsername.trim(),
+                confirmReason: reasonText,
+              }
+            : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -1427,6 +1615,10 @@ export function AdminUsersClient(props: {
         showToast(msg, "err");
         return;
       }
+      // Gỡ ngay khỏi danh sách hiện tại trên màn hình để Admin thấy phản hồi tức thì
+      setUsers((prev) => prev.filter((row) => row.id !== user.id));
+      setPendingUsers((prev) => prev.filter((row) => row.id !== user.id));
+      setTrashCount((prev) => prev + 1);
       const okMsg =
         data.message || `Đã chuyển tài khoản ${user.username} vào thùng rác 30 ngày.`;
       setBanner({ type: "ok", text: okMsg });
@@ -1684,18 +1876,34 @@ export function AdminUsersClient(props: {
   }
 
   function renderRoleBadge(u: AdminUserRow) {
+    const isSelfAdmin = u.id === props.currentAdminId;
     const roleTone =
       u.role === "ADMIN"
-        ? "border-indigo-200/80 bg-indigo-50 text-indigo-700"
+        ? u.isPrimaryAdmin
+          ? "border-amber-300 bg-amber-50 text-amber-900"
+          : "border-indigo-200/80 bg-indigo-50 text-indigo-700"
         : u.role === "TEACHER"
         ? "border-blue-200/80 bg-blue-50 text-blue-700"
         : "border-slate-200/80 bg-slate-100 text-slate-700";
     return (
-      <span
-        className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold leading-none whitespace-nowrap ${roleTone}`}
-      >
-        {ROLE_LABEL[u.role]}
-      </span>
+      <div className="flex flex-col items-center gap-0.5">
+        <span
+          title={
+            u.isPrimaryAdmin
+              ? "Tài khoản Admin chính được bảo vệ đặc biệt"
+              : undefined
+          }
+          className={`inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold leading-none whitespace-nowrap ${roleTone}`}
+        >
+          {u.isPrimaryAdmin && <ShieldCheck className="h-2.5 w-2.5 shrink-0" />}
+          <span>{u.isPrimaryAdmin ? "Admin chính" : ROLE_LABEL[u.role]}</span>
+        </span>
+        {isSelfAdmin && (
+          <span className="text-[9px] font-semibold leading-none text-blue-700 whitespace-nowrap">
+            Đang đăng nhập
+          </span>
+        )}
+      </div>
     );
   }
 
@@ -1737,9 +1945,16 @@ export function AdminUsersClient(props: {
   function renderStatusBadge(u: AdminUserRow) {
     if (u.deletedAt) {
       const daysLeft = u.trashDaysRemaining ?? 0;
-      const purgeTitle = u.purgeAt
-        ? `Tự xóa vĩnh viễn: ${new Date(u.purgeAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}${u.deletedReason ? ` · Lý do: ${u.deletedReason}` : ""}`
-        : undefined;
+      const purgeTitle = [
+        `Ngày xóa: ${new Date(u.deletedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`,
+        u.purgeAt
+          ? `Tự xóa vĩnh viễn: ${new Date(u.purgeAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`
+          : null,
+        u.deletedByName ? `Admin xóa: ${u.deletedByName}` : null,
+        u.deletedReason ? `Lý do: ${u.deletedReason}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
       return (
         <div className="flex flex-col items-center gap-0.5">
           <span
@@ -1748,7 +1963,10 @@ export function AdminUsersClient(props: {
           >
             Thùng rác
           </span>
-          <span className="text-[9px] font-medium leading-none text-rose-700 whitespace-nowrap">
+          <span
+            title={purgeTitle}
+            className="text-[9px] font-medium leading-none text-rose-700 whitespace-nowrap"
+          >
             Còn {daysLeft} ngày
           </span>
         </div>
@@ -1769,17 +1987,24 @@ export function AdminUsersClient(props: {
       );
     }
     const lockUntilShort = u.lockedUntil
-      ? new Date(u.lockedUntil).toLocaleDateString("vi-VN", {
+      ? new Date(u.lockedUntil).toLocaleString("vi-VN", {
           day: "2-digit",
           month: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
           timeZone: "Asia/Ho_Chi_Minh",
         })
       : null;
     const lockTitle = [
-      u.lockReason ? `Lý do: ${u.lockReason}` : null,
+      u.lockedAt
+        ? `Bắt đầu khóa: ${new Date(u.lockedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`
+        : null,
       u.lockedUntil
-        ? `Mở khóa: ${new Date(u.lockedUntil).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`
+        ? `Hết hạn khóa: ${new Date(u.lockedUntil).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" })}`
         : "Khóa vĩnh viễn",
+      u.lockedByName ? `Admin khóa: ${u.lockedByName}` : null,
+      u.lockReason ? `Lý do: ${u.lockReason}` : null,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -1791,9 +2016,12 @@ export function AdminUsersClient(props: {
         >
           Đã khóa
         </span>
-        <span className="text-[9px] font-medium leading-none text-red-700 whitespace-nowrap">
+        <span
+          title={lockTitle || undefined}
+          className="text-[9px] font-medium leading-none text-red-700 whitespace-nowrap"
+        >
           {u.isLockExpired
-            ? "Đã hết hạn"
+            ? "Đang tự mở"
             : lockUntilShort
             ? `Đến ${lockUntilShort}`
             : "Vĩnh viễn"}
@@ -3538,37 +3766,58 @@ export function AdminUsersClient(props: {
                           )}
                         </td>
 
-                        {/* 8. Tạo / Duyệt (hai dòng nhỏ rõ nhãn) */}
+                        {/* 8. Tạo / Duyệt hoặc Xóa / Hạn thùng rác */}
                         <td
                           className="py-2 px-1.5 align-middle"
-                          title={`Ngày tạo: ${requestedParts?.full || "—"} | Ngày duyệt: ${
-                            u.status === "PENDING"
-                              ? "Chờ duyệt"
-                              : approvedParts?.full || "Tạo trực tiếp"
-                          }`}
+                          title={
+                            u.deletedAt
+                              ? `Ngày xóa: ${formatDateTimeParts(u.deletedAt)?.full || "—"} | Tự xóa vĩnh viễn: ${formatDateTimeParts(u.purgeAt)?.full || "—"}${u.deletedByName ? ` | Admin: ${u.deletedByName}` : ""}`
+                              : `Ngày tạo: ${requestedParts?.full || "—"} | Ngày duyệt: ${
+                                  u.status === "PENDING"
+                                    ? "Chờ duyệt"
+                                    : approvedParts?.full || "Tạo trực tiếp"
+                                }`
+                          }
                         >
-                          <div className="space-y-0.5 text-[10px] xl:text-[10.5px] leading-tight">
-                            <div className="flex items-center gap-1 whitespace-nowrap">
-                              <span className="text-slate-400">Tạo:</span>
-                              <span className="font-medium tabular-nums text-slate-700">
-                                {requestedParts?.date || "—"}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1 whitespace-nowrap">
-                              <span className="text-slate-400">Duyệt:</span>
-                              {u.status === "PENDING" ? (
-                                <span className="font-semibold text-amber-700">
-                                  Chờ duyệt
+                          {u.deletedAt ? (
+                            <div className="space-y-0.5 text-[10px] xl:text-[10.5px] leading-tight">
+                              <div className="flex items-center gap-1 whitespace-nowrap">
+                                <span className="text-slate-400">Xóa:</span>
+                                <span className="font-medium tabular-nums text-rose-700">
+                                  {formatDateTimeParts(u.deletedAt)?.date || "—"}
                                 </span>
-                              ) : approvedParts ? (
-                                <span className="font-medium tabular-nums text-emerald-700">
-                                  {approvedParts.date}
+                              </div>
+                              <div className="flex items-center gap-1 whitespace-nowrap">
+                                <span className="text-slate-400">Hạn:</span>
+                                <span className="font-semibold tabular-nums text-rose-800">
+                                  {formatDateTimeParts(u.purgeAt)?.date || "—"}
                                 </span>
-                              ) : (
-                                <span className="text-slate-500">Trực tiếp</span>
-                              )}
+                              </div>
                             </div>
-                          </div>
+                          ) : (
+                            <div className="space-y-0.5 text-[10px] xl:text-[10.5px] leading-tight">
+                              <div className="flex items-center gap-1 whitespace-nowrap">
+                                <span className="text-slate-400">Tạo:</span>
+                                <span className="font-medium tabular-nums text-slate-700">
+                                  {requestedParts?.date || "—"}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1 whitespace-nowrap">
+                                <span className="text-slate-400">Duyệt:</span>
+                                {u.status === "PENDING" ? (
+                                  <span className="font-semibold text-amber-700">
+                                    Chờ duyệt
+                                  </span>
+                                ) : approvedParts ? (
+                                  <span className="font-medium tabular-nums text-emerald-700">
+                                    {approvedParts.date}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-500">Trực tiếp</span>
+                                )}
+                              </div>
+                            </div>
+                          )}
                         </td>
 
                         {/* 9. Trạng thái (căn giữa, 1 hàng) */}
@@ -3810,6 +4059,50 @@ export function AdminUsersClient(props: {
                           )}
                         </div>
                       </div>
+
+                      {u.deletedAt && (
+                        <div className="rounded-lg border border-rose-200 bg-rose-50/80 px-2.5 py-1.5 text-[11px] text-rose-900 space-y-0.5">
+                          <div>
+                            Xóa:{" "}
+                            <strong className="tabular-nums">
+                              {formatDateTimeParts(u.deletedAt)?.full || "—"}
+                            </strong>
+                            {" · "}Tự xóa:{" "}
+                            <strong className="tabular-nums">
+                              {formatDateTimeParts(u.purgeAt)?.date || "—"}
+                            </strong>
+                          </div>
+                          {u.deletedByName && (
+                            <div>Admin xóa: <strong>{u.deletedByName}</strong></div>
+                          )}
+                          {u.deletedReason && (
+                            <div className="break-words">Lý do: {u.deletedReason}</div>
+                          )}
+                        </div>
+                      )}
+
+                      {!u.deletedAt && u.status === "LOCKED" && (
+                        <div className="rounded-lg border border-red-200 bg-red-50/80 px-2.5 py-1.5 text-[11px] text-red-900 space-y-0.5">
+                          <div>
+                            Khóa:{" "}
+                            <strong className="tabular-nums">
+                              {formatDateTimeParts(u.lockedAt)?.full || "—"}
+                            </strong>
+                            {" · "}Hạn:{" "}
+                            <strong className="tabular-nums">
+                              {u.lockedUntil
+                                ? formatDateTimeParts(u.lockedUntil)?.full || "—"
+                                : "Vĩnh viễn"}
+                            </strong>
+                          </div>
+                          {u.lockedByName && (
+                            <div>Admin khóa: <strong>{u.lockedByName}</strong></div>
+                          )}
+                          {u.lockReason && (
+                            <div className="break-words">Lý do: {u.lockReason}</div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
                     <div className="pt-0.5">{renderUserActions(u, true)}</div>
@@ -3904,29 +4197,33 @@ export function AdminUsersClient(props: {
         onClose={() => {
           setDeleteConfirmUser(null);
           setDeleteReason("");
+          setDeleteConfirmAdminChecked(false);
+          setDeleteConfirmAdminUsername("");
         }}
         maxWidthClass="max-w-md"
         panelClassName="p-6 border-red-200"
       >
         {deleteConfirmUser && (
-          <>
+          <div data-testid="delete-user-modal" className="space-y-3.5">
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-base font-bold text-red-700 flex items-center gap-2">
                 <Trash2 className="h-4 w-4 shrink-0" />
-                Chuyển tài khoản vào thùng rác (30 ngày)
+                Xóa tài khoản vào thùng rác (30 ngày)
               </h3>
               <button
                 type="button"
                 onClick={() => {
                   setDeleteConfirmUser(null);
                   setDeleteReason("");
+                  setDeleteConfirmAdminChecked(false);
+                  setDeleteConfirmAdminUsername("");
                 }}
                 className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <p className="mt-2 text-xs leading-relaxed text-slate-700">
+            <p className="text-xs leading-relaxed text-slate-700">
               Tài khoản{" "}
               <strong>
                 {masked
@@ -3938,30 +4235,78 @@ export function AdminUsersClient(props: {
                   : deleteConfirmUser.username}
                 )
               </strong>{" "}
-              sẽ được đưa vào thùng rác trong <strong>30 ngày</strong> (giữ lại{" "}
-              <strong>{deleteConfirmUser._count.attempts} lượt làm bài</strong> và
-              lớp học để Admin có thể khôi phục). Sau 30 ngày hệ thống mới tự xóa
-              vĩnh viễn. Sinh viên vẫn có thể đăng ký lại bằng MSV cũ ngay.
+              sẽ <strong>mất khỏi danh sách ngay</strong>, <strong>bị đăng xuất &amp; chặn ngay</strong>, và lưu trong thùng rác <strong>30 ngày</strong> (giữ nguyên lớp học, điểm số và <strong>{deleteConfirmUser._count.attempts} lượt làm bài</strong> để khôi phục như chưa xóa). Sau 30 ngày hệ thống tự xóa vĩnh viễn.
             </p>
-            <div className="mt-3">
+
+            {deleteConfirmUser.role === "ADMIN" && (
+              <div
+                data-testid="delete-admin-protection-box"
+                className="space-y-2.5 rounded-xl border-2 border-red-300 bg-red-50 p-3 text-xs text-red-900"
+              >
+                <div className="flex items-center gap-1.5 font-extrabold text-red-800">
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>
+                    {deleteConfirmUser.isPrimaryAdmin
+                      ? "Cảnh báo: Đây là tài khoản Admin chính!"
+                      : "Cảnh báo: Đây là tài khoản Quản trị viên!"}
+                  </span>
+                </div>
+                <p className="text-[11px] leading-relaxed">
+                  Để tránh xóa nhầm, vui lòng xác nhận rõ bằng cách tích chọn, nhập chính xác mã tài khoản{" "}
+                  <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold text-red-800">
+                    {deleteConfirmUser.username}
+                  </code>{" "}
+                  và ghi rõ lý do (tối thiểu 5 ký tự).
+                </p>
+                <label className="flex cursor-pointer items-start gap-2 text-[11px] font-semibold">
+                  <input
+                    type="checkbox"
+                    data-testid="delete-admin-confirm-checkbox"
+                    checked={deleteConfirmAdminChecked}
+                    onChange={(e) => setDeleteConfirmAdminChecked(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-red-400 text-red-600"
+                  />
+                  <span>
+                    Tôi xác nhận rõ muốn chuyển tài khoản{" "}
+                    {deleteConfirmUser.isPrimaryAdmin ? "Admin chính" : "Admin"} này vào thùng rác.
+                  </span>
+                </label>
+                <input
+                  type="text"
+                  data-testid="delete-admin-confirm-username"
+                  value={deleteConfirmAdminUsername}
+                  onChange={(e) => setDeleteConfirmAdminUsername(e.target.value)}
+                  placeholder={`Nhập lại chính xác: ${deleteConfirmUser.username}`}
+                  className="w-full rounded-lg border border-red-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-red-600"
+                />
+              </div>
+            )}
+
+            <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Lý do xóa (tùy chọn, sẽ gửi Gmail cho sinh viên)
+                Lý do xóa{" "}
+                {deleteConfirmUser.role === "ADMIN"
+                  ? "(bắt buộc, tối thiểu 5 ký tự)"
+                  : "(tùy chọn, sẽ gửi Gmail & báo giảng viên liên quan)"}
               </label>
               <input
                 type="text"
+                data-testid="delete-user-reason-input"
                 maxLength={300}
                 value={deleteReason}
                 onChange={(e) => setDeleteReason(e.target.value)}
-                placeholder="VD: Theo yêu cầu của sinh viên..."
+                placeholder="VD: Theo yêu cầu hoặc tài khoản tạo nhầm..."
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-red-500"
               />
             </div>
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => {
                   setDeleteConfirmUser(null);
                   setDeleteReason("");
+                  setDeleteConfirmAdminChecked(false);
+                  setDeleteConfirmAdminUsername("");
                 }}
                 className="whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
@@ -3970,16 +4315,23 @@ export function AdminUsersClient(props: {
               <button
                 type="button"
                 data-testid="confirm-trash-user-btn"
-                disabled={busyUserId === deleteConfirmUser.id}
+                disabled={
+                  busyUserId === deleteConfirmUser.id ||
+                  (deleteConfirmUser.role === "ADMIN" &&
+                    (!deleteConfirmAdminChecked ||
+                      deleteConfirmAdminUsername.trim().toUpperCase() !==
+                        deleteConfirmUser.username.trim().toUpperCase() ||
+                      deleteReason.trim().length < 5))
+                }
                 onClick={() => void handleDeleteUser(deleteConfirmUser)}
                 className="whitespace-nowrap rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
               >
                 {busyUserId === deleteConfirmUser.id
                   ? "Đang chuyển..."
-                  : "Chuyển vào thùng rác"}
+                  : "Xác nhận xóa vào thùng rác"}
               </button>
             </div>
-          </>
+          </div>
         )}
       </AnimatedModal>
 
@@ -4108,20 +4460,25 @@ export function AdminUsersClient(props: {
         )}
       </AnimatedModal>
 
-      {/* Modal Khóa tài khoản theo thời gian */}
+      {/* Modal Khóa tài khoản theo thời gian hoặc vĩnh viễn */}
       <AnimatedModal
         open={Boolean(lockModalUser)}
         onClose={() => setLockModalUser(null)}
         maxWidthClass="max-w-md"
-        panelClassName="p-6 border-amber-200"
+        panelClassName="p-6 border-red-200"
       >
         {lockModalUser && (
           <div data-testid="lock-modal" className="space-y-4">
             <div className="flex items-start justify-between gap-2">
-              <h3 className="text-base font-bold text-red-700 flex items-center gap-2">
-                <Lock className="h-4 w-4 shrink-0" />
-                Khóa tài khoản: {lockModalUser.username}
-              </h3>
+              <div>
+                <h3 className="text-base font-bold text-red-700 flex items-center gap-2">
+                  <Lock className="h-4 w-4 shrink-0" />
+                  Khóa tài khoản: {lockModalUser.username}
+                </h3>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Bấm Khóa là tài khoản bị đăng xuất/chặn ngay; giữ nguyên toàn bộ lớp, điểm và lượt làm bài.
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setLockModalUser(null)}
@@ -4130,22 +4487,37 @@ export function AdminUsersClient(props: {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+
+            <div className="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
-                onClick={() => setLockModalMode("DAYS")}
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                  lockModalMode === "DAYS"
+                data-testid="lock-mode-duration"
+                onClick={() => setLockModalMode("DURATION")}
+                className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
+                  lockModalMode === "DURATION"
                     ? "border-red-500 bg-red-50 text-red-800"
                     : "border-slate-200 text-slate-700 hover:bg-slate-50"
                 }`}
               >
-                Theo số ngày
+                Theo thời lượng
               </button>
               <button
                 type="button"
+                data-testid="lock-mode-until"
+                onClick={() => setLockModalMode("UNTIL")}
+                className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
+                  lockModalMode === "UNTIL"
+                    ? "border-red-500 bg-red-50 text-red-800"
+                    : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                Chọn ngày giờ
+              </button>
+              <button
+                type="button"
+                data-testid="lock-mode-permanent"
                 onClick={() => setLockModalMode("PERMANENT")}
-                className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+                className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
                   lockModalMode === "PERMANENT"
                     ? "border-red-500 bg-red-50 text-red-800"
                     : "border-slate-200 text-slate-700 hover:bg-slate-50"
@@ -4154,41 +4526,145 @@ export function AdminUsersClient(props: {
                 Vĩnh viễn
               </button>
             </div>
-            {lockModalMode === "DAYS" && (
-              <div className="space-y-2">
+
+            {lockModalMode === "DURATION" && (
+              <div className="space-y-2.5">
                 <div className="flex flex-wrap gap-1.5">
-                  {[1, 3, 7, 30].map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setLockModalDays(String(d))}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
-                        lockModalDays === String(d)
-                          ? "border-red-500 bg-red-100 text-red-800"
-                          : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                      }`}
-                    >
-                      {d} ngày
-                    </button>
-                  ))}
+                  {[
+                    { label: "1 giờ", unit: "HOURS" as const, val: "1" },
+                    { label: "6 giờ", unit: "HOURS" as const, val: "6" },
+                    { label: "1 ngày", unit: "DAYS" as const, val: "1" },
+                    { label: "3 ngày", unit: "DAYS" as const, val: "3" },
+                    { label: "7 ngày", unit: "DAYS" as const, val: "7" },
+                    { label: "30 ngày", unit: "DAYS" as const, val: "30" },
+                  ].map((preset) => {
+                    const active =
+                      lockModalUnit === preset.unit &&
+                      lockModalDays === preset.val;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => {
+                          setLockModalUnit(preset.unit);
+                          setLockModalDays(preset.val);
+                        }}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                          active
+                            ? "border-red-500 bg-red-100 text-red-800"
+                            : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
                 </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    data-testid="lock-duration-amount-input"
+                    min={1}
+                    max={
+                      lockModalUnit === "MINUTES"
+                        ? 5256000
+                        : lockModalUnit === "HOURS"
+                        ? 87600
+                        : 3650
+                    }
+                    value={lockModalDays}
+                    onChange={(e) => setLockModalDays(e.target.value)}
+                    className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-red-500"
+                    placeholder="Nhập thời lượng"
+                  />
+                  <select
+                    aria-label="Đơn vị thời gian khóa"
+                    data-testid="lock-duration-unit-select"
+                    value={lockModalUnit}
+                    onChange={(e) =>
+                      setLockModalUnit(
+                        e.target.value as "MINUTES" | "HOURS" | "DAYS"
+                      )
+                    }
+                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-red-500"
+                  >
+                    <option value="MINUTES">Phút</option>
+                    <option value="HOURS">Giờ</option>
+                    <option value="DAYS">Ngày</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            {lockModalMode === "UNTIL" && (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Mở khóa tự động vào thời điểm (giờ Việt Nam)
+                </label>
                 <input
-                  type="number"
-                  min={1}
-                  max={3650}
-                  value={lockModalDays}
-                  onChange={(e) => setLockModalDays(e.target.value)}
+                  type="datetime-local"
+                  data-testid="lock-until-datetime-input"
+                  value={lockModalUntil}
+                  onChange={(e) => setLockModalUntil(e.target.value)}
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-red-500"
-                  placeholder="Số ngày khóa (1 - 3650)"
                 />
               </div>
             )}
+
+            {lockModalUser.role === "ADMIN" && (
+              <div
+                data-testid="lock-admin-protection-box"
+                className="space-y-2 rounded-xl border-2 border-red-300 bg-red-50 p-3 text-xs text-red-900"
+              >
+                <div className="flex items-center gap-1.5 font-extrabold text-red-800">
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>
+                    {lockModalUser.isPrimaryAdmin
+                      ? "Cảnh báo: Đây là tài khoản Admin chính!"
+                      : "Cảnh báo: Đây là tài khoản Quản trị viên!"}
+                  </span>
+                </div>
+                <p className="text-[11px] leading-relaxed">
+                  Để tránh khóa nhầm, vui lòng tích xác nhận, nhập chính xác mã{" "}
+                  <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold text-red-800">
+                    {lockModalUser.username}
+                  </code>{" "}
+                  và ghi rõ lý do (tối thiểu 5 ký tự).
+                </p>
+                <label className="flex cursor-pointer items-start gap-2 text-[11px] font-semibold">
+                  <input
+                    type="checkbox"
+                    data-testid="lock-admin-confirm-checkbox"
+                    checked={lockConfirmAdminChecked}
+                    onChange={(e) => setLockConfirmAdminChecked(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-red-400 text-red-600"
+                  />
+                  <span>
+                    Tôi xác nhận rõ muốn khóa tài khoản{" "}
+                    {lockModalUser.isPrimaryAdmin ? "Admin chính" : "Admin"} này.
+                  </span>
+                </label>
+                <input
+                  type="text"
+                  data-testid="lock-admin-confirm-username"
+                  value={lockConfirmAdminUsername}
+                  onChange={(e) => setLockConfirmAdminUsername(e.target.value)}
+                  placeholder={`Nhập lại chính xác: ${lockModalUser.username}`}
+                  className="w-full rounded-lg border border-red-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-red-600"
+                />
+              </div>
+            )}
+
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Lý do khóa (hiện khi sinh viên đăng nhập &amp; gửi Gmail)
+                Lý do khóa{" "}
+                {lockModalUser.role === "ADMIN"
+                  ? "(bắt buộc, tối thiểu 5 ký tự)"
+                  : "(hiện khi đăng nhập, báo giảng viên & gửi Gmail)"}
               </label>
               <input
                 type="text"
+                data-testid="lock-reason-input"
                 maxLength={300}
                 value={lockModalReason}
                 onChange={(e) => setLockModalReason(e.target.value)}
@@ -4196,6 +4672,7 @@ export function AdminUsersClient(props: {
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-red-500"
               />
             </div>
+
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
@@ -4206,12 +4683,29 @@ export function AdminUsersClient(props: {
               </button>
               <button
                 type="button"
+                data-testid="confirm-lock-user-btn"
+                disabled={
+                  busyUserId === lockModalUser.id ||
+                  (lockModalUser.role === "ADMIN" &&
+                    (!lockConfirmAdminChecked ||
+                      lockConfirmAdminUsername.trim().toUpperCase() !==
+                        lockModalUser.username.trim().toUpperCase() ||
+                      lockModalReason.trim().length < 5))
+                }
                 onClick={() => void handleConfirmLock(lockModalUser)}
-                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
+                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
               >
                 {lockModalMode === "PERMANENT"
                   ? "Khóa vĩnh viễn"
-                  : `Khóa ${lockModalDays} ngày`}
+                  : lockModalMode === "UNTIL"
+                  ? "Khóa đến ngày giờ đã chọn"
+                  : `Khóa ${lockModalDays} ${
+                      lockModalUnit === "MINUTES"
+                        ? "phút"
+                        : lockModalUnit === "HOURS"
+                        ? "giờ"
+                        : "ngày"
+                    }`}
               </button>
             </div>
           </div>
@@ -4788,24 +5282,25 @@ export function AdminUsersClient(props: {
                       value={editLockMode}
                       onChange={(e) =>
                         setEditLockMode(
-                          e.target.value as "KEEP" | "DAYS" | "PERMANENT"
+                          e.target.value as "KEEP" | "DAYS" | "HOURS" | "PERMANENT"
                         )
                       }
                       className="rounded-lg border border-red-300 bg-white px-2 py-1 text-xs outline-none"
                     >
                       <option value="KEEP">Giữ nguyên hạn cũ</option>
+                      <option value="HOURS">Khóa theo số giờ</option>
                       <option value="DAYS">Khóa theo số ngày</option>
                       <option value="PERMANENT">Khóa vĩnh viễn</option>
                     </select>
-                    {editLockMode === "DAYS" && (
+                    {(editLockMode === "DAYS" || editLockMode === "HOURS") && (
                       <input
                         type="number"
                         min={1}
-                        max={3650}
+                        max={editLockMode === "HOURS" ? 87600 : 3650}
                         value={editLockDays}
                         onChange={(e) => setEditLockDays(e.target.value)}
                         className="w-20 rounded-lg border border-red-300 bg-white px-2 py-1 text-xs outline-none"
-                        placeholder="Ngày"
+                        placeholder={editLockMode === "HOURS" ? "Giờ" : "Ngày"}
                       />
                     )}
                     <input
@@ -4818,6 +5313,48 @@ export function AdminUsersClient(props: {
                     />
                   </div>
                 )}
+
+                {editUser.role === "ADMIN" &&
+                  editUser.id !== props.currentAdminId &&
+                  (editStatus === "LOCKED" || editRole !== "ADMIN") && (
+                    <div className="space-y-2 border-t border-red-200 pt-2.5 text-xs text-red-900">
+                      <div className="flex items-center gap-1.5 font-bold text-red-800">
+                        <ShieldCheck className="h-4 w-4 shrink-0" />
+                        <span>
+                          Xác nhận rõ thao tác trên tài khoản{" "}
+                          {editUser.isPrimaryAdmin ? "Admin chính" : "Quản trị viên"}
+                        </span>
+                      </div>
+                      <label className="flex cursor-pointer items-start gap-2 text-[11px] font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={editConfirmAdminChecked}
+                          onChange={(e) => setEditConfirmAdminChecked(e.target.checked)}
+                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-red-400 text-red-600"
+                        />
+                        <span>
+                          Tôi xác nhận rõ muốn khóa / đổi vai trò tài khoản Admin này.
+                        </span>
+                      </label>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          value={editConfirmAdminUsername}
+                          onChange={(e) => setEditConfirmAdminUsername(e.target.value)}
+                          placeholder={`Nhập chính xác: ${editUser.username}`}
+                          className="rounded-lg border border-red-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-red-600"
+                        />
+                        <input
+                          type="text"
+                          maxLength={300}
+                          value={editConfirmAdminReason}
+                          onChange={(e) => setEditConfirmAdminReason(e.target.value)}
+                          placeholder="Lý do xác nhận (tối thiểu 5 ký tự)..."
+                          className="rounded-lg border border-red-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 outline-none focus:border-red-600"
+                        />
+                      </div>
+                    </div>
+                  )}
               </div>
 
               {editRole === "STUDENT" && (
@@ -5035,49 +5572,90 @@ export function AdminUsersClient(props: {
                     <span>Đặt lại mật khẩu</span>
                   </button>
 
-                  <button
-                    type="button"
-                    role="menuitem"
-                    disabled={isBusy}
-                    onClick={() => {
-                      setOpenActionMenu(null);
-                      void handleToggleLock(menuUser);
-                    }}
-                    className={
-                      menuUser.status === "ACTIVE"
-                        ? "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-amber-700 transition hover:bg-amber-50 disabled:opacity-50"
-                        : "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-50"
-                    }
-                  >
-                    {menuUser.status === "ACTIVE" ? (
-                      <>
-                        <Lock className="h-3.5 w-3.5 shrink-0" />
-                        <span>Khóa tài khoản</span>
-                      </>
-                    ) : (
-                      <>
-                        <Unlock className="h-3.5 w-3.5 shrink-0" />
-                        <span>Mở khóa tài khoản</span>
-                      </>
-                    )}
-                  </button>
-
-                  {menuUser.id !== props.currentAdminId && (
+                  {menuUser.id === props.currentAdminId ? (
+                    <div
+                      data-testid="self-admin-protected-notice"
+                      className="mt-1 flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50/80 px-2.5 py-1.5 text-[11px] font-medium text-blue-800"
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                      <span>Tài khoản của bạn (không thể tự khóa/xóa)</span>
+                    </div>
+                  ) : (
                     <>
+                      {menuUser.status === "LOCKED" ? (
+                        <>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            data-testid="menu-unlock-user-btn"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setOpenActionMenu(null);
+                              void handleToggleLock(menuUser);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-50"
+                          >
+                            <Unlock className="h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              {menuUser.lockedUntil && !menuUser.isLockExpired
+                                ? "Mở khóa sớm"
+                                : "Mở khóa tài khoản"}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            data-testid="menu-change-lock-btn"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setOpenActionMenu(null);
+                              openLockModal(menuUser);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-amber-700 transition hover:bg-amber-50 disabled:opacity-50"
+                          >
+                            <Clock className="h-3.5 w-3.5 shrink-0" />
+                            <span>Đổi thời hạn khóa</span>
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          data-testid="menu-lock-user-btn"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setOpenActionMenu(null);
+                            openLockModal(menuUser);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-amber-700 transition hover:bg-amber-50 disabled:opacity-50"
+                        >
+                          <Lock className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            {menuUser.isPrimaryAdmin
+                              ? "Khóa tài khoản (Admin chính)"
+                              : "Khóa tài khoản"}
+                          </span>
+                        </button>
+                      )}
+
                       <div className="my-1 border-t border-slate-100" />
                       <button
                         type="button"
                         role="menuitem"
+                        data-testid="menu-trash-user-btn"
                         disabled={isBusy}
                         onClick={() => {
                           setOpenActionMenu(null);
-                          setDeleteReason("");
-                          setDeleteConfirmUser(menuUser);
+                          openDeleteModal(menuUser);
                         }}
                         className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
                       >
                         <Trash2 className="h-3.5 w-3.5 shrink-0" />
-                        <span>Chuyển vào thùng rác</span>
+                        <span>
+                          {menuUser.isPrimaryAdmin
+                            ? "Xóa vào thùng rác (Admin chính)"
+                            : "Xóa vào thùng rác (30 ngày)"}
+                        </span>
                       </button>
                     </>
                   )}

@@ -1147,6 +1147,12 @@ export function NotificationBellButton() {
         box: "border-emerald-200/80 bg-emerald-50 text-emerald-600",
       };
     }
+    if (type === "TEACHER_STUDENT_STATUS_NOTICE") {
+      return {
+        icon: <Users className="h-4 w-4" />,
+        box: "border-amber-200/80 bg-amber-50 text-amber-700",
+      };
+    }
     if (
       type === "ACCOUNT_UNLOCKED" ||
       type === "ACCOUNT_RESTORED" ||

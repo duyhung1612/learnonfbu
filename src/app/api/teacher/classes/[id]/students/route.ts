@@ -72,8 +72,8 @@ export async function POST(
 
       const student = await prisma.user.findFirst({
         where: studentId
-          ? { id: studentId, role: "STUDENT" }
-          : { username: normalizeUsername(username || ""), role: "STUDENT" },
+          ? { id: studentId, role: "STUDENT", deletedAt: null }
+          : { username: normalizeUsername(username || ""), role: "STUDENT", deletedAt: null },
         select: { id: true, fullName: true, username: true, status: true },
       });
 
@@ -247,7 +247,7 @@ export async function POST(
         getClassWithEnrollmentCount(tx, targetClassId),
         tx.user.findUnique({
           where: { id: studentId },
-          select: { id: true, fullName: true, username: true, role: true, status: true },
+          select: { id: true, fullName: true, username: true, role: true, status: true, deletedAt: true },
         }),
         tx.classEnrollment.findUnique({
           where: { classId_studentId: { classId, studentId } },
@@ -256,7 +256,7 @@ export async function POST(
 
       if (!sourceCls) throw new DomainError(404, "Không tìm thấy lớp nguồn.");
       if (!targetCls) throw new DomainError(404, "Không tìm thấy lớp đích.");
-      if (!student || student.role !== "STUDENT") {
+      if (!student || student.role !== "STUDENT" || student.deletedAt) {
         throw new DomainError(404, "Không tìm thấy tài khoản sinh viên.");
       }
       if (!canUserManageClass(guard.user, sourceCls) || !canUserManageClass(guard.user, targetCls)) {

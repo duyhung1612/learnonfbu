@@ -1533,6 +1533,21 @@ export function StudentExamRunner({
 
             const data = await res.json().catch(() => null);
 
+            if (res.status === 401) {
+              stopAllAutosave("submitted", true);
+              const revoked =
+                res.headers.get("x-auth-revoked")?.trim() ||
+                (data?.code === "ACCOUNT_DELETED"
+                  ? "account_deleted"
+                  : data?.code === "ACCOUNT_LOCKED"
+                  ? "account_locked"
+                  : "session_revoked");
+              window.location.replace(
+                `/login?reason=${encodeURIComponent(revoked)}`
+              );
+              return false;
+            }
+
             if (data?.accountLocked) {
               stopAllAutosave("submitted", true);
               setAccountLockedNotice({
@@ -1952,6 +1967,21 @@ export function StudentExamRunner({
         }
 
         const data = await res.json().catch(() => ({}));
+
+        if (res.status === 401) {
+          stopAllAutosave("submitted", true);
+          const revoked =
+            res.headers.get("x-auth-revoked")?.trim() ||
+            (data?.code === "ACCOUNT_DELETED"
+              ? "account_deleted"
+              : data?.code === "ACCOUNT_LOCKED"
+              ? "account_locked"
+              : "session_revoked");
+          window.location.replace(
+            `/login?reason=${encodeURIComponent(revoked)}`
+          );
+          return null;
+        }
 
         if (res.status === 409 && (data.expired || data.finished)) {
           stopAllAutosave(data.expired ? "expired" : "submitted", true);
@@ -2507,6 +2537,20 @@ export function StudentExamRunner({
         }
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
+          if (res.status === 401) {
+            stopAllAutosave("submitted", true);
+            const revoked =
+              res.headers.get("x-auth-revoked")?.trim() ||
+              (data?.code === "ACCOUNT_DELETED"
+                ? "account_deleted"
+                : data?.code === "ACCOUNT_LOCKED"
+                ? "account_locked"
+                : "session_revoked");
+            window.location.replace(
+              `/login?reason=${encodeURIComponent(revoked)}`
+            );
+            return;
+          }
           if (res.status === 409 && (data.expired || data.finished)) {
             stopAllAutosave(data.expired ? "expired" : "submitted", true);
             window.dispatchEvent(new Event("fbu-attempt-submitted"));

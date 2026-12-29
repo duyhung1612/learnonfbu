@@ -61,7 +61,7 @@ export default async function TeacherExamResultsPage({
               select: {
                 code: true,
                 enrollments: {
-                  where: { student: { isTestAccount: false } },
+                  where: { student: { isTestAccount: false, deletedAt: null } },
                   select: {
                     student: {
                       select: { id: true, fullName: true, username: true },
@@ -73,7 +73,7 @@ export default async function TeacherExamResultsPage({
           },
         },
         allowedStudents: {
-          where: { student: { isTestAccount: false } },
+          where: { student: { isTestAccount: false, deletedAt: null } },
           select: {
             student: { select: { id: true, fullName: true, username: true } },
           },
@@ -103,7 +103,7 @@ export default async function TeacherExamResultsPage({
           },
         },
         attempts: {
-          where: { deletedAt: null, student: { isTestAccount: false } },
+          where: { deletedAt: null, student: { isTestAccount: false, deletedAt: null } },
           orderBy: { startedAt: "desc" },
           select: {
             id: true,

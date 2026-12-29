@@ -16,6 +16,7 @@ export async function GET(request: Request) {
       role: "STUDENT",
       status: "ACTIVE",
       isTestAccount: false,
+      deletedAt: null,
       ...(q
         ? {
             OR: [
