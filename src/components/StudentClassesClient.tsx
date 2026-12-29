@@ -37,6 +37,8 @@ export interface StudentClassLearningResourceItem {
   description: string | null;
   sortOrder: number;
   isOpen: boolean;
+  publishedAt?: string;
+  teacherName?: string;
   maxViews: number | null;
   maxViewDurationMinutes: number | null;
   renderedItemCount: number;
@@ -473,6 +475,136 @@ export function StudentClassesClient({
             )}
           </div>
 
+          {/* Bài giảng PowerPoint & Bài thực hành Excel — đặt nổi bật ngay đầu lớp để điện thoại bấm mở <= 2 chạm */}
+          {classLearningResources.length > 0 && (
+            <div
+              data-testid="student-class-learning-resources"
+              className="rounded-2xl border border-amber-200/90 bg-amber-50/45 p-3.5 sm:p-4 space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="flex items-center gap-2 text-xs font-extrabold text-slate-900 sm:text-sm">
+                  <Presentation className="h-4 w-4 shrink-0 text-amber-600" />
+                  <span>
+                    Bài giảng &amp; Thực hành của lớp ({classLearningResources.length})
+                  </span>
+                </h3>
+                <Link
+                  href={`/student/resources?classId=${encodeURIComponent(activeClass.classId)}`}
+                  className="text-xs font-bold text-blue-700 hover:underline"
+                >
+                  Mở trang Bài giảng →
+                </Link>
+              </div>
+
+              <div className="grid gap-2.5 md:grid-cols-2">
+                {classLearningResources.map((res) => {
+                  const isPptx = res.kind === "PPTX_LECTURE";
+                  const unit = isPptx ? "slide" : "sheet";
+                  const reachedLimit =
+                    res.maxViews !== null && res.myViewCount >= res.maxViews;
+                  return (
+                    <Link
+                      key={res.id}
+                      href={`/student/resources/${res.id}`}
+                      data-testid={`open-resource-${res.id}`}
+                      onMouseEnter={() =>
+                        prefetchRouteOnce(router, `/student/resources/${res.id}`)
+                      }
+                      onFocus={() =>
+                        prefetchRouteOnce(router, `/student/resources/${res.id}`)
+                      }
+                      onTouchStart={() =>
+                        prefetchRouteOnce(router, `/student/resources/${res.id}`)
+                      }
+                      className="group flex flex-col justify-between gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs transition hover:border-amber-400 hover:shadow-xs"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-bold ${
+                                isPptx
+                                  ? "bg-amber-100 text-amber-800"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {isPptx ? (
+                                <Presentation className="h-3 w-3" />
+                              ) : (
+                                <FileSpreadsheet className="h-3 w-3" />
+                              )}
+                              <span>{isPptx ? "PowerPoint" : "Excel"}</span>
+                            </span>
+                            {res.chapter && (
+                              <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 font-semibold text-slate-600">
+                                {res.chapter}
+                              </span>
+                            )}
+                          </div>
+                          <span className="font-mono font-bold text-slate-600">
+                            {res.renderedItemCount} {unit}
+                          </span>
+                        </div>
+                        <div className="break-words text-sm font-extrabold leading-snug text-slate-900 group-hover:text-blue-700">
+                          {res.title}
+                        </div>
+                        <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500">
+                          {res.teacherName && <span>GV: {res.teacherName}</span>}
+                          {res.publishedAt && (
+                            <span>
+                              Đăng:{" "}
+                              {new Intl.DateTimeFormat("vi-VN", {
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric",
+                                timeZone: "Asia/Ho_Chi_Minh",
+                              }).format(new Date(res.publishedAt))}
+                            </span>
+                          )}
+                          <span>
+                            Đã xem: <strong>{res.myViewCount}</strong>
+                            {res.maxViews !== null ? `/${res.maxViews}` : ""}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                        <span className="min-w-0 truncate text-[11px] text-slate-500">
+                          {res.myLastItemLabel
+                            ? `Gần nhất: ${res.myLastItemLabel}`
+                            : res.myTotalDurationSeconds > 0
+                            ? formatWatchDuration(res.myTotalDurationSeconds)
+                            : "Bấm để mở xem ngay"}
+                        </span>
+                        <span
+                          className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold ${
+                            reachedLimit
+                              ? "border border-rose-200 bg-rose-50 text-rose-700"
+                              : isPptx
+                              ? "bg-amber-600 text-white group-hover:bg-amber-700"
+                              : "bg-emerald-700 text-white group-hover:bg-emerald-800"
+                          }`}
+                        >
+                          {reachedLimit ? (
+                            <>
+                              <Lock className="h-3.5 w-3.5" />
+                              <span>Hết lượt</span>
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>{res.myViewCount > 0 ? "Xem tiếp" : "Mở xem"}</span>
+                            </>
+                          )}
+                        </span>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Hàng thẻ thông tin chia đều cân đối */}
           <div className={`grid ${infoGridCols} gap-2.5 sm:gap-3`}>
             <div className="flex h-full items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-3">
@@ -672,138 +804,6 @@ export function StudentClassesClient({
           </button>
         </div>
       </section>
-
-      {/* Bài giảng PowerPoint & Bài thực hành Excel của lớp */}
-      {classLearningResources.length > 0 && (
-        <section
-          data-testid="student-class-learning-resources"
-          className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5 space-y-3"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 text-sm font-extrabold text-slate-900 sm:text-base">
-              <Presentation className="h-4 w-4 text-amber-600" />
-              <span>
-                Bài giảng PowerPoint &amp; Bài thực hành Excel ({classLearningResources.length})
-              </span>
-            </h3>
-            <span className="text-[11px] text-slate-500">
-              Xem trực tiếp trên web — không cần tải về
-            </span>
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-2">
-            {classLearningResources.map((res) => {
-              const isPptx = res.kind === "PPTX_LECTURE";
-              const unit = isPptx ? "slide" : "sheet";
-              const reachedLimit =
-                res.maxViews !== null && res.myViewCount >= res.maxViews;
-              return (
-                <div
-                  key={res.id}
-                  data-testid={`student-resource-card-${res.id}`}
-                  className="flex flex-col justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
-                >
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-bold ${
-                          isPptx
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-emerald-100 text-emerald-800"
-                        }`}
-                      >
-                        {isPptx ? (
-                          <Presentation className="h-3 w-3" />
-                        ) : (
-                          <FileSpreadsheet className="h-3 w-3" />
-                        )}
-                        <span>{isPptx ? "Bài giảng PPTX" : "Thực hành Excel"}</span>
-                      </span>
-                      {res.chapter && (
-                        <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-slate-600 border border-slate-200">
-                          {res.chapter}
-                        </span>
-                      )}
-                      {!res.isOpen && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-slate-200 px-2 py-0.5 font-semibold text-slate-700">
-                          <Lock className="h-3 w-3" />
-                          Đang đóng
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-sm font-bold text-slate-900">
-                      {res.title}
-                    </div>
-                    {res.description && (
-                      <p className="text-xs text-slate-600">{res.description}</p>
-                    )}
-                    <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-slate-600 pt-0.5">
-                      <span>
-                        {res.renderedItemCount} {unit}
-                      </span>
-                      <span>
-                        Lượt xem: <strong>{res.myViewCount}</strong>
-                        {res.maxViews !== null ? `/${res.maxViews}` : ""}
-                      </span>
-                      {res.myTotalDurationSeconds > 0 && (
-                        <span>
-                          Đã xem: {formatWatchDuration(res.myTotalDurationSeconds)}
-                        </span>
-                      )}
-                      {res.maxViewDurationMinutes !== null && (
-                        <span>Tối đa {res.maxViewDurationMinutes}p/lần</span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    {res.myLastItemLabel ? (
-                      <span className="truncate text-[11px] text-slate-500">
-                        Gần nhất: {res.myLastItemLabel}
-                      </span>
-                    ) : (
-                      <span className="text-[11px] text-slate-400">Chưa xem</span>
-                    )}
-
-                    {!res.isOpen ? (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600">
-                        <Lock className="h-3.5 w-3.5" />
-                        Đang đóng
-                      </span>
-                    ) : reachedLimit ? (
-                      <Link
-                        href={`/student/resources/${res.id}`}
-                        onMouseEnter={() => prefetchRouteOnce(router, `/student/resources/${res.id}`)}
-                        onFocus={() => prefetchRouteOnce(router, `/student/resources/${res.id}`)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700"
-                      >
-                        <Lock className="h-3.5 w-3.5" />
-                        Hết lượt xem
-                      </Link>
-                    ) : (
-                      <Link
-                        href={`/student/resources/${res.id}`}
-                        data-testid={`open-resource-${res.id}`}
-                        onMouseEnter={() => prefetchRouteOnce(router, `/student/resources/${res.id}`)}
-                        onFocus={() => prefetchRouteOnce(router, `/student/resources/${res.id}`)}
-                        onTouchStart={() => prefetchRouteOnce(router, `/student/resources/${res.id}`)}
-                        className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-bold text-white transition ${
-                          isPptx
-                            ? "bg-amber-600 hover:bg-amber-700"
-                            : "bg-emerald-700 hover:bg-emerald-800"
-                        }`}
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        <span>{res.myViewCount > 0 ? "Xem tiếp" : "Mở xem"}</span>
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
 
       {/* Bên dưới của Lớp: Menu bar phân loại theo Chế độ hiện đáp án */}
       <section className="space-y-4">

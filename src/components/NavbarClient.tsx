@@ -193,13 +193,21 @@ export function shouldHidePrimaryNavbar(pathname: string): boolean {
   );
 }
 
+/** Ẩn thanh điều hướng dưới điện thoại khi sinh viên đang đọc slide/sheet để không bao giờ che nội dung */
+export function shouldHideMobileBottomNav(pathname: string): boolean {
+  return (
+    shouldHidePrimaryNavbar(pathname) ||
+    /^\/student\/resources\/[^/]+$/.test(pathname)
+  );
+}
+
 export function MobileBottomNavSpacer({
   hasUser = false,
 }: {
   hasUser?: boolean;
 }) {
   const pathname = usePathname() || "";
-  if (!hasUser || shouldHidePrimaryNavbar(pathname)) {
+  if (!hasUser || shouldHideMobileBottomNav(pathname)) {
     return null;
   }
   // Lắng nghe sự kiện đổi tài khoản / thay đổi trạng thái
@@ -310,6 +318,8 @@ function isMobileBottomTabActive(
   if (tab.href === "/student") {
     return (
       pathname === "/student" ||
+      pathname === "/student/resources" ||
+      pathname.startsWith("/student/resources/") ||
       pathname.startsWith("/student/exams/") ||
       pathname.startsWith("/student/attempts/")
     );
@@ -585,6 +595,7 @@ export function NavbarClient({
                     : undefined,
                 cornerBadge: true,
               },
+              { href: "/student/resources", label: "Bài giảng", icon: "study" },
               { href: "/student", label: "Bài kiểm tra", icon: "studentExams" },
               {
                 href: "/student/review",
@@ -2196,7 +2207,7 @@ export function NavbarClient({
 
                   <Link
                     href={user.role === "STUDENT" ? "/student/profile" : "/profile"}
-                    prefetch={true}
+                    prefetch={false}
                     onClick={() => setMobileAccountForPath(null)}
                     className="relative z-10 flex items-center gap-3.5 pr-10"
                   >
@@ -2556,8 +2567,8 @@ export function NavbarClient({
       )}
     </AnimatePresence>
 
-    {/* Thanh điều hướng cố định phía dưới trên điện thoại (< lg), chỉ hiện khi đã đăng nhập, ẩn trên laptop */}
-    {user && mobileBottomTabs.length > 0 && (
+    {/* Thanh điều hướng cố định phía dưới trên điện thoại (< lg), chỉ hiện khi đã đăng nhập, ẩn trên laptop và trang đọc slide */}
+    {user && mobileBottomTabs.length > 0 && !shouldHideMobileBottomNav(pathname) && (
     <nav
       aria-label="Thanh điều hướng điện thoại"
       data-testid="mobile-bottom-nav"

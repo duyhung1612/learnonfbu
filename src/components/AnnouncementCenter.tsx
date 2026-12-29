@@ -1163,6 +1163,12 @@ export function NotificationBellButton() {
         box: "border-blue-200/80 bg-blue-50 text-blue-700",
       };
     }
+    if (type === "NEW_LEARNING_RESOURCE") {
+      return {
+        icon: <BookOpenCheck className="h-4 w-4" />,
+        box: "border-amber-200/80 bg-amber-50 text-amber-700",
+      };
+    }
     if (
       type === "CLASS_ENROLLED" ||
       type === "ADMIN_GOOGLE_FORM_ADD_CLASS"

@@ -156,6 +156,12 @@ enum LearningResourceKind {
   XLSX_PRACTICE
 }
 
+enum LearningResourceStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
 model SaleBatch {
   id                  String    @id @default(cuid())
   code                String    @unique
@@ -1265,15 +1271,17 @@ model SePayPaymentInbox {
 }
 
 model LearningResource {
-  id                     String               @id @default(cuid())
+  id                     String                 @id @default(cuid())
   classId                String
   creatorId              String
   kind                   LearningResourceKind
   title                  String
   chapter                String?
   description            String?
-  sortOrder              Int                  @default(0)
-  isOpen                 Boolean              @default(true)
+  sortOrder              Int                    @default(0)
+  status                 LearningResourceStatus @default(PUBLISHED)
+  isOpen                 Boolean                @default(true)
+  publishedAt            DateTime?
   maxViews               Int?
   maxViewDurationMinutes Int?
   sourceFileName         String
@@ -1281,16 +1289,17 @@ model LearningResource {
   sourceFileSize         Int
   sourceMimeType         String?
   renderedContent        Json
-  renderedItemCount      Int                  @default(0)
+  renderedItemCount      Int                    @default(0)
   deletedAt              DateTime?
-  createdAt              DateTime             @default(now())
-  updatedAt              DateTime             @updatedAt
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
 
   class   Class                  @relation(fields: [classId], references: [id], onDelete: Cascade)
   creator User                   @relation("LearningResourceCreator", fields: [creatorId], references: [id], onDelete: Restrict)
   views   LearningResourceView[]
 
   @@index([classId, deletedAt, isOpen, sortOrder])
+  @@index([classId, deletedAt, status, isOpen, sortOrder])
   @@index([creatorId, deletedAt])
 }
 

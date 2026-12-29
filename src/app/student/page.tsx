@@ -1,10 +1,14 @@
 import Link from "next/link";
 import {
   AlertCircle,
+  ArrowRight,
+  BookOpen,
+  FileSpreadsheet,
   Flame,
   GraduationCap,
   History,
   KeyRound,
+  Presentation,
 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
@@ -43,7 +47,7 @@ export default async function StudentHomePage({
   const selectedLang = resolvedSearch.lang?.trim() || "";
   const todayKey = getTodayVietnamDateKey();
 
-  const [catalogData, todayPtsAgg, layoutSummary] =
+  const [catalogData, todayPtsAgg, layoutSummary, rawPublishedResources] =
     await Promise.all([
       loadStudentClassesAndExams({
         studentId: user.id,
@@ -54,9 +58,43 @@ export default async function StudentHomePage({
         _sum: { points: true },
       }),
       getReqLayoutUserSummary(user.id, user.role),
+      prisma.learningResource.findMany({
+        where: {
+          deletedAt: null,
+          status: "PUBLISHED",
+          isOpen: true,
+          class: {
+            enrollments: {
+              some: {
+                studentId: user.id,
+                approvalStatus: "APPROVED",
+              },
+            },
+          },
+        },
+        orderBy: [{ sortOrder: "asc" }, { publishedAt: "desc" }, { createdAt: "desc" }],
+        take: 12,
+        select: {
+          id: true,
+          classId: true,
+          kind: true,
+          title: true,
+          chapter: true,
+          renderedItemCount: true,
+          publishedAt: true,
+          createdAt: true,
+          class: { select: { code: true, name: true } },
+        },
+      }),
     ]);
 
   const { classes, exams, enrollmentRequests } = catalogData;
+  const activeClassIdSet = new Set(
+    classes.filter((c) => !c.isExpired).map((c) => c.classId)
+  );
+  const quickResources = rawPublishedResources.filter((r) =>
+    activeClassIdSet.has(r.classId)
+  );
   const dueReviewCount = layoutSummary.dueReviewCount;
   const todayDiligencePoints = todayPtsAgg._sum.points ?? 0;
   const effectiveStreak = getEffectiveStreak(
@@ -200,6 +238,16 @@ export default async function StudentHomePage({
                     </span>
                   </Link>
                   <Link
+                    href="/student/resources"
+                    data-testid="student-home-resources-link"
+                    className="inline-flex min-h-[40px] w-full min-w-0 items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-center text-xs font-bold leading-snug text-amber-900 transition hover:bg-amber-100 sm:order-1 sm:h-9 sm:min-h-0 sm:w-auto sm:whitespace-nowrap"
+                  >
+                    <BookOpen className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                    <span className="whitespace-normal sm:whitespace-nowrap">
+                      Bài giảng ({quickResources.length})
+                    </span>
+                  </Link>
+                  <Link
                     href="/student/history"
                     className={`inline-flex min-h-[40px] w-full min-w-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 text-center text-xs font-bold leading-snug transition sm:order-3 sm:h-9 sm:min-h-0 sm:w-auto sm:whitespace-nowrap ${
                       user.isPremium
@@ -215,6 +263,73 @@ export default async function StudentHomePage({
                 </div>
               </div>
             </div>
+
+            {quickResources.length > 0 && (
+              <section
+                data-testid="student-home-quick-resources"
+                className="rounded-2xl border border-amber-200/90 bg-white p-3.5 shadow-xs sm:p-4 space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900 sm:text-sm">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                      <Presentation className="h-4 w-4" />
+                    </span>
+                    <span>Bài giảng của lớp ({quickResources.length})</span>
+                  </div>
+                  <Link
+                    href="/student/resources"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline"
+                  >
+                    <span>Xem tất cả</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {quickResources.slice(0, 6).map((res) => {
+                    const isPptx = res.kind === "PPTX_LECTURE";
+                    return (
+                      <Link
+                        key={res.id}
+                        href={`/student/resources/${res.id}`}
+                        data-testid={`student-home-resource-${res.id}`}
+                        className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 transition hover:border-amber-400 hover:bg-amber-50/60"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                              isPptx
+                                ? "bg-amber-100 text-amber-700"
+                                : "bg-emerald-100 text-emerald-700"
+                            }`}
+                          >
+                            {isPptx ? (
+                              <Presentation className="h-4 w-4" />
+                            ) : (
+                              <FileSpreadsheet className="h-4 w-4" />
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-bold text-slate-900">
+                              {res.title}
+                            </div>
+                            <div className="truncate text-[11px] text-slate-500">
+                              <strong className="font-mono text-blue-700">
+                                {res.class.code}
+                              </strong>{" "}
+                              · {res.renderedItemCount}{" "}
+                              {isPptx ? "slide" : "sheet"}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white">
+                          Xem
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {classes.some((c) => c.isExpired) && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900 shadow-xs">

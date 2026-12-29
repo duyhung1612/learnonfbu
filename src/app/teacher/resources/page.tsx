@@ -35,7 +35,9 @@ export default async function TeacherResourcesPage() {
         title: true,
         chapter: true,
         sortOrder: true,
+        status: true,
         isOpen: true,
+        publishedAt: true,
         maxViews: true,
         maxViewDurationMinutes: true,
         sourceFileName: true,
@@ -79,7 +81,7 @@ export default async function TeacherResourcesPage() {
             Bài giảng PowerPoint &amp; Bài thực hành Excel
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Theo dõi số lượng sinh viên đã xem / chưa xem, tải file gốc và xuất danh sách chưa xem theo từng bài.
+            Quản lý trạng thái Nháp / Xuất bản / Đóng, xem thống kê sinh viên đã xem / chưa xem, tải file gốc và xuất Excel.
           </p>
         </div>
 
@@ -96,7 +98,9 @@ export default async function TeacherResourcesPage() {
             title: r.title,
             chapter: r.chapter,
             sortOrder: r.sortOrder,
+            status: r.status,
             isOpen: r.isOpen,
+            publishedAt: r.publishedAt ? r.publishedAt.toISOString() : null,
             maxViews: r.maxViews,
             maxViewDurationMinutes: r.maxViewDurationMinutes,
             sourceFileName: r.sourceFileName,

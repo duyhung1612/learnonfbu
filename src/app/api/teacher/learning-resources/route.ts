@@ -1,6 +1,10 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { LearningResourceKind, Prisma } from "@prisma/client";
+import {
+  LearningResourceKind,
+  LearningResourceStatus,
+  Prisma,
+} from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canUserManageClass } from "@/lib/class-service";
@@ -17,8 +21,10 @@ import {
   MAX_LEARNING_RESOURCE_SIZE_BYTES,
   validateLearningResourceFilename,
   type LearningResourceKindValue,
+  type LearningResourceStatusValue,
   type RenderedSlideDeck,
 } from "@/lib/learning-resources/types";
+import { notifyClassStudentsOfLearningResource } from "@/lib/learning-resources/notifications";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
 import {
   burstRateLimitResponse,
@@ -35,6 +41,30 @@ function parseOptionalPositiveInt(
   const n = Number(str);
   if (!Number.isInteger(n) || n < 1 || n > max) return NaN;
   return n;
+}
+
+function resolveIncomingStatus(
+  rawStatus: FormDataEntryValue | null,
+  rawIsOpen: FormDataEntryValue | null
+): LearningResourceStatusValue {
+  const s = String(rawStatus || "").trim().toUpperCase();
+  if (s === "DRAFT" || s === "PUBLISHED" || s === "CLOSED") {
+    return s;
+  }
+  const openFlag = String(rawIsOpen ?? "true") !== "false";
+  return openFlag ? "PUBLISHED" : "CLOSED";
+}
+
+function inferTitleFromFileName(fileName: string): string {
+  const cleaned = fileName
+    .replace(/\.[^.]+$/, "")
+    .replace(/_+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (cleaned.length >= 2) {
+    return cleaned.slice(0, 160);
+  }
+  return "Bài giảng mới";
 }
 
 async function uploadExtractedSlideImages(params: {
@@ -98,12 +128,18 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const classIdFilter = searchParams.get("classId")?.trim() || undefined;
   const kindFilter = searchParams.get("kind")?.trim();
+  const statusFilter = searchParams.get("status")?.trim().toUpperCase();
 
   const where: Prisma.LearningResourceWhereInput = {
     deletedAt: null,
     ...(classIdFilter ? { classId: classIdFilter } : {}),
     ...(kindFilter === "PPTX_LECTURE" || kindFilter === "XLSX_PRACTICE"
       ? { kind: kindFilter as LearningResourceKind }
+      : {}),
+    ...(statusFilter === "DRAFT" ||
+    statusFilter === "PUBLISHED" ||
+    statusFilter === "CLOSED"
+      ? { status: statusFilter as LearningResourceStatus }
       : {}),
     ...(guard.user.role === "ADMIN"
       ? {}
@@ -121,7 +157,9 @@ export async function GET(request: Request) {
       chapter: true,
       description: true,
       sortOrder: true,
+      status: true,
       isOpen: true,
+      publishedAt: true,
       maxViews: true,
       maxViewDurationMinutes: true,
       sourceFileName: true,
@@ -176,7 +214,9 @@ export async function GET(request: Request) {
       chapter: r.chapter,
       description: r.description,
       sortOrder: r.sortOrder,
+      status: r.status,
       isOpen: r.isOpen,
+      publishedAt: r.publishedAt ? r.publishedAt.toISOString() : null,
       maxViews: r.maxViews,
       maxViewDurationMinutes: r.maxViewDurationMinutes,
       sourceFileName: r.sourceFileName,
@@ -221,12 +261,58 @@ export async function POST(request: Request) {
     const kind = rawKind as LearningResourceKindValue;
 
     const classId = String(formData.get("classId") || "").trim();
-    const title = String(formData.get("title") || "").trim();
+    const status = resolveIncomingStatus(
+      formData.get("status"),
+      formData.get("isOpen")
+    );
+    const isOpen = status === "PUBLISHED";
+    const publishedAt = status === "PUBLISHED" ? new Date() : null;
+
+    const file = formData.get("file");
+    if (!(file instanceof File)) {
+      return NextResponse.json(
+        {
+          error:
+            kind === "PPTX_LECTURE"
+              ? "Vui lòng chọn file PowerPoint (.pptx) để tải lên."
+              : "Vui lòng chọn file Excel (.xlsx) để tải lên.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const nameCheck = validateLearningResourceFilename(file.name, kind);
+    if (!nameCheck.ok) {
+      return NextResponse.json({ error: nameCheck.error }, { status: 400 });
+    }
+
+    if (file.size === 0) {
+      return NextResponse.json(
+        { error: "File tải lên bị rỗng (0 byte)." },
+        { status: 400 }
+      );
+    }
+    if (file.size > MAX_LEARNING_RESOURCE_SIZE_BYTES) {
+      return NextResponse.json(
+        {
+          error: `Dung lượng file (${(file.size / (1024 * 1024)).toFixed(
+            2
+          )} MB) vượt quá giới hạn tối đa 15 MB.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const rawTitle = String(formData.get("title") || "").trim();
+    const title =
+      status === "DRAFT" && rawTitle.length < 2
+        ? inferTitleFromFileName(file.name)
+        : rawTitle;
     const chapter = String(formData.get("chapter") || "").trim() || null;
     const description =
       String(formData.get("description") || "").trim() || null;
     const sortOrderRaw = Number(
-      String(formData.get("sortOrder") || "0").trim() || "0"
+      String(formData.get("sortOrder") || "1").trim() || "1"
     );
     const sortOrder =
       Number.isInteger(sortOrderRaw) &&
@@ -234,7 +320,6 @@ export async function POST(request: Request) {
       sortOrderRaw <= 9999
         ? sortOrderRaw
         : 0;
-    const isOpen = String(formData.get("isOpen") ?? "true") !== "false";
 
     const maxViews = parseOptionalPositiveInt(formData.get("maxViews"), 1000);
     if (Number.isNaN(maxViews)) {
@@ -291,41 +376,6 @@ export async function POST(request: Request) {
             "Bạn chỉ được đăng bài giảng / bài thực hành vào lớp mình phụ trách.",
         },
         { status: 403 }
-      );
-    }
-
-    const file = formData.get("file");
-    if (!(file instanceof File)) {
-      return NextResponse.json(
-        {
-          error:
-            kind === "PPTX_LECTURE"
-              ? "Vui lòng chọn file PowerPoint (.pptx) để tải lên."
-              : "Vui lòng chọn file Excel (.xlsx) để tải lên.",
-        },
-        { status: 400 }
-      );
-    }
-
-    const nameCheck = validateLearningResourceFilename(file.name, kind);
-    if (!nameCheck.ok) {
-      return NextResponse.json({ error: nameCheck.error }, { status: 400 });
-    }
-
-    if (file.size === 0) {
-      return NextResponse.json(
-        { error: "File tải lên bị rỗng (0 byte)." },
-        { status: 400 }
-      );
-    }
-    if (file.size > MAX_LEARNING_RESOURCE_SIZE_BYTES) {
-      return NextResponse.json(
-        {
-          error: `Dung lượng file (${(file.size / (1024 * 1024)).toFixed(
-            2
-          )} MB) vượt quá giới hạn tối đa 15 MB.`,
-        },
-        { status: 400 }
       );
     }
 
@@ -421,7 +471,9 @@ export async function POST(request: Request) {
         chapter,
         description,
         sortOrder,
+        status: status as LearningResourceStatus,
         isOpen,
+        publishedAt,
         maxViews,
         maxViewDurationMinutes,
         sourceFileName: file.name,
@@ -437,14 +489,34 @@ export async function POST(request: Request) {
         kind: true,
         title: true,
         chapter: true,
+        description: true,
         sortOrder: true,
+        status: true,
         isOpen: true,
+        publishedAt: true,
         maxViews: true,
         maxViewDurationMinutes: true,
+        sourceFileName: true,
+        sourceFileSize: true,
         renderedItemCount: true,
         createdAt: true,
       },
     });
+
+    let notifiedStudentCount = 0;
+    if (status === "PUBLISHED") {
+      notifiedStudentCount = await notifyClassStudentsOfLearningResource({
+        resourceId: created.id,
+        classId: cls.id,
+        classCode: cls.code,
+        className: cls.name,
+        title: created.title,
+        kind,
+        renderedItemCount: created.renderedItemCount,
+        actorId: guard.user.id,
+        actorName: guard.user.fullName,
+      });
+    }
 
     recordAccessLogAsync({
       userId: guard.user.id,
@@ -453,7 +525,7 @@ export async function POST(request: Request) {
         kind === "PPTX_LECTURE"
           ? "UPLOAD_PPTX_LECTURE"
           : "UPLOAD_XLSX_PRACTICE",
-      detail: `Đăng ${
+      detail: `${status === "DRAFT" ? "Tải nháp" : "Đăng"} ${
         kind === "PPTX_LECTURE"
           ? "bài giảng PowerPoint"
           : "bài thực hành Excel"
@@ -469,9 +541,15 @@ export async function POST(request: Request) {
           ...created,
           classCode: cls.code,
           className: cls.name,
+          driveFolderPath: savedSource.driveFolderPath,
+          publishedAt: created.publishedAt
+            ? created.publishedAt.toISOString()
+            : null,
           createdAt: created.createdAt.toISOString(),
         },
+        renderedContent,
         warnings,
+        notifiedStudentCount,
       },
       { status: 201 }
     );

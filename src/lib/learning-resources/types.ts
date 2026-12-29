@@ -1,4 +1,13 @@
 export type LearningResourceKindValue = "PPTX_LECTURE" | "XLSX_PRACTICE";
+export type LearningResourceStatusValue = "DRAFT" | "PUBLISHED" | "CLOSED";
+
+export function getLearningResourceStatusLabel(
+  status: LearningResourceStatusValue
+): string {
+  if (status === "DRAFT") return "Bản nháp";
+  if (status === "CLOSED") return "Đang đóng";
+  return "Đang xuất bản";
+}
 
 export interface SlideTextRun {
   text: string;

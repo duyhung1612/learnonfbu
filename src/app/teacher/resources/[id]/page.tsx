@@ -31,53 +31,65 @@ export default async function TeacherResourceDetailPage({
     redirect("/forbidden");
   }
 
-  const [resource, enrollments, views] = await Promise.all([
-    prisma.learningResource.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        classId: true,
-        kind: true,
-        title: true,
-        chapter: true,
-        description: true,
-        sortOrder: true,
-        isOpen: true,
-        maxViews: true,
-        maxViewDurationMinutes: true,
-        sourceFileName: true,
-        renderedItemCount: true,
-        class: { select: { code: true, name: true } },
-      },
-    }),
-    prisma.classEnrollment.findMany({
-      where: {
-        classId: access.resource.classId,
-        approvalStatus: "APPROVED",
-        student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
-      },
-      orderBy: { student: { username: "asc" } },
-      select: {
-        studentOrder: true,
-        student: { select: { id: true, username: true, fullName: true } },
-      },
-    }),
-    prisma.learningResourceView.findMany({
-      where: {
-        resourceId: id,
-        student: { isTestAccount: false, status: "ACTIVE" },
-      },
-      select: {
-        studentId: true,
-        viewCount: true,
-        totalDurationSeconds: true,
-        lastItemIndex: true,
-        lastItemLabel: true,
-        maxItemReached: true,
-        lastViewedAt: true,
-      },
-    }),
-  ]);
+  const [resource, enrollments, views, driveRec, managedClasses] =
+    await Promise.all([
+      prisma.learningResource.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          classId: true,
+          kind: true,
+          title: true,
+          chapter: true,
+          description: true,
+          sortOrder: true,
+          status: true,
+          isOpen: true,
+          publishedAt: true,
+          maxViews: true,
+          maxViewDurationMinutes: true,
+          sourceFileName: true,
+          renderedItemCount: true,
+          class: { select: { code: true, name: true } },
+        },
+      }),
+      prisma.classEnrollment.findMany({
+        where: {
+          classId: access.resource.classId,
+          approvalStatus: "APPROVED",
+          student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+        },
+        orderBy: { student: { username: "asc" } },
+        select: {
+          studentOrder: true,
+          student: { select: { id: true, username: true, fullName: true } },
+        },
+      }),
+      prisma.learningResourceView.findMany({
+        where: {
+          resourceId: id,
+          student: { isTestAccount: false, status: "ACTIVE" },
+        },
+        select: {
+          studentId: true,
+          viewCount: true,
+          totalDurationSeconds: true,
+          lastItemIndex: true,
+          lastItemLabel: true,
+          maxItemReached: true,
+          lastViewedAt: true,
+        },
+      }),
+      prisma.driveFileRecord.findFirst({
+        where: { storageKey: access.resource.sourceFileKey },
+        select: { driveFolderPath: true },
+      }),
+      prisma.class.findMany({
+        where: user.role === "ADMIN" ? {} : { teacherId: user.id },
+        orderBy: { code: "asc" },
+        select: { id: true, code: true, name: true },
+      }),
+    ]);
 
   if (!resource) notFound();
 
@@ -114,12 +126,18 @@ export default async function TeacherResourceDetailPage({
             chapter: resource.chapter,
             description: resource.description,
             sortOrder: resource.sortOrder,
+            status: resource.status,
             isOpen: resource.isOpen,
+            publishedAt: resource.publishedAt
+              ? resource.publishedAt.toISOString()
+              : null,
+            driveFolderPath: driveRec?.driveFolderPath ?? null,
             maxViews: resource.maxViews,
             maxViewDurationMinutes: resource.maxViewDurationMinutes,
             sourceFileName: resource.sourceFileName,
             renderedItemCount: resource.renderedItemCount,
           }}
+          classes={managedClasses}
           students={students}
         />
       </main>

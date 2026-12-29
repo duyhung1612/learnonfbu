@@ -38,6 +38,7 @@ export {
   assignDriveAssetsToClass,
   computeBufferSha256,
   findReusableDriveSourceRecord,
+  reassignLearningResourceDriveFolder,
   recordDriveFileMetadata,
   type DriveFileEntityType,
   type DriveFileProcessingStatus,

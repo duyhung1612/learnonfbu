@@ -1,4 +1,8 @@
-import type { LearningResourceKind, Role } from "@prisma/client";
+import type {
+  LearningResourceKind,
+  LearningResourceStatus,
+  Role,
+} from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { isEnrollmentExpired } from "@/lib/batch-queries";
 
@@ -14,8 +18,18 @@ export async function canTeacherManageLearningResource(params: {
     creatorId: string;
     kind: LearningResourceKind;
     title: string;
+    chapter: string | null;
+    description: string | null;
+    sortOrder: number;
+    status: LearningResourceStatus;
+    isOpen: boolean;
+    publishedAt: Date | null;
+    maxViews: number | null;
+    maxViewDurationMinutes: number | null;
+    renderedItemCount: number;
     sourceFileKey: string;
     sourceFileName: string;
+    sourceFileSize: number;
     sourceMimeType: string | null;
     deletedAt: Date | null;
     class: { id: string; code: string; name: string; teacherId: string | null };
@@ -29,8 +43,18 @@ export async function canTeacherManageLearningResource(params: {
       creatorId: true,
       kind: true,
       title: true,
+      chapter: true,
+      description: true,
+      sortOrder: true,
+      status: true,
+      isOpen: true,
+      publishedAt: true,
+      maxViews: true,
+      maxViewDurationMinutes: true,
+      renderedItemCount: true,
       sourceFileKey: true,
       sourceFileName: true,
+      sourceFileSize: true,
       sourceMimeType: true,
       deletedAt: true,
       class: { select: { id: true, code: true, name: true, teacherId: true } },
@@ -67,7 +91,9 @@ export async function canStudentAccessLearningResource(params: {
     chapter: string | null;
     description: string | null;
     sortOrder: number;
+    status: LearningResourceStatus;
     isOpen: boolean;
+    publishedAt: Date | null;
     maxViews: number | null;
     maxViewDurationMinutes: number | null;
     renderedItemCount: number;
@@ -77,7 +103,7 @@ export async function canStudentAccessLearningResource(params: {
   const [student, resource] = await Promise.all([
     prisma.user.findUnique({
       where: { id: params.studentId },
-      select: { role: true, status: true },
+      select: { role: true, status: true, deletedAt: true },
     }),
     prisma.learningResource.findUnique({
       where: { id: params.resourceId },
@@ -89,7 +115,9 @@ export async function canStudentAccessLearningResource(params: {
         chapter: true,
         description: true,
         sortOrder: true,
+        status: true,
         isOpen: true,
+        publishedAt: true,
         maxViews: true,
         maxViewDurationMinutes: true,
         renderedItemCount: true,
@@ -99,15 +127,21 @@ export async function canStudentAccessLearningResource(params: {
     }),
   ]);
 
-  if (!student || student.role !== "STUDENT" || student.status !== "ACTIVE") {
+  if (
+    !student ||
+    student.deletedAt ||
+    student.role !== "STUDENT" ||
+    student.status !== "ACTIVE"
+  ) {
     return {
       allowed: false,
       statusCode: 403,
-      reason: "Tài khoản chưa được kích hoạt để xem tài liệu.",
+      reason: "Tài khoản đang bị khóa, đã xóa hoặc chưa được kích hoạt để xem tài liệu.",
     };
   }
 
-  if (!resource || resource.deletedAt) {
+  // Bản nháp (DRAFT) hoàn toàn ẩn với sinh viên như chưa tồn tại
+  if (!resource || resource.deletedAt || resource.status === "DRAFT") {
     return {
       allowed: false,
       statusCode: 404,
@@ -143,7 +177,7 @@ export async function canStudentAccessLearningResource(params: {
     };
   }
 
-  if (!resource.isOpen) {
+  if (resource.status !== "PUBLISHED" || !resource.isOpen) {
     return {
       allowed: false,
       statusCode: 403,

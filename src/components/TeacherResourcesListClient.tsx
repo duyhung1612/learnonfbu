@@ -10,7 +10,11 @@ import {
   Presentation,
   Search,
 } from "lucide-react";
-import type { LearningResourceKindValue } from "@/lib/learning-resources/types";
+import {
+  getLearningResourceStatusLabel,
+  type LearningResourceKindValue,
+  type LearningResourceStatusValue,
+} from "@/lib/learning-resources/types";
 
 export interface TeacherResourceListItem {
   id: string;
@@ -23,7 +27,9 @@ export interface TeacherResourceListItem {
   title: string;
   chapter: string | null;
   sortOrder: number;
+  status: LearningResourceStatusValue;
   isOpen: boolean;
+  publishedAt: string | null;
   maxViews: number | null;
   maxViewDurationMinutes: number | null;
   sourceFileName: string;
@@ -41,25 +47,27 @@ export function TeacherResourcesListClient({
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const [kindFilter, setKindFilter] = useState<"" | LearningResourceKindValue>("");
+  const [statusFilter, setStatusFilter] = useState<"" | LearningResourceStatusValue>("");
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return resources.filter((r) => {
       if (classFilter && r.classId !== classFilter) return false;
       if (kindFilter && r.kind !== kindFilter) return false;
+      if (statusFilter && r.status !== statusFilter) return false;
       if (q) {
         const hay = `${r.title} ${r.chapter || ""} ${r.classCode} ${r.sourceFileName}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [classFilter, kindFilter, resources, search]);
+  }, [classFilter, kindFilter, resources, search, statusFilter]);
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
+          <div className="relative flex-1 min-w-[180px] max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
@@ -92,6 +100,17 @@ export function TeacherResourcesListClient({
             <option value="PPTX_LECTURE">Bài giảng PowerPoint</option>
             <option value="XLSX_PRACTICE">Bài thực hành Excel</option>
           </select>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as "" | LearningResourceStatusValue)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 outline-none focus:border-blue-600"
+          >
+            <option value="">Mọi trạng thái</option>
+            <option value="PUBLISHED">Đang xuất bản</option>
+            <option value="DRAFT">Bản nháp</option>
+            <option value="CLOSED">Đang đóng</option>
+          </select>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -122,6 +141,13 @@ export function TeacherResourcesListClient({
             const isPptx = r.kind === "PPTX_LECTURE";
             const unit = isPptx ? "slide" : "sheet";
             const unviewed = Math.max(0, r.totalStudents - r.viewedStudents);
+            const statusCls =
+              r.status === "PUBLISHED"
+                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                : r.status === "DRAFT"
+                ? "bg-amber-50 text-amber-800 border border-amber-200"
+                : "bg-slate-200 text-slate-700";
+
             return (
               <div
                 key={r.id}
@@ -148,13 +174,9 @@ export function TeacherResourcesListClient({
                         {r.classCode}
                       </span>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                          r.isOpen
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-slate-200 text-slate-600"
-                        }`}
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${statusCls}`}
                       >
-                        {r.isOpen ? "Đang mở xem" : "Đang đóng"}
+                        {getLearningResourceStatusLabel(r.status)}
                       </span>
                     </div>
                     <span className="text-[11px] text-slate-500">
@@ -163,10 +185,10 @@ export function TeacherResourcesListClient({
                   </div>
 
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">
+                    <h3 className="break-words text-base font-bold text-slate-900">
                       {r.title}
                     </h3>
-                    <p className="mt-0.5 text-xs text-slate-500">
+                    <p className="mt-0.5 break-all text-xs text-slate-500">
                       {r.chapter ? `${r.chapter} · ` : ""}
                       {r.renderedItemCount} {unit} · File: {r.sourceFileName}
                     </p>

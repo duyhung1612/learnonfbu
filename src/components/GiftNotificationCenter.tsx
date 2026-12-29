@@ -764,7 +764,15 @@ export function GiftNotificationCenter({
   const hiddenCount = Math.max(0, visibleItems.length - shownItems.length);
 
   const isExamAttemptRoute = isActiveExamAttemptPath(pathname);
-  if (!userId || visibleItems.length === 0 || isExamAttemptRoute || bellOpen) return null;
+  const isResourceViewerRoute = /^\/student\/resources\/[^/]+$/.test(pathname);
+  if (
+    !userId ||
+    visibleItems.length === 0 ||
+    isExamAttemptRoute ||
+    isResourceViewerRoute ||
+    bellOpen
+  )
+    return null;
 
   const stackBody = (
     <div

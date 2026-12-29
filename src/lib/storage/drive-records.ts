@@ -204,6 +204,76 @@ export async function assignDriveAssetsToClass(params: {
   }
 }
 
+export async function reassignLearningResourceDriveFolder(params: {
+  resourceId: string;
+  sourceFileKey: string;
+  newClassId: string;
+  newClassCode: string;
+}): Promise<string | null> {
+  const targetClassCode = sanitizeDriveClassFolderName(params.newClassCode);
+  const records = await prisma.driveFileRecord.findMany({
+    where: {
+      OR: [
+        { storageKey: params.sourceFileKey },
+        { entityType: "LEARNING_RESOURCE", entityId: params.resourceId },
+        { entityType: "SLIDE_IMAGE", entityId: params.resourceId },
+      ],
+    },
+    select: {
+      id: true,
+      storageKey: true,
+      storageProvider: true,
+      driveFileId: true,
+      fileCategory: true,
+      classCode: true,
+      driveFolderPath: true,
+    },
+  });
+
+  let updatedSourceFolderPath: string | null = null;
+
+  for (const rec of records) {
+    let nextFolderId: string | undefined;
+    let nextFolderPath: string | undefined;
+
+    if (
+      rec.storageProvider === "GOOGLE_DRIVE" &&
+      isGoogleDriveConfigured() &&
+      rec.classCode !== targetClassCode
+    ) {
+      try {
+        const moved = await moveGoogleDriveFileToClassFolder({
+          driveFileId: rec.driveFileId,
+          category: rec.fileCategory as DriveFileCategory,
+          classCode: targetClassCode,
+        });
+        nextFolderId = moved.driveFolderId;
+        nextFolderPath = moved.driveFolderPath;
+      } catch (err) {
+        console.error("Reassign learning resource Drive folder error:", err);
+      }
+    }
+
+    if (rec.storageKey === params.sourceFileKey) {
+      updatedSourceFolderPath = nextFolderPath ?? rec.driveFolderPath;
+    }
+
+    await prisma.driveFileRecord
+      .update({
+        where: { id: rec.id },
+        data: {
+          classId: params.newClassId,
+          classCode: targetClassCode,
+          ...(nextFolderId ? { driveFolderId: nextFolderId } : {}),
+          ...(nextFolderPath ? { driveFolderPath: nextFolderPath } : {}),
+        },
+      })
+      .catch(() => {});
+  }
+
+  return updatedSourceFolderPath;
+}
+
 export async function markDriveFileRecordArchived(storageKey: string): Promise<void> {
   await prisma.driveFileRecord
     .updateMany({

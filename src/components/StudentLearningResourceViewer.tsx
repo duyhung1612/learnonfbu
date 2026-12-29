@@ -8,14 +8,17 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Expand,
   Eye,
   FileSpreadsheet,
+  LayoutGrid,
   Loader2,
   Lock,
   Maximize2,
   Minimize2,
   Presentation,
   ShieldAlert,
+  X,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -30,6 +33,7 @@ import {
   type RenderedSlideDeck,
   type RenderedSpreadsheetWorkbook,
 } from "@/lib/learning-resources/types";
+import { persistRevokedNoticeToStorage } from "@/components/SessionRevocationListener";
 
 interface ViewerResourceMeta {
   id: string;
@@ -45,32 +49,45 @@ interface ViewerResourceMeta {
   renderedItemCount: number;
 }
 
-const ZOOM_STEPS = [80, 90, 100, 115, 130, 150] as const;
+type LightboxPayload =
+  | { type: "image"; src: string; alt: string }
+  | { type: "table"; rows: string[][]; label: string };
+
+const ZOOM_STEPS = [85, 95, 100, 115, 130, 145] as const;
 const ZOOM_CLASS_MAP: Record<number, string> = {
-  80: "text-xs leading-snug",
-  90: "text-[13px] leading-snug",
-  100: "text-sm leading-normal",
-  115: "text-base leading-normal",
-  130: "text-lg leading-relaxed",
-  150: "text-xl leading-relaxed",
+  85: "text-[13px] leading-relaxed",
+  95: "text-sm leading-relaxed",
+  100: "text-[15px] leading-relaxed",
+  115: "text-base leading-relaxed",
+  130: "text-[18px] leading-relaxed",
+  145: "text-xl leading-relaxed",
+};
+
+const SLIDE_TITLE_ZOOM_MAP: Record<number, string> = {
+  85: "text-base sm:text-xl",
+  95: "text-[17px] sm:text-xl",
+  100: "text-lg sm:text-2xl",
+  115: "text-xl sm:text-2xl",
+  130: "text-xl sm:text-[26px]",
+  145: "text-2xl sm:text-[28px]",
 };
 
 const SLIDE_WIDTH_CLASS_MAP: Record<number, string> = {
-  80: "max-w-2xl",
-  90: "max-w-3xl",
+  85: "max-w-3xl",
+  95: "max-w-3xl",
   100: "max-w-4xl",
   115: "max-w-5xl",
-  130: "max-w-6xl",
-  150: "max-w-full",
+  130: "max-w-5xl",
+  145: "max-w-full",
 };
 
 const SHEET_CELL_CLASS_MAP: Record<number, string> = {
-  80: "px-2 py-1 text-[11px]",
-  90: "px-2.5 py-1.5 text-xs",
-  100: "px-3 py-2 text-xs",
-  115: "px-3.5 py-2.5 text-[13px]",
-  130: "px-4 py-3 text-sm",
-  150: "px-5 py-3.5 text-base",
+  85: "px-2 py-1 text-[11px]",
+  95: "px-2.5 py-1.5 text-xs",
+  100: "px-2.5 py-1.5 text-xs sm:px-3 sm:py-2",
+  115: "px-3 py-2 text-[13px]",
+  130: "px-3.5 py-2.5 text-sm",
+  145: "px-4 py-3 text-[15px]",
 };
 
 function colIndexToLetter(index: number): string {
@@ -101,7 +118,8 @@ export function StudentLearningResourceViewer({
   const [loading, setLoading] = useState(true);
   const [blockedError, setBlockedError] = useState<string | null>(null);
   const [blockedReason, setBlockedReason] = useState<string | null>(null);
-  const [content, setContent] = useState<RenderedLearningResourceContent | null>(null);
+  const [content, setContent] =
+    useState<RenderedLearningResourceContent | null>(null);
   const [viewCount, setViewCount] = useState(0);
   const [activeIndex, setActiveIndex] = useState(0);
   const [zoomIdx, setZoomIdx] = useState(2); // 100%
@@ -112,7 +130,17 @@ export function StudentLearningResourceViewer({
   const [durationExpired, setDurationExpired] = useState(false);
   const [isTabActive, setIsTabActive] = useState(true);
 
+  // Mobile-friendly jump drawer & image/table lightbox
+  const [slideDrawerOpen, setSlideDrawerOpen] = useState(false);
+  const [lightbox, setLightbox] = useState<LightboxPayload | null>(null);
+  const [lightboxScale, setLightboxScale] = useState<1 | 1.35 | 1.75>(1);
+
   const rootRef = useRef<HTMLDivElement>(null);
+  const touchStartRef = useRef<{
+    x: number;
+    y: number;
+    ignoreSwipe: boolean;
+  } | null>(null);
   const sessionStartedRef = useRef(false);
   const sessionIdRef = useRef<string | null>(null);
   const unsyncedDeltaRef = useRef(0);
@@ -132,7 +160,10 @@ export function StudentLearningResourceViewer({
 
   const zoomPercent = ZOOM_STEPS[zoomIdx];
 
-  const slideDeck = isPptx && content?.kind === "PPTX_LECTURE" ? (content as RenderedSlideDeck) : null;
+  const slideDeck =
+    isPptx && content?.kind === "PPTX_LECTURE"
+      ? (content as RenderedSlideDeck)
+      : null;
   const workbook =
     !isPptx && content?.kind === "XLSX_PRACTICE"
       ? (content as RenderedSpreadsheetWorkbook)
@@ -146,7 +177,9 @@ export function StudentLearningResourceViewer({
     (idx: number): string => {
       if (isPptx && slideDeck) {
         const s = slideDeck.slides[idx];
-        return s ? `Slide ${s.number}/${slideDeck.slides.length}` : `Slide ${idx + 1}`;
+        return s
+          ? `Slide ${s.number}/${slideDeck.slides.length}`
+          : `Slide ${idx + 1}`;
       }
       if (!isPptx && workbook) {
         const sh = workbook.sheets[idx];
@@ -177,13 +210,18 @@ export function StudentLearningResourceViewer({
         sessionId: sid,
         deltaActiveSeconds: delta,
         currentItemIndex: currentItemIndexRef.current,
-        currentItemLabel: currentItemLabelRef.current || `${unitLabel} ${currentItemIndexRef.current + 1}`,
+        currentItemLabel:
+          currentItemLabelRef.current ||
+          `${unitLabel} ${currentItemIndexRef.current + 1}`,
         ...(options?.ended ? { ended: true } : {}),
       });
 
       const url = `/api/student/learning-resources/${resource.id}/session`;
       if (options?.useBeacon) {
-        if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+        if (
+          typeof navigator !== "undefined" &&
+          typeof navigator.sendBeacon === "function"
+        ) {
           const blob = new Blob([payload], { type: "application/json" });
           const sent = navigator.sendBeacon(url, blob);
           if (sent) {
@@ -209,8 +247,15 @@ export function StudentLearningResourceViewer({
         .then(async (res) => {
           if (res.status === 401) {
             sessionIdRef.current = null;
+            const errData = await res.json().catch(() => null);
             const revoked =
-              res.headers.get("x-auth-revoked")?.trim() || "session_revoked";
+              res.headers.get("x-auth-revoked")?.trim() ||
+              (errData?.code === "ACCOUNT_DELETED"
+                ? "account_deleted"
+                : errData?.code === "ACCOUNT_LOCKED"
+                ? "account_locked"
+                : "session_revoked");
+            persistRevokedNoticeToStorage(revoked, errData);
             window.location.replace(
               `/login?reason=${encodeURIComponent(revoked)}`
             );
@@ -224,7 +269,6 @@ export function StudentLearningResourceViewer({
           }
         })
         .catch(() => {
-          // Hoàn lại delta nếu mất mạng để lần đồng bộ kế tiếp gửi bù
           unsyncedDeltaRef.current += delta;
         });
 
@@ -257,7 +301,13 @@ export function StudentLearningResourceViewer({
         if (!res.ok) {
           if (res.status === 401) {
             const revoked =
-              res.headers.get("x-auth-revoked")?.trim() || "session_revoked";
+              res.headers.get("x-auth-revoked")?.trim() ||
+              (data?.code === "ACCOUNT_DELETED"
+                ? "account_deleted"
+                : data?.code === "ACCOUNT_LOCKED"
+                ? "account_locked"
+                : "session_revoked");
+            persistRevokedNoticeToStorage(revoked, data);
             window.location.replace(
               `/login?reason=${encodeURIComponent(revoked)}`
             );
@@ -299,16 +349,33 @@ export function StudentLearningResourceViewer({
     };
   }, [resource.id]);
 
-  // Chống copy / chuột phải / kéo thả / in / phím tắt lưu trang
+  // Chống copy / chuột phải / kéo thả / in / phím tắt lưu trang + phím mũi tên chuyển slide
   useEffect(() => {
     document.body.classList.add("fbu-content-protected");
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "ArrowRight" && isPptx && !durationExpiredRef.current) {
-        setActiveIndex((prev) => Math.min(Math.max(0, itemCount - 1), prev + 1));
+      if (e.key === "Escape") {
+        setLightbox(null);
+        setSlideDrawerOpen(false);
         return;
       }
-      if (e.key === "ArrowLeft" && isPptx && !durationExpiredRef.current) {
+      if (
+        e.key === "ArrowRight" &&
+        isPptx &&
+        !durationExpiredRef.current &&
+        !lightbox
+      ) {
+        setActiveIndex((prev) =>
+          Math.min(Math.max(0, itemCount - 1), prev + 1)
+        );
+        return;
+      }
+      if (
+        e.key === "ArrowLeft" &&
+        isPptx &&
+        !durationExpiredRef.current &&
+        !lightbox
+      ) {
         setActiveIndex((prev) => Math.max(0, prev - 1));
         return;
       }
@@ -323,12 +390,16 @@ export function StudentLearningResourceViewer({
 
     const onCopyCut = (e: ClipboardEvent) => {
       e.preventDefault();
-      setProtectionWarning("Nội dung bài giảng được bảo vệ: không được sao chép.");
+      setProtectionWarning(
+        "Nội dung bài giảng được bảo vệ: không được sao chép."
+      );
     };
 
     const onContextMenu = (e: MouseEvent) => {
       e.preventDefault();
-      setProtectionWarning("Đã khóa menu chuột phải để bảo vệ nội dung bài giảng.");
+      setProtectionWarning(
+        "Đã khóa menu chuột phải để bảo vệ nội dung bài giảng."
+      );
     };
 
     const onDragStart = (e: DragEvent) => {
@@ -349,23 +420,25 @@ export function StudentLearningResourceViewer({
       document.removeEventListener("contextmenu", onContextMenu);
       document.removeEventListener("dragstart", onDragStart);
     };
-  }, [isPptx, itemCount]);
+  }, [isPptx, itemCount, lightbox]);
 
   // Chỉ tính thời gian khi tab đang mở VÀ đang focus thật; chuyển tab/đóng tab dừng tính ngay
   useEffect(() => {
     const syncActiveState = () => {
-      const activeNow =
+      return (
         typeof document !== "undefined" &&
         !document.hidden &&
-        (typeof document.hasFocus === "function" ? document.hasFocus() : true);
-      return activeNow;
+        (typeof document.hasFocus === "function" ? document.hasFocus() : true)
+      );
     };
 
     const commitElapsedIfActive = () => {
       if (!sessionIdRef.current || durationExpiredRef.current) return;
       const now = Date.now();
       if (isActiveRef.current) {
-        const deltaSec = Math.floor((now - lastActiveTickMsRef.current) / 1000);
+        const deltaSec = Math.floor(
+          (now - lastActiveTickMsRef.current) / 1000
+        );
         if (deltaSec > 0) {
           const capped = Math.min(deltaSec, 5);
           unsyncedDeltaRef.current += capped;
@@ -397,7 +470,11 @@ export function StudentLearningResourceViewer({
         isActiveRef.current = activeNow;
         setIsTabActive(activeNow);
         lastActiveTickMsRef.current = Date.now();
-      } else if (activeNow && sessionIdRef.current && !durationExpiredRef.current) {
+      } else if (
+        activeNow &&
+        sessionIdRef.current &&
+        !durationExpiredRef.current
+      ) {
         commitElapsedIfActive();
       }
 
@@ -434,10 +511,15 @@ export function StudentLearningResourceViewer({
       flushViewProgress({ ended: true, useBeacon: true });
     };
 
+    const handleSessionRevoked = () => {
+      sessionIdRef.current = null;
+    };
+
     document.addEventListener("visibilitychange", handleVisibilityOrBlur);
     window.addEventListener("blur", handleVisibilityOrBlur);
     window.addEventListener("focus", handleVisibilityOrBlur);
     window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("fbu-session-revoked", handleSessionRevoked);
 
     return () => {
       window.clearInterval(timer);
@@ -445,6 +527,7 @@ export function StudentLearningResourceViewer({
       window.removeEventListener("blur", handleVisibilityOrBlur);
       window.removeEventListener("focus", handleVisibilityOrBlur);
       window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("fbu-session-revoked", handleSessionRevoked);
       if (isActiveRef.current) {
         commitElapsedIfActive();
       }
@@ -452,7 +535,6 @@ export function StudentLearningResourceViewer({
     };
   }, [flushViewProgress, maxSessionSeconds]);
 
-  // Theo dõi chế độ toàn màn hình
   useEffect(() => {
     const onFsChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
@@ -468,6 +550,37 @@ export function StudentLearningResourceViewer({
       void el.requestFullscreen?.().catch(() => {});
     } else {
       void document.exitFullscreen?.().catch(() => {});
+    }
+  }
+
+  // Vuốt trái / phải chuyển slide trên điện thoại (không cản cuộn ngang của bảng)
+  function handleTouchStart(e: React.TouchEvent<HTMLDivElement>) {
+    if (!isPptx || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    const target = e.target as HTMLElement | null;
+    const ignoreSwipe = Boolean(target?.closest('[data-swipe-ignore="true"]'));
+    touchStartRef.current = { x: t.clientX, y: t.clientY, ignoreSwipe };
+  }
+
+  function handleTouchEnd(e: React.TouchEvent<HTMLDivElement>) {
+    if (!isPptx || !touchStartRef.current || e.changedTouches.length === 0) {
+      return;
+    }
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (start.ignoreSwipe) return;
+
+    const end = e.changedTouches[0];
+    const dx = end.clientX - start.x;
+    const dy = end.clientY - start.y;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.35) {
+      if (dx < 0) {
+        setActiveIndex((prev) =>
+          Math.min(Math.max(0, itemCount - 1), prev + 1)
+        );
+      } else {
+        setActiveIndex((prev) => Math.max(0, prev - 1));
+      }
     }
   }
 
@@ -513,7 +626,7 @@ export function StudentLearningResourceViewer({
     return (
       <div
         data-testid="resource-blocked-notice"
-        className="mx-auto max-w-xl rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm space-y-4"
+        className="mx-auto max-w-xl rounded-2xl border border-rose-200 bg-white p-6 text-center shadow-sm sm:p-8 space-y-4"
       >
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-700">
           <Lock className="h-6 w-6" />
@@ -526,16 +639,17 @@ export function StudentLearningResourceViewer({
         <p className="text-sm text-slate-600">{blockedError}</p>
         {blockedReason === "MAX_VIEWS_EXCEEDED" && resource.maxViews !== null && (
           <p className="text-xs font-semibold text-rose-700">
-            Số lần đã xem: {viewCount}/{resource.maxViews} lần. Vui lòng liên hệ giảng viên nếu cần mở thêm lượt xem.
+            Số lần đã xem: {viewCount}/{resource.maxViews} lần. Vui lòng liên hệ
+            giảng viên nếu cần mở thêm lượt xem.
           </p>
         )}
-        <div className="pt-2">
+        <div className="flex flex-wrap justify-center gap-2.5 pt-2">
           <Link
-            href={`/student/classes?classId=${encodeURIComponent(resource.classId)}`}
+            href="/student/resources"
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Quay lại lớp {resource.classCode}</span>
+            <span>Quay lại danh sách bài giảng</span>
           </Link>
         </div>
       </div>
@@ -546,7 +660,7 @@ export function StudentLearningResourceViewer({
     return (
       <div
         data-testid="resource-duration-expired-notice"
-        className="mx-auto max-w-xl rounded-2xl border border-amber-300 bg-white p-8 text-center shadow-sm space-y-4"
+        className="mx-auto max-w-xl rounded-2xl border border-amber-300 bg-white p-6 text-center shadow-sm sm:p-8 space-y-4"
       >
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
           <Clock className="h-6 w-6" />
@@ -555,15 +669,17 @@ export function StudentLearningResourceViewer({
           Đã hết thời lượng xem của lần này
         </h2>
         <p className="text-sm text-slate-600">
-          Bài này giới hạn tối đa <strong>{resource.maxViewDurationMinutes} phút</strong> mỗi lần xem. Hệ thống đã ghi nhận đầy đủ thời gian xem của bạn và dừng phiên xem.
+          Bài này giới hạn tối đa{" "}
+          <strong>{resource.maxViewDurationMinutes} phút</strong> mỗi lần xem.
+          Hệ thống đã ghi nhận đầy đủ thời gian xem của bạn và dừng phiên xem.
         </p>
-        <div className="pt-2">
+        <div className="flex flex-wrap justify-center gap-2.5 pt-2">
           <Link
-            href={`/student/classes?classId=${encodeURIComponent(resource.classId)}`}
+            href="/student/resources"
             className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-800"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Quay lại lớp {resource.classCode}</span>
+            <span>Quay lại danh sách bài giảng</span>
           </Link>
         </div>
       </div>
@@ -574,62 +690,85 @@ export function StudentLearningResourceViewer({
     <div
       ref={rootRef}
       data-testid="student-learning-resource-viewer"
-      className="select-none space-y-4"
+      className="select-none space-y-3 sm:space-y-4"
     >
-      {/* Thanh tiêu đề & điều khiển (không có nút tải xuống) */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <Link
-                href={`/student/classes?classId=${encodeURIComponent(resource.classId)}`}
-                className="inline-flex items-center gap-1 font-semibold text-blue-700 hover:underline"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Lớp {resource.classCode}</span>
-              </Link>
-              <span
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold ${
-                  isPptx
-                    ? "bg-amber-100 text-amber-800"
-                    : "bg-emerald-100 text-emerald-800"
-                }`}
-              >
-                {isPptx ? (
-                  <Presentation className="h-3.5 w-3.5" />
-                ) : (
-                  <FileSpreadsheet className="h-3.5 w-3.5" />
-                )}
-                <span>{isPptx ? "Bài giảng PowerPoint" : "Bài thực hành Excel"}</span>
-              </span>
-              {resource.chapter && (
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700">
-                  {resource.chapter}
-                </span>
+      {/* Thanh tiêu đề & điều khiển gọn gàng — tách dòng sạch trên điện thoại, KHÔNG bao giờ ép dọc chữ */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4 space-y-2.5">
+        {/* Hàng 1: Quay lại danh sách + mã lớp + số slide/sheet */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Link
+              href="/student/resources"
+              data-testid="viewer-back-to-list"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
+              <span>Danh sách</span>
+            </Link>
+            <Link
+              href={`/student/classes?classId=${encodeURIComponent(resource.classId)}`}
+              className="inline-flex shrink-0 items-center rounded-lg bg-blue-50 px-2 py-1 font-mono text-[11px] font-bold text-blue-800 hover:bg-blue-100"
+            >
+              {resource.classCode}
+            </Link>
+            <span
+              className={`hidden sm:inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                isPptx
+                  ? "bg-amber-100 text-amber-800"
+                  : "bg-emerald-100 text-emerald-800"
+              }`}
+            >
+              {isPptx ? (
+                <Presentation className="h-3 w-3" />
+              ) : (
+                <FileSpreadsheet className="h-3 w-3" />
               )}
-            </div>
-            <h1 className="text-lg font-bold text-slate-900 sm:text-xl">
-              {resource.title}
-            </h1>
-            {resource.description && (
-              <p className="text-xs text-slate-600">{resource.description}</p>
-            )}
+              <span>{isPptx ? "PowerPoint" : "Excel"}</span>
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 font-semibold text-slate-700">
+          <span
+            data-testid="viewer-header-counter"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-blue-700 px-2.5 py-1 font-mono text-xs font-extrabold text-white tabular-nums"
+          >
+            {unitLabel} {activeIndex + 1}/{Math.max(1, itemCount)}
+          </span>
+        </div>
+
+        {/* Hàng 2: Tên bài giảng rộng 100% chiều ngang, rút gọn gọn gàng, không bao giờ ép cột */}
+        <div className="min-w-0 space-y-0.5">
+          <h1
+            data-testid="viewer-resource-title"
+            title={resource.title}
+            className="w-full line-clamp-2 sm:line-clamp-none break-words text-[15px] font-extrabold leading-snug text-slate-900 sm:text-xl"
+          >
+            {resource.title}
+          </h1>
+          {(resource.chapter || resource.description) && (
+            <p className="line-clamp-1 sm:line-clamp-2 text-xs text-slate-600">
+              {resource.chapter ? `${resource.chapter} · ` : ""}
+              {resource.description || ""}
+            </p>
+          )}
+        </div>
+
+        {/* Hàng 3: Thông tin lượt xem + Đồng hồ + Nút phóng chữ & danh sách nhảy slide */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs">
+            <span className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-semibold text-slate-700">
               <Eye className="h-3.5 w-3.5 text-blue-600" />
               <span>
-                Lần xem: {viewCount}
+                Lần {viewCount}
                 {resource.maxViews !== null ? `/${resource.maxViews}` : ""}
               </span>
             </span>
             <span
               data-testid="resource-watch-timer"
-              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-mono font-bold tabular-nums ${
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono font-bold tabular-nums ${
                 !isTabActive
                   ? "border-amber-300 bg-amber-50 text-amber-800"
-                  : remainingSessionSeconds !== null && remainingSessionSeconds <= 60
+                  : remainingSessionSeconds !== null &&
+                    remainingSessionSeconds <= 60
                   ? "border-rose-300 bg-rose-50 text-rose-800"
                   : "border-emerald-200 bg-emerald-50 text-emerald-800"
               }`}
@@ -637,66 +776,74 @@ export function StudentLearningResourceViewer({
               <Clock className="h-3.5 w-3.5" />
               <span>
                 {!isTabActive
-                  ? `Tạm dừng (${formatWatchDuration(sessionSeconds)})`
+                  ? `Tạm dừng`
                   : remainingSessionSeconds !== null
                   ? `Còn ${formatWatchDuration(remainingSessionSeconds)}`
-                  : `Đang xem ${formatWatchDuration(sessionSeconds)}`}
+                  : formatWatchDuration(sessionSeconds)}
               </span>
             </span>
-          </div>
-        </div>
-
-        {/* Thanh công cụ zoom & toàn màn hình */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-            <span className="font-semibold text-slate-800">
-              {unitLabel} {activeIndex + 1}/{Math.max(1, itemCount)}
+            <span className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-medium text-slate-600 tabular-nums">
+              Tổng: {formatWatchDuration(totalSeconds)}
             </span>
-            <span className="text-slate-300">|</span>
-            <span>Tổng đã xem: {formatWatchDuration(totalSeconds)}</span>
-            <span className="hidden sm:inline text-slate-300">|</span>
-            <span className="hidden sm:inline-flex items-center gap-1 text-[11px] text-slate-500">
+            <span className="hidden md:inline-flex items-center gap-1 text-[11px] text-slate-500">
               <ShieldAlert className="h-3.5 w-3.5 text-amber-600" />
               <span>Chỉ xem trực tuyến — đã khóa tải xuống, sao chép &amp; in</span>
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               disabled={zoomIdx <= 0}
               onClick={() => setZoomIdx((z) => Math.max(0, z - 1))}
-              aria-label="Thu nhỏ"
-              className="rounded-lg border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+              aria-label="Thu nhỏ chữ"
+              data-testid="resource-zoom-out"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
             >
-              <ZoomOut className="h-4 w-4" />
+              <ZoomOut className="h-3.5 w-3.5" />
             </button>
             <span
               data-testid="resource-zoom-level"
-              className="min-w-[46px] text-center font-mono text-xs font-bold text-slate-700 tabular-nums"
+              className="min-w-[42px] text-center font-mono text-[11px] font-bold text-slate-700 tabular-nums"
             >
               {zoomPercent}%
             </span>
             <button
               type="button"
               disabled={zoomIdx >= ZOOM_STEPS.length - 1}
-              onClick={() => setZoomIdx((z) => Math.min(ZOOM_STEPS.length - 1, z + 1))}
-              aria-label="Phóng to"
+              onClick={() =>
+                setZoomIdx((z) => Math.min(ZOOM_STEPS.length - 1, z + 1))
+              }
+              aria-label="Phóng to chữ"
               data-testid="resource-zoom-in"
-              className="rounded-lg border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
             >
-              <ZoomIn className="h-4 w-4" />
+              <ZoomIn className="h-3.5 w-3.5" />
             </button>
+
+            {isPptx && slideDeck && (
+              <button
+                type="button"
+                data-testid="viewer-open-slide-drawer"
+                onClick={() => setSlideDrawerOpen(true)}
+                aria-label="Mở danh sách slide nhảy nhanh"
+                className="ml-0.5 inline-flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-bold text-blue-800 hover:bg-blue-100"
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span className="hidden min-[380px]:inline">Danh sách</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={toggleFullscreen}
               aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
-              className="ml-1 rounded-lg border border-slate-300 bg-white p-1.5 text-slate-700 hover:bg-slate-100"
+              className="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
             >
               {isFullscreen ? (
-                <Minimize2 className="h-4 w-4" />
+                <Minimize2 className="h-3.5 w-3.5" />
               ) : (
-                <Maximize2 className="h-4 w-4" />
+                <Maximize2 className="h-3.5 w-3.5" />
               )}
             </button>
           </div>
@@ -710,29 +857,35 @@ export function StudentLearningResourceViewer({
         )}
       </div>
 
-      {/* Trình xem PowerPoint Slide */}
+      {/* ===================== TRÌNH XEM POWERPOINT SLIDE ===================== */}
       {isPptx && slideDeck && currentSlide && (
-        <div className="space-y-4">
+        <div className="space-y-3 sm:space-y-4">
+          {/* Thẻ Slide gọn gàng, vuốt trái/phải đổi slide, ảnh & bảng co vừa + bấm phóng to */}
           <div
-            className={`relative mx-auto w-full ${SLIDE_WIDTH_CLASS_MAP[zoomPercent]} overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-md`}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+            className={`relative mx-auto w-full ${SLIDE_WIDTH_CLASS_MAP[zoomPercent]} overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm`}
           >
             {/* Watermark chống chụp lén */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden opacity-[0.06]"
+              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden opacity-[0.05]"
             >
-              <div className="-rotate-12 whitespace-nowrap text-2xl font-black tracking-widest text-slate-900 sm:text-4xl">
+              <div className="-rotate-12 whitespace-nowrap text-xl font-black tracking-widest text-slate-900 sm:text-4xl">
                 {studentName} · {studentUsername} · Learn on FBU
               </div>
             </div>
 
+            {/* Thanh màu nhấn trên đầu thẻ */}
+            <div className="h-1 w-full bg-gradient-to-r from-blue-700 via-indigo-600 to-amber-500" />
+
             <div
               data-testid="pptx-slide-stage"
-              className={`relative z-0 min-h-[340px] sm:min-h-[460px] flex flex-col justify-between p-6 sm:p-10 ${ZOOM_CLASS_MAP[zoomPercent]}`}
+              className={`relative z-0 flex min-h-[290px] sm:min-h-[430px] flex-col justify-between p-4 sm:p-8 ${ZOOM_CLASS_MAP[zoomPercent]}`}
             >
-              <div className="space-y-4">
+              <div className="min-w-0 space-y-3.5 sm:space-y-4">
                 {currentSlide.blocks.length === 0 ? (
-                  <p className="py-16 text-center text-slate-400">
+                  <p className="py-12 text-center text-slate-400">
                     (Slide {currentSlide.number} không có nội dung văn bản)
                   </p>
                 ) : (
@@ -742,12 +895,12 @@ export function StudentLearningResourceViewer({
                         return (
                           <div
                             key={bIdx}
-                            className="border-b-2 border-blue-700/20 pb-3"
+                            className="border-b border-blue-700/20 pb-2.5"
                           >
                             {blk.paragraphs.map((p, pIdx) => (
                               <h2
                                 key={pIdx}
-                                className={`text-xl font-extrabold text-blue-950 sm:text-2xl ${
+                                className={`break-words [overflow-wrap:anywhere] font-extrabold leading-snug text-blue-950 ${SLIDE_TITLE_ZOOM_MAP[zoomPercent]} ${
                                   p.align === "c"
                                     ? "text-center"
                                     : p.align === "r"
@@ -771,11 +924,14 @@ export function StudentLearningResourceViewer({
 
                       if (blk.role === "subtitle") {
                         return (
-                          <div key={bIdx} className="space-y-1 text-slate-600">
+                          <div
+                            key={bIdx}
+                            className="space-y-1 text-slate-600"
+                          >
                             {blk.paragraphs.map((p, pIdx) => (
                               <p
                                 key={pIdx}
-                                className={`font-medium ${
+                                className={`break-words [overflow-wrap:anywhere] font-medium ${
                                   p.align === "c"
                                     ? "text-center"
                                     : p.align === "r"
@@ -786,9 +942,9 @@ export function StudentLearningResourceViewer({
                                 {p.runs.map((r, rIdx) => (
                                   <span
                                     key={rIdx}
-                                    className={`${r.bold ? "font-bold" : ""} ${
-                                      r.italic ? "italic" : ""
-                                    }`}
+                                    className={`${
+                                      r.bold ? "font-bold" : ""
+                                    } ${r.italic ? "italic" : ""}`}
                                   >
                                     {r.text}
                                   </span>
@@ -802,17 +958,18 @@ export function StudentLearningResourceViewer({
                       return (
                         <div key={bIdx} className="space-y-2 text-slate-800">
                           {blk.paragraphs.map((p, pIdx) => {
-                            const hasBullet = typeof p.bulletLevel === "number";
+                            const hasBullet =
+                              typeof p.bulletLevel === "number";
                             const indentCls =
                               (p.bulletLevel ?? 0) >= 2
-                                ? "pl-8"
+                                ? "pl-5 sm:pl-8"
                                 : hasBullet
-                                ? "pl-4"
+                                ? "pl-3.5 sm:pl-5"
                                 : "";
                             return (
                               <p
                                 key={pIdx}
-                                className={`${indentCls} ${
+                                className={`break-words [overflow-wrap:anywhere] ${indentCls} ${
                                   p.align === "c"
                                     ? "text-center"
                                     : p.align === "r"
@@ -821,7 +978,7 @@ export function StudentLearningResourceViewer({
                                 }`}
                               >
                                 {hasBullet && (
-                                  <span className="mr-2 font-bold text-blue-700">
+                                  <span className="mr-1.5 font-bold text-blue-700">
                                     •
                                   </span>
                                 )}
@@ -829,7 +986,9 @@ export function StudentLearningResourceViewer({
                                   <span
                                     key={rIdx}
                                     className={`${
-                                      r.bold ? "font-bold text-slate-950" : ""
+                                      r.bold
+                                        ? "font-bold text-slate-950"
+                                        : ""
                                     } ${r.italic ? "italic" : ""}`}
                                   >
                                     {r.text}
@@ -844,33 +1003,56 @@ export function StudentLearningResourceViewer({
 
                     if (blk.type === "table") {
                       return (
-                        <div
-                          key={bIdx}
-                          className="overflow-x-auto rounded-xl border border-slate-200"
-                        >
-                          <table className="w-full border-collapse text-left text-xs">
-                            <tbody>
-                              {blk.rows.map((row, rIdx) => (
-                                <tr
-                                  key={rIdx}
-                                  className={
-                                    rIdx === 0
-                                      ? "bg-blue-50 font-bold text-blue-950"
-                                      : "odd:bg-white even:bg-slate-50/70 text-slate-700"
-                                  }
-                                >
-                                  {row.map((cell, cIdx) => (
-                                    <td
-                                      key={cIdx}
-                                      className="border border-slate-200 px-3 py-2"
-                                    >
-                                      {cell}
-                                    </td>
-                                  ))}
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
+                        <div key={bIdx} className="space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px] text-slate-500">
+                            <span>Vuốt ngang bảng để xem hết cột</span>
+                            <button
+                              type="button"
+                              data-testid="slide-table-zoom-btn"
+                              onClick={() => {
+                                setLightboxScale(1);
+                                setLightbox({
+                                  type: "table",
+                                  rows: blk.rows,
+                                  label: `Bảng — Slide ${currentSlide.number}/${slideDeck.slides.length}`,
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+                            >
+                              <Expand className="h-3 w-3" />
+                              <span>Phóng to bảng</span>
+                            </button>
+                          </div>
+                          <div
+                            data-swipe-ignore="true"
+                            className="w-full max-w-full overflow-x-auto overscroll-x-contain rounded-xl border border-slate-200"
+                          >
+                            <table className="w-max min-w-full border-collapse text-left text-xs">
+                              <tbody>
+                                {blk.rows.map((row, rIdx) => (
+                                  <tr
+                                    key={rIdx}
+                                    className={
+                                      rIdx === 0
+                                        ? "bg-blue-50 font-bold text-blue-950"
+                                        : rIdx % 2 === 1
+                                        ? "bg-white text-slate-700"
+                                        : "bg-slate-50/70 text-slate-700"
+                                    }
+                                  >
+                                    {row.map((cell, cIdx) => (
+                                      <td
+                                        key={cIdx}
+                                        className="max-w-[220px] sm:max-w-[300px] break-words border border-slate-200 px-2.5 py-2"
+                                      >
+                                        {cell}
+                                      </td>
+                                    ))}
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
                         </div>
                       );
                     }
@@ -885,16 +1067,34 @@ export function StudentLearningResourceViewer({
                       return (
                         <div
                           key={bIdx}
-                          className="flex justify-center rounded-xl bg-slate-50 p-2"
+                          className="flex flex-col items-center gap-1.5 rounded-xl bg-slate-50 p-2"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={imgSrc}
-                            alt={blk.alt}
-                            loading="eager"
-                            draggable={false}
-                            className="pointer-events-none max-h-[360px] w-auto rounded-lg object-contain"
-                          />
+                          <button
+                            type="button"
+                            data-testid="slide-image-zoom-btn"
+                            onClick={() => {
+                              setLightboxScale(1);
+                              setLightbox({
+                                type: "image",
+                                src: imgSrc,
+                                alt: blk.alt || `Hình minh họa Slide ${currentSlide.number}`,
+                              });
+                            }}
+                            className="group relative flex w-full flex-col items-center justify-center rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={imgSrc}
+                              alt={blk.alt}
+                              loading="eager"
+                              draggable={false}
+                              className="pointer-events-none max-h-[42vh] sm:max-h-[380px] max-w-full w-auto rounded-lg object-contain"
+                            />
+                            <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-slate-200 bg-white/95 px-2.5 py-0.5 text-[11px] font-bold text-slate-700 shadow-2xs group-hover:border-blue-300 group-hover:text-blue-700">
+                              <Expand className="h-3 w-3" />
+                              <span>Bấm ảnh để phóng to</span>
+                            </span>
+                          </button>
                         </div>
                       );
                     }
@@ -911,142 +1111,181 @@ export function StudentLearningResourceViewer({
                 )}
               </div>
 
-              <div className="mt-8 flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] text-slate-400">
-                <span>{resource.title}</span>
-                <span className="font-mono font-bold text-slate-500">
-                  Slide {currentSlide.number} / {slideDeck.slides.length}
+              {/* Chân thẻ slide: tên file rút gọn (truncate) + Slide X/Y cố định bên phải, KHÔNG BAO GIỜ ĐÈ NHAU */}
+              <div className="mt-6 flex items-center justify-between gap-3 border-t border-slate-100 pt-2.5 text-[11px]">
+                <span
+                  title={resource.title}
+                  className="min-w-0 flex-1 truncate text-slate-500"
+                >
+                  {resource.title}
+                </span>
+                <span
+                  data-testid="slide-card-counter"
+                  className="shrink-0 whitespace-nowrap rounded-md bg-slate-100 px-2 py-0.5 font-mono font-bold text-slate-700 tabular-nums"
+                >
+                  Slide {currentSlide.number}/{slideDeck.slides.length}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Điều hướng chuyển slide (0 API call) */}
-          <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs">
-            <button
-              type="button"
-              disabled={activeIndex <= 0}
-              data-testid="pptx-prev-slide"
-              onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              <span>Slide trước</span>
-            </button>
-
-            <div className="flex max-w-full flex-wrap items-center justify-center gap-1.5 overflow-x-auto">
-              {slideDeck.slides.map((s) => (
-                <button
-                  key={s.index}
-                  type="button"
-                  onClick={() => setActiveIndex(s.index)}
-                  title={s.title}
-                  className={`h-8 min-w-[32px] rounded-lg px-2 text-xs font-bold transition ${
-                    s.index === activeIndex
-                      ? "bg-blue-700 text-white shadow-xs"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  }`}
-                >
-                  {s.number}
-                </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              disabled={activeIndex >= slideDeck.slides.length - 1}
-              data-testid="pptx-next-slide"
-              onClick={() =>
-                setActiveIndex((i) => Math.min(slideDeck.slides.length - 1, i + 1))
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 disabled:opacity-40"
-            >
-              <span>Slide tiếp</span>
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
+          <p className="text-center text-[11px] text-slate-500 lg:hidden">
+            Mẹo: Vuốt trái / phải trên thẻ slide để chuyển nhanh
+          </p>
 
           {currentSlide.notes && (
-            <div className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700">
-              <div className="mb-1 font-bold text-slate-900">Ghi chú bài giảng:</div>
-              <p className="whitespace-pre-wrap leading-relaxed">{currentSlide.notes}</p>
+            <div className="mx-auto max-w-4xl rounded-2xl border border-slate-200 bg-white p-4 text-xs text-slate-700 shadow-2xs">
+              <div className="mb-1 font-bold text-slate-900">
+                Ghi chú bài giảng:
+              </div>
+              <p className="whitespace-pre-wrap break-words leading-relaxed">
+                {currentSlide.notes}
+              </p>
             </div>
           )}
+
+          {/* Thanh điều khiển slide: dính gọn ở đáy màn hình điện thoại (không bị thanh menu che vì đã ẩn menu đáy), tĩnh gọn trên laptop */}
+          <div
+            data-testid="pptx-bottom-controls"
+            className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 py-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom,0px))] shadow-[0_-4px_18px_rgba(15,23,42,0.08)] backdrop-blur-md lg:static lg:mx-auto lg:max-w-4xl lg:rounded-2xl lg:border lg:px-4 lg:py-3 lg:shadow-xs"
+          >
+            <div className="mx-auto flex max-w-4xl items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={activeIndex <= 0}
+                data-testid="pptx-prev-slide"
+                onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97] disabled:opacity-40 sm:px-4"
+              >
+                <ChevronLeft className="h-4 w-4 shrink-0" />
+                <span>Trước</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="pptx-slide-jump-trigger"
+                onClick={() => setSlideDrawerOpen(true)}
+                className="inline-flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-extrabold text-blue-900 transition hover:bg-blue-100 active:scale-[0.98]"
+              >
+                <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-blue-700" />
+                <span className="whitespace-nowrap font-mono tabular-nums">
+                  Slide {currentSlide.number}/{slideDeck.slides.length}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={activeIndex >= slideDeck.slides.length - 1}
+                data-testid="pptx-next-slide"
+                onClick={() =>
+                  setActiveIndex((i) =>
+                    Math.min(slideDeck.slides.length - 1, i + 1)
+                  )
+                }
+                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-blue-800 active:scale-[0.97] disabled:opacity-40 sm:px-4"
+              >
+                <span>Sau</span>
+                <ChevronRight className="h-4 w-4 shrink-0" />
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
-      {/* Trình xem Excel Sheet */}
+      {/* ===================== TRÌNH XEM EXCEL SHEET ===================== */}
       {!isPptx && workbook && currentSheet && (
         <div className="space-y-3">
-          {/* Thanh chọn Sheet (0 API call) */}
-          <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs">
-            <span className="text-xs font-bold text-slate-500 px-1">Sheet:</span>
-            {workbook.sheets.map((sh) => (
-              <button
-                key={sh.index}
-                type="button"
-                data-testid={`xlsx-sheet-tab-${sh.index}`}
-                onClick={() => setActiveIndex(sh.index)}
-                className={`rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
-                  sh.index === activeIndex
-                    ? "border-emerald-600 bg-emerald-700 text-white shadow-xs"
-                    : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"
-                }`}
-              >
-                {sh.name}
-              </button>
-            ))}
+          {/* Thanh chọn Sheet cuộn ngang gọn trên điện thoại (0 API call) */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs sm:p-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <span className="shrink-0 px-1 text-xs font-bold text-slate-500">
+                Sheet ({workbook.sheets.length}):
+              </span>
+              {workbook.sheets.map((sh) => (
+                <button
+                  key={sh.index}
+                  type="button"
+                  data-testid={`xlsx-sheet-tab-${sh.index}`}
+                  onClick={() => setActiveIndex(sh.index)}
+                  className={`shrink-0 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                    sh.index === activeIndex
+                      ? "border-emerald-600 bg-emerald-700 text-white shadow-2xs"
+                      : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"
+                  }`}
+                >
+                  {sh.name}
+                </button>
+              ))}
+            </div>
           </div>
 
           {currentSheet.truncated && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
-              Sheet <strong>{currentSheet.name}</strong> có {currentSheet.totalRowsInFile} dòng ×{" "}
-              {currentSheet.totalColsInFile} cột — đang hiển thị {currentSheet.rowCount} dòng ×{" "}
-              {currentSheet.colCount} cột đầu tiên để web chạy mượt.
+              Sheet <strong>{currentSheet.name}</strong> có{" "}
+              {currentSheet.totalRowsInFile} dòng ×{" "}
+              {currentSheet.totalColsInFile} cột — đang hiển thị{" "}
+              {currentSheet.rowCount} dòng × {currentSheet.colCount} cột đầu
+              tiên để web chạy mượt.
             </div>
           )}
 
-          <div className="relative overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-sm">
+          <div className="relative w-full max-w-full overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-sm">
             {/* Watermark mờ */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center overflow-hidden opacity-[0.05]"
             >
-              <div className="-rotate-12 whitespace-nowrap text-2xl font-black tracking-widest text-slate-900 sm:text-4xl">
+              <div className="-rotate-12 whitespace-nowrap text-xl font-black tracking-widest text-slate-900 sm:text-4xl">
                 {studentName} · {studentUsername} · Learn on FBU
               </div>
             </div>
 
+            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/80 px-3 py-1.5 text-[11px] text-slate-500">
+              <span>
+                Sheet <strong>{currentSheet.name}</strong> ({currentSheet.rowCount}{" "}
+                dòng × {currentSheet.colCount} cột)
+              </span>
+              <span>Vuốt ngang/dọc trong khung để xem bảng</span>
+            </div>
+
             <div
               data-testid="xlsx-grid-container"
-              className="max-h-[70vh] overflow-auto overscroll-contain"
+              className="max-h-[65vh] sm:max-h-[70vh] w-full max-w-full overflow-auto overscroll-contain"
             >
               <table className="w-max min-w-full border-collapse text-left">
                 <thead className="sticky top-0 z-10 bg-slate-100 text-slate-600">
                   <tr>
-                    <th className="sticky left-0 z-20 border border-slate-300 bg-slate-200 px-2.5 py-1.5 text-center font-mono text-[11px] font-bold">
+                    <th className="sticky left-0 z-20 border border-slate-300 bg-slate-200 px-2 py-1.5 text-center font-mono text-[11px] font-bold">
                       #
                     </th>
-                    {Array.from({ length: currentSheet.colCount }).map((_, cIdx) => (
-                      <th
-                        key={cIdx}
-                        className="border border-slate-300 bg-slate-100 px-3 py-1.5 text-center font-mono text-[11px] font-bold whitespace-nowrap min-w-[110px]"
-                      >
-                        {colIndexToLetter(cIdx)}
-                      </th>
-                    ))}
+                    {Array.from({ length: currentSheet.colCount }).map(
+                      (_, cIdx) => (
+                        <th
+                          key={cIdx}
+                          className="min-w-[92px] sm:min-w-[110px] whitespace-nowrap border border-slate-300 bg-slate-100 px-2.5 py-1.5 text-center font-mono text-[11px] font-bold"
+                        >
+                          {colIndexToLetter(cIdx)}
+                        </th>
+                      )
+                    )}
                   </tr>
                 </thead>
                 <tbody>
                   {currentSheet.rows.map((row, rIdx) => (
-                    <tr key={rIdx} className="bg-white hover:bg-emerald-50/30">
-                      <td className="sticky left-0 z-10 border border-slate-300 bg-slate-100 px-2.5 py-1 text-center font-mono text-[11px] font-semibold text-slate-500">
+                    <tr
+                      key={rIdx}
+                      className="bg-white hover:bg-emerald-50/30"
+                    >
+                      <td className="sticky left-0 z-10 border border-slate-300 bg-slate-100 px-2 py-1 text-center font-mono text-[11px] font-semibold text-slate-500">
                         {rIdx + 1}
                       </td>
                       {row.map((cell, cIdx) => {
                         if (sheetMergeInfo.hiddenSet.has(`${rIdx}:${cIdx}`)) {
                           return null;
                         }
-                        const span = sheetMergeInfo.spanMap.get(`${rIdx}:${cIdx}`);
+                        const span = sheetMergeInfo.spanMap.get(
+                          `${rIdx}:${cIdx}`
+                        );
                         const alignCls =
                           cell?.a === "c"
                             ? "text-center"
@@ -1058,9 +1297,9 @@ export function StudentLearningResourceViewer({
                             key={cIdx}
                             rowSpan={span?.rowSpan}
                             colSpan={span?.colSpan}
-                            className={`border border-slate-200 whitespace-pre-wrap break-words max-w-[320px] ${SHEET_CELL_CLASS_MAP[zoomPercent]} ${alignCls} ${
+                            className={`max-w-[240px] sm:max-w-[320px] whitespace-pre-wrap break-words [overflow-wrap:anywhere] border border-slate-200 ${SHEET_CELL_CLASS_MAP[zoomPercent]} ${alignCls} ${
                               cell?.b
-                                ? "font-bold text-slate-950 bg-slate-50/90"
+                                ? "bg-slate-50/90 font-bold text-slate-950"
                                 : "text-slate-800"
                             } ${cell?.i ? "italic" : ""}`}
                           >
@@ -1083,6 +1322,185 @@ export function StudentLearningResourceViewer({
                 </tbody>
               </table>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== DRAWER NHẢY NHANH SLIDE ===================== */}
+      {slideDrawerOpen && slideDeck && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Danh sách slide nhảy nhanh"
+          data-testid="pptx-slide-drawer"
+          onClick={() => setSlideDrawerOpen(false)}
+          className="no-print fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/55 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[80dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-w-lg sm:rounded-2xl"
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+              <div className="flex items-center gap-2 text-sm font-extrabold text-slate-900">
+                <LayoutGrid className="h-4 w-4 text-blue-700" />
+                <span>Danh sách slide ({slideDeck.slides.length})</span>
+              </div>
+              <button
+                type="button"
+                aria-label="Đóng danh sách slide"
+                onClick={() => setSlideDrawerOpen(false)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="overflow-y-auto p-3 space-y-1.5">
+              {slideDeck.slides.map((s) => {
+                const isCurrent = s.index === activeIndex;
+                return (
+                  <button
+                    key={s.index}
+                    type="button"
+                    data-testid={`pptx-jump-slide-${s.number}`}
+                    onClick={() => {
+                      setActiveIndex(s.index);
+                      setSlideDrawerOpen(false);
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-xs transition ${
+                      isCurrent
+                        ? "border-blue-600 bg-blue-50 font-bold text-blue-950"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-extrabold ${
+                        isCurrent
+                          ? "bg-blue-700 text-white"
+                          : "bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {s.number}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {s.title || `Slide ${s.number}`}
+                    </span>
+                    {isCurrent && (
+                      <span className="shrink-0 rounded-full bg-blue-700 px-2 py-0.5 text-[10px] font-bold text-white">
+                        Đang xem
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================== LIGHTBOX PHÓNG TO ẢNH / BẢNG ===================== */}
+      {lightbox && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Phóng to nội dung slide"
+          data-testid="slide-lightbox-modal"
+          onClick={() => setLightbox(null)}
+          className="no-print fixed inset-0 z-[75] flex flex-col bg-slate-950/85 p-3 backdrop-blur-xs sm:p-6"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="mx-auto flex w-full max-w-5xl items-center justify-between gap-2 pb-3 text-white"
+          >
+            <span className="min-w-0 truncate text-xs font-bold sm:text-sm">
+              {lightbox.type === "image" ? lightbox.alt : lightbox.label}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {lightbox.type === "image" && (
+                <>
+                  {([1, 1.35, 1.75] as const).map((sc) => (
+                    <button
+                      key={sc}
+                      type="button"
+                      onClick={() => setLightboxScale(sc)}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-bold ${
+                        lightboxScale === sc
+                          ? "bg-blue-600 text-white"
+                          : "bg-white/15 text-white hover:bg-white/25"
+                      }`}
+                    >
+                      {Math.round(sc * 100)}%
+                    </button>
+                  ))}
+                </>
+              )}
+              <button
+                type="button"
+                data-testid="slide-lightbox-close"
+                onClick={() => setLightbox(null)}
+                className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-1.5 text-xs font-bold text-white hover:bg-white/25"
+              >
+                <X className="h-4 w-4" />
+                <span>Đóng</span>
+              </button>
+            </div>
+          </div>
+
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 items-center justify-center overflow-auto rounded-2xl border border-slate-700 bg-white p-3 sm:p-5"
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center overflow-hidden opacity-[0.07]"
+            >
+              <div className="-rotate-12 whitespace-nowrap text-2xl font-black tracking-widest text-slate-900">
+                {studentName} · {studentUsername} · Learn on FBU
+              </div>
+            </div>
+
+            {lightbox.type === "image" ? (
+              <div className="relative z-0 flex items-center justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={lightbox.src}
+                  alt={lightbox.alt}
+                  draggable={false}
+                  style={{
+                    transform: `scale(${lightboxScale})`,
+                    transformOrigin: "center center",
+                  }}
+                  className="pointer-events-none max-h-[76dvh] max-w-full rounded-lg object-contain transition-transform"
+                />
+              </div>
+            ) : (
+              <div className="relative z-0 max-h-[76dvh] w-full overflow-auto">
+                <table className="w-max min-w-full border-collapse text-left text-xs sm:text-sm">
+                  <tbody>
+                    {lightbox.rows.map((row, rIdx) => (
+                      <tr
+                        key={rIdx}
+                        className={
+                          rIdx === 0
+                            ? "bg-blue-50 font-bold text-blue-950"
+                            : rIdx % 2 === 1
+                            ? "bg-white text-slate-800"
+                            : "bg-slate-50/70 text-slate-800"
+                        }
+                      >
+                        {row.map((cell, cIdx) => (
+                          <td
+                            key={cIdx}
+                            className="border border-slate-200 px-3 py-2 break-words max-w-[320px]"
+                          >
+                            {cell}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
