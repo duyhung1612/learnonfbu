@@ -520,6 +520,7 @@ export function NavbarClient({
                   effectiveAdminUsersCount > 0
                     ? effectiveAdminUsersCount
                     : undefined,
+                cornerBadge: true,
               },
               {
                 href: "/admin/classes",
@@ -529,6 +530,7 @@ export function NavbarClient({
                   effectiveAdminClassesCount > 0
                     ? effectiveAdminClassesCount
                     : undefined,
+                cornerBadge: true,
               },
               { href: "/admin/exams", label: "Bài kiểm tra", icon: "exams" },
               {
@@ -549,6 +551,7 @@ export function NavbarClient({
                   effectiveAdminAnnouncementsCount > 0
                     ? effectiveAdminAnnouncementsCount
                     : undefined,
+                cornerBadge: true,
               },
               { href: "/admin/settings", label: "Cài đặt", icon: "settings" },
               { href: "/admin/logs", label: "Nhật ký", icon: "logs" },
@@ -564,6 +567,7 @@ export function NavbarClient({
                   effectiveTeacherClassesCount > 0
                     ? effectiveTeacherClassesCount
                     : undefined,
+                cornerBadge: true,
               },
               {
                 href: "/teacher/classes/summary",
@@ -583,6 +587,7 @@ export function NavbarClient({
                   effectiveStudentClassesCount > 0
                     ? effectiveStudentClassesCount
                     : undefined,
+                cornerBadge: true,
               },
               { href: "/student", label: "Bài kiểm tra", icon: "studentExams" },
               {
@@ -593,6 +598,7 @@ export function NavbarClient({
                   effectiveDueReviewCount > 0
                     ? effectiveDueReviewCount
                     : undefined,
+                cornerBadge: true,
               },
               { href: "/student/progress", label: "Tiến độ", icon: "progress" },
             ]
@@ -706,10 +712,10 @@ export function NavbarClient({
         : "pl-3 pr-3.5";
     }
     return text.length >= 3
-      ? "pl-2 xl:pl-2 pr-7 mr-3"
-      : text.length === 2
       ? "pl-2 xl:pl-2 pr-5 mr-2.5"
-      : "pl-2 xl:pl-2 pr-3.5 mr-2";
+      : text.length === 2
+      ? "pl-2 xl:pl-2 pr-4 mr-2"
+      : "pl-2 xl:pl-2 pr-3 mr-1.5";
   };
 
   const getNavItemClasses = (
@@ -736,22 +742,36 @@ export function NavbarClient({
     if (!item.cornerBadge) return null;
     const badgeText = formatCornerBadgeCount(item.badge);
     if (!badgeText) return null;
-    const isMultiChar = badgeText.length >= 2;
+    const isAdminInbox = item.href === "/admin/feedback";
+    const widthClass =
+      badgeText.length >= 3
+        ? "min-w-[24px] px-1.5"
+        : badgeText.length === 2
+        ? "min-w-[20px] px-1"
+        : "w-[19px] min-w-[19px]";
     return (
       <span
-        key={`${scope}-inbox-${inboxBounceSeq}`}
+        key={
+          isAdminInbox
+            ? `${scope}-inbox-${inboxBounceSeq}`
+            : `${scope}-${item.icon}-${item.badge}`
+        }
         data-testid={
-          scope === "mobile"
-            ? "admin-inbox-badge-mobile"
-            : scope === "overflow"
-            ? "admin-inbox-badge-overflow"
-            : "admin-inbox-badge"
+          isAdminInbox
+            ? scope === "mobile"
+              ? "admin-inbox-badge-mobile"
+              : scope === "overflow"
+              ? "admin-inbox-badge-overflow"
+              : "admin-inbox-badge"
+            : `nav-badge-${item.icon}`
         }
         data-badge-count={item.badge}
-        aria-label={`${item.badge} mục Góp ý & CSKH chưa xử lý`}
-        className={`fbu-count-badge fbu-count-badge-corner fbu-inbox-badge-pop pointer-events-none select-none absolute z-20 inline-flex h-[19px] min-h-[19px] items-center justify-center rounded-full text-[10.5px] font-bold leading-none tabular-nums whitespace-nowrap ${
-          scope === "mobile" ? "-top-2 -right-2" : "-top-2 -right-2.5"
-        } ${isMultiChar ? "min-w-[22px] px-1.5" : "w-[19px] min-w-[19px] px-1"}`}
+        aria-label={`${item.badge} mục ${item.label} cần chú ý`}
+        className={`fbu-count-badge fbu-count-badge-corner ${
+          isAdminInbox ? "fbu-inbox-badge-pop " : ""
+        }pointer-events-none select-none absolute z-20 inline-flex h-[19px] min-h-[19px] items-center justify-center rounded-full text-[10px] font-bold leading-none tabular-nums whitespace-nowrap ${
+          scope === "mobile" ? "-top-1.5 -right-1.5" : "-top-2 -right-2"
+        } ${widthClass}`}
       >
         {badgeText}
       </span>
