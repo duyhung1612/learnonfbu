@@ -65,6 +65,7 @@ const patchUserSchema = z.object({
   resetToDefaultPassword: z.boolean().optional(),
   customPassword: z
     .string()
+    .trim()
     .min(8, STRONG_PASSWORD_MESSAGE)
     .regex(STRONG_PASSWORD_REGEX, STRONG_PASSWORD_MESSAGE)
     .optional(),
@@ -343,8 +344,8 @@ export async function PATCH(
   if (parsed.data.resetToDefaultPassword) {
     newPlainPassword = generateRandomTempPassword(10);
     passwordHashUpdate = await hashPassword(newPlainPassword);
-    isDefaultPasswordUpdate = true;
-    mustChangePasswordUpdate = true;
+    isDefaultPasswordUpdate = false;
+    mustChangePasswordUpdate = false;
     bumpTokenVersion = true;
   } else if (parsed.data.customPassword) {
     newPlainPassword = parsed.data.customPassword.trim();
@@ -752,7 +753,11 @@ export async function PATCH(
 
     let dismissedResetNotificationIds: string[] = [];
 
-    if (parsed.data.resetToDefaultPassword && newPlainPassword) {
+    const adminChangedPassword =
+      Boolean(parsed.data.resetToDefaultPassword || parsed.data.customPassword) &&
+      Boolean(newPlainPassword);
+
+    if (adminChangedPassword) {
       const sevenDaysAgo = getPendingPasswordResetSince();
       if (parsed.data.resetRequestId) {
         await prisma.accessLog
@@ -789,7 +794,9 @@ export async function PATCH(
           [updated.username],
           guard.user.id
         );
+    }
 
+    if (parsed.data.resetToDefaultPassword && newPlainPassword) {
       const savedGmail = await resolveUserSavedGmail(updated.id, updated.email);
       if (savedGmail) {
         resetEmailTargetMasked = maskContact(savedGmail);
@@ -913,12 +920,12 @@ export async function PATCH(
         }${
           parsed.data.resetToDefaultPassword && newPlainPassword
             ? resetEmailSent
-              ? "cấp lại mật khẩu tạm (đã gửi tự động qua Gmail đã lưu)"
+              ? "đặt lại mật khẩu mới (đã gửi tự động qua Gmail đã lưu)"
               : resetEmailTargetMasked
-              ? `cấp lại mật khẩu tạm (gửi Gmail thất bại: ${resetEmailStatus || "ERROR"})`
-              : "cấp lại mật khẩu tạm (tài khoản chưa lưu Gmail)"
+              ? `đặt lại mật khẩu mới (gửi Gmail thất bại: ${resetEmailStatus || "ERROR"})`
+              : "đặt lại mật khẩu mới (tài khoản chưa lưu Gmail)"
             : newPlainPassword
-            ? "đặt mật khẩu tùy chỉnh"
+            ? "đặt mật khẩu mới tùy chỉnh"
             : ""
         }${sensitiveTag}`.trim();
 
@@ -1234,6 +1241,7 @@ export async function PATCH(
 
     const shouldRefreshBell =
       Boolean(parsed.data.resetToDefaultPassword) ||
+      Boolean(parsed.data.customPassword) ||
       Boolean(parsed.data.resetRequestId) ||
       parsed.data.isTestAccount !== undefined ||
       parsed.data.role !== undefined ||

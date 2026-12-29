@@ -1997,29 +1997,41 @@ export async function sendPasswordResetTempEmail(params: {
   const loginUrl = `${baseUrl}/login`;
   const support = await getSupportContactLine();
   const issuedAtVn = formatVietnamDateTime(new Date());
-  const sourceLabel =
-    params.source === "ADMIN_RESET"
-      ? "Quản trị viên Learn on FBU đã cấp lại mật khẩu tạm mới cho tài khoản của bạn."
-      : "Bạn vừa gửi yêu cầu đặt lại mật khẩu cho tài khoản Learn on FBU.";
+  const isAdminReset = params.source === "ADMIN_RESET";
+  const sourceLabel = isAdminReset
+    ? "Quản trị viên Learn on FBU đã đặt lại mật khẩu mới cho tài khoản của bạn."
+    : "Bạn vừa gửi yêu cầu đặt lại mật khẩu cho tài khoản Learn on FBU.";
 
   const built = buildSupportEmailPair({
-    subject: "Mật khẩu tạm Learn on FBU của bạn",
+    subject: isAdminReset
+      ? "Mật khẩu mới Learn on FBU của bạn"
+      : "Mật khẩu tạm Learn on FBU của bạn",
     greeting: `Chào bạn ${params.fullName},`,
     paragraphs: [
       sourceLabel,
-      `Thời điểm cấp (giờ Việt Nam): ${issuedAtVn}.`,
-      "Dưới đây là thông tin đăng nhập tạm thời. Các phiên đăng nhập cũ trên thiết bị khác đã được đăng xuất.",
+      `${isAdminReset ? "Thời điểm đặt lại" : "Thời điểm cấp"} (giờ Việt Nam): ${issuedAtVn}.`,
+      isAdminReset
+        ? "Dưới đây là thông tin đăng nhập mới. Các phiên đăng nhập cũ trên thiết bị khác đã được đăng xuất."
+        : "Dưới đây là thông tin đăng nhập tạm thời. Các phiên đăng nhập cũ trên thiết bị khác đã được đăng xuất.",
     ],
     details: [
       { label: "Tên đăng nhập", value: params.username },
-      { label: "Mật khẩu tạm", value: params.tempPassword },
+      {
+        label: isAdminReset ? "Mật khẩu mới" : "Mật khẩu tạm",
+        value: params.tempPassword,
+      },
     ],
     linkLabel: "Link đăng nhập",
     linkUrl: loginUrl,
-    afterParagraphs: [
-      "Hướng dẫn đổi mật khẩu lần đầu: Sau khi đăng nhập bằng mật khẩu tạm, hệ thống sẽ chuyển bạn tới màn hình đổi mật khẩu. Vui lòng đặt mật khẩu mới tối thiểu 8 ký tự (gồm chữ hoa, chữ thường và số).",
-      "Nếu bạn không gửi yêu cầu này, vui lòng liên hệ hỗ trợ để được kiểm tra tài khoản.",
-    ],
+    afterParagraphs: isAdminReset
+      ? [
+          "Bạn có thể đăng nhập vào thẳng hệ thống bằng mật khẩu mới này (không bắt buộc đổi mật khẩu). Nếu muốn, bạn vẫn có thể tự đổi sang mật khẩu riêng bất cứ lúc nào trong mục Đổi mật khẩu.",
+          "Nếu bạn không yêu cầu hỗ trợ này, vui lòng liên hệ hỗ trợ để được kiểm tra tài khoản.",
+        ]
+      : [
+          "Hướng dẫn đổi mật khẩu lần đầu: Sau khi đăng nhập bằng mật khẩu tạm, hệ thống sẽ chuyển bạn tới màn hình đổi mật khẩu. Vui lòng đặt mật khẩu mới tối thiểu 8 ký tự (gồm chữ hoa, chữ thường và số).",
+          "Nếu bạn không gửi yêu cầu này, vui lòng liên hệ hỗ trợ để được kiểm tra tài khoản.",
+        ],
     supportZaloPhone: support.zaloPhone,
     senderEmail: support.senderEmail,
   });

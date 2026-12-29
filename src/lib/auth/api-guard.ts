@@ -101,7 +101,7 @@ function validateGuardedUser<
       response: NextResponse.json(
         {
           error:
-            "Tài khoản đang dùng mật khẩu tạm sau khi được cấp lại. Bạn bắt buộc phải đổi mật khẩu mới trước khi sử dụng hệ thống.",
+            "Tài khoản đang dùng mật khẩu tạm do hệ thống cấp. Bạn bắt buộc phải đổi mật khẩu mới trước khi sử dụng hệ thống.",
           code: "FORCE_PASSWORD_CHANGE",
         },
         { status: 403 }

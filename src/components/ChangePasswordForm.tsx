@@ -133,7 +133,7 @@ export function ChangePasswordForm(props: {
         <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs font-semibold text-red-900">
           <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
           <span>
-            Tài khoản đang sử dụng mật khẩu tạm (do hệ thống tạo ngẫu nhiên khi mua gói học hoặc được Quản trị viên cấp lại). Theo quy định bảo mật, bạn bắt buộc phải đổi sang mật khẩu cá nhân mới (khác mật khẩu tạm) thì mới có thể vào học và sử dụng các chức năng khác.
+            Tài khoản đang sử dụng mật khẩu tạm do hệ thống cấp tự động (khi đăng ký, mua gói học hoặc yêu cầu quên mật khẩu). Theo quy định bảo mật, bạn bắt buộc phải đổi sang mật khẩu cá nhân mới (khác mật khẩu tạm) thì mới có thể vào học và sử dụng các chức năng khác.
           </span>
         </div>
       ) : (

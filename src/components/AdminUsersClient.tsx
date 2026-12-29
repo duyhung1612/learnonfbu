@@ -1471,6 +1471,20 @@ export function AdminUsersClient(props: {
             ? prev.map((row) => (row.id === updatedUser.id ? updatedUser : row))
             : prev.filter((row) => row.id !== updatedUser.id)
         );
+        if (cleanPassword) {
+          setResetRequests((prev) =>
+            prev.map((item) => {
+              const isMatch =
+                item.userId === updatedUser.id ||
+                item.username.toUpperCase() ===
+                  updatedUser.username.toUpperCase();
+              if (isMatch && (item.requestStatus ?? "PENDING") === "PENDING") {
+                return { ...item, requestStatus: "COMPLETED" };
+              }
+              return item;
+            })
+          );
+        }
       }
 
       const bonusNote =
@@ -1528,7 +1542,7 @@ export function AdminUsersClient(props: {
         })
       );
       const emailNote = data.emailSent
-        ? ` Đã tự động gửi mật khẩu tạm tới Gmail ${data.emailTargetMasked || "đã lưu"}.`
+        ? ` Đã tự động gửi mật khẩu mới tới Gmail ${data.emailTargetMasked || "đã lưu"}.`
         : data.emailStatus === "QUOTA_EXCEEDED"
         ? ` Cảnh báo: Gmail tạm chạm giới hạn gửi trong ngày nên CHƯA gửi được tới ${data.emailTargetMasked || "Gmail đã lưu"} — vui lòng gửi tay hoặc gửi lại sau.`
         : data.emailStatus === "RATE_LIMITED"
@@ -1538,12 +1552,12 @@ export function AdminUsersClient(props: {
         : " Tài khoản chưa lưu Gmail trong hồ sơ nên hệ thống chưa gửi email tự động — vui lòng nhắn trực tiếp cho người dùng.";
       setBanner({
         type: "ok",
-        text: `Hoàn thành cấp mật khẩu tạm mới cho ${user.username} (${user.fullName}): ${data.resetPassword} — người dùng bắt buộc phải đổi mật khẩu này ở lần đăng nhập kế tiếp.${emailNote}`,
+        text: `Hoàn thành đặt lại mật khẩu mới cho ${user.username} (${user.fullName}): ${data.resetPassword} — người dùng đăng nhập vào thẳng web bằng mật khẩu này (không bắt buộc đổi mật khẩu).${emailNote}`,
       });
       showToast(
         data.emailSent
-          ? `Mật khẩu tạm của ${user.username}: ${data.resetPassword} (đã gửi Gmail)`
-          : `Mật khẩu tạm của ${user.username}: ${data.resetPassword}`,
+          ? `Mật khẩu mới của ${user.username}: ${data.resetPassword} (đã gửi Gmail)`
+          : `Mật khẩu mới của ${user.username}: ${data.resetPassword}`,
         "ok"
       );
       dispatchNotificationSummary(data?.bellSummary);
@@ -2092,7 +2106,7 @@ export function AdminUsersClient(props: {
             <div className="flex flex-wrap items-center gap-2">
               {resetPanelOpen && (
                 <span className="hidden sm:inline text-xs text-blue-800">
-                  Các yêu cầu chưa tự gửi được qua Gmail — kiểm tra để Cấp mật khẩu tạm hoặc Hủy yêu cầu.
+                  Các yêu cầu chưa tự gửi được qua Gmail — kiểm tra để Đặt lại mật khẩu hoặc Hủy yêu cầu.
                 </span>
               )}
               <button
@@ -2235,7 +2249,7 @@ export function AdminUsersClient(props: {
                                     className="inline-flex items-center gap-1 rounded-lg bg-blue-700 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-blue-800 active:scale-[0.97] disabled:opacity-50"
                                   >
                                     <RotateCcw className="h-3 w-3" />
-                                    <span>Cấp mật khẩu tạm</span>
+                                    <span>Đặt lại mật khẩu</span>
                                   </button>
                                 )}
                                 <button
@@ -4187,7 +4201,7 @@ export function AdminUsersClient(props: {
               </button>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-slate-600">
-              Hệ thống sẽ sinh ngẫu nhiên một mật khẩu tạm mới (hiển thị một lần cho Quản trị viên ngay sau khi xác nhận, đồng thời tự động gửi qua Gmail nếu tài khoản đã lưu Gmail trong hồ sơ) cho tài khoản{" "}
+              Hệ thống sẽ sinh ngẫu nhiên một mật khẩu mới (hiển thị một lần cho Quản trị viên ngay sau khi xác nhận, đồng thời tự động gửi qua Gmail nếu tài khoản đã lưu Gmail trong hồ sơ) cho tài khoản{" "}
               <strong>
                 {masked
                   ? maskDisplayName(resetConfirmUser.fullName)
@@ -4198,11 +4212,11 @@ export function AdminUsersClient(props: {
                   : resetConfirmUser.username}
                 )
               </strong>
-              . Người dùng sẽ bị đăng xuất khỏi mọi phiên hiện tại và{" "}
-              <strong className="text-red-700">
-                bắt buộc phải đổi mật khẩu mới
+              . Người dùng sẽ bị đăng xuất khỏi mọi phiên hiện tại và có thể{" "}
+              <strong className="text-emerald-700">
+                đăng nhập vào thẳng web bằng mật khẩu mới này
               </strong>{" "}
-              ở lần đăng nhập kế tiếp mới được vào hệ thống.
+              (không bắt buộc đổi mật khẩu).
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
@@ -4223,7 +4237,7 @@ export function AdminUsersClient(props: {
                 }
                 className="whitespace-nowrap rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
               >
-                Xác nhận sinh mật khẩu tạm
+                Xác nhận đặt lại mật khẩu
               </button>
             </div>
           </>
@@ -5248,6 +5262,9 @@ export function AdminUsersClient(props: {
                       )}
                     </button>
                   </div>
+                  <p className="mt-1 text-[11px] leading-snug text-slate-500">
+                    Để trống để giữ nguyên. Đặt mới sẽ đăng nhập thẳng vào web (không bắt buộc đổi mật khẩu).
+                  </p>
                 </div>
               </div>
 
