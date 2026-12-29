@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { clearSessionCookie } from "@/lib/auth/session";
-import { guardApiLite } from "@/lib/auth/api-guard";
-import { finalizeAttempt } from "@/lib/attempt-service";
+import { buildUnauthorizedResponse, guardApiLite } from "@/lib/auth/api-guard";
+import {
+  finalizeAttempt,
+  StudentAccountInactiveError,
+} from "@/lib/attempt-service";
 import {
   saveAttemptAnswers,
   singleAnswerSchema,
@@ -218,12 +221,21 @@ export async function POST(
         )
       : undefined;
 
-  const finalized = await finalizeAttempt(attempt.id, targetStatus, {
-    questionTimings: clampedTimings,
-    ...(wasInProgress && tabSwitchEvents && tabSwitchEvents.length > 0
-      ? { tabSwitchEvents }
-      : {}),
-  });
+  let finalized;
+  try {
+    finalized = await finalizeAttempt(attempt.id, targetStatus, {
+      questionTimings: clampedTimings,
+      requireActiveStudent: true,
+      ...(wasInProgress && tabSwitchEvents && tabSwitchEvents.length > 0
+        ? { tabSwitchEvents }
+        : {}),
+    });
+  } catch (err) {
+    if (err instanceof StudentAccountInactiveError) {
+      return buildUnauthorizedResponse(err.check);
+    }
+    throw err;
+  }
 
   if (finalized && (finalized.tabSwitchCount ?? 0) >= 30) {
     await clearSessionCookie().catch(() => null);

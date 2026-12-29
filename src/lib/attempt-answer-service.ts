@@ -166,10 +166,13 @@ async function upsertAnswersBatchIfInProgress(params: {
       SELECT a."id"
       FROM "Attempt" a
       JOIN "Exam" e ON e."id" = a."examId"
+      JOIN "User" u ON u."id" = a."studentId"
       WHERE a."id" = ${params.attemptId}
         AND a."deletedAt" IS NULL
         AND a."status" = 'IN_PROGRESS'::"AttemptStatus"
         AND e."deletedAt" IS NULL
+        AND u."deletedAt" IS NULL
+        AND u."status" = 'ACTIVE'::"UserStatus"
         AND NOW() < ${expiryGraceCutoff}::timestamptz
         AND (e."closeAt" IS NULL OR NOW() < e."closeAt" + INTERVAL '5 seconds')
     ),

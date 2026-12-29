@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
-import { guardApi } from "@/lib/auth/api-guard";
+import { buildUnauthorizedResponse, guardApi } from "@/lib/auth/api-guard";
+import { getUserPurgeDate } from "@/lib/user-trash";
+import { StudentAccountInactiveError } from "@/lib/attempt-service";
 import { canStudentAccessExam } from "@/lib/exam-access";
 import { isEffectivePremium } from "@/lib/account-lifecycle";
 import { getStudentExtraAttemptsForExam } from "@/lib/batch-access";
@@ -265,12 +267,18 @@ export async function POST(
         tx.$queryRaw<
           Array<{
             id: string;
+            status: string;
+            deletedAt: Date | null;
+            deletedReason: string | null;
+            lockedAt: Date | null;
+            lockedUntil: Date | null;
+            lockReason: string | null;
             isPremium: boolean;
             premiumExpiresAt: Date | null;
             role: string;
           }>
         >`
-          SELECT id, "isPremium", "premiumExpiresAt", role::text AS role
+          SELECT id, status::text AS status, "deletedAt", "deletedReason", "lockedAt", "lockedUntil", "lockReason", "isPremium", "premiumExpiresAt", role::text AS role
           FROM "User"
           WHERE id = ${guard.user.id}
           FOR UPDATE
@@ -285,6 +293,46 @@ export async function POST(
         }),
       ]);
       const lockedUser = lockedUsers[0];
+      if (!lockedUser || lockedUser.deletedAt) {
+        throw new StudentAccountInactiveError({
+          user: null,
+          revokedReason: "account_deleted",
+          deletedAt: lockedUser?.deletedAt
+            ? lockedUser.deletedAt.toISOString()
+            : null,
+          purgeAt: lockedUser?.deletedAt
+            ? getUserPurgeDate(lockedUser.deletedAt).toISOString()
+            : null,
+          deletedReason: lockedUser?.deletedReason ?? null,
+        });
+      }
+      if (lockedUser.status === "LOCKED") {
+        const lockExpired = Boolean(
+          lockedUser.lockedUntil && lockedUser.lockedUntil.getTime() <= now.getTime()
+        );
+        throw new StudentAccountInactiveError(
+          lockExpired
+            ? { user: null, revokedReason: "session_revoked" }
+            : {
+                user: null,
+                revokedReason: "account_locked",
+                lockedAt: lockedUser.lockedAt
+                  ? lockedUser.lockedAt.toISOString()
+                  : null,
+                lockedUntil: lockedUser.lockedUntil
+                  ? lockedUser.lockedUntil.toISOString()
+                  : null,
+                lockReason: lockedUser.lockReason ?? null,
+                isPermanentLock: !lockedUser.lockedUntil,
+              }
+        );
+      }
+      if (lockedUser.status !== "ACTIVE") {
+        throw new StudentAccountInactiveError({
+          user: null,
+          revokedReason: "session_revoked",
+        });
+      }
       const txIsPremium = isEffectivePremium(
         lockedUser,
         Boolean(appSettingRow?.premiumEnabled),
@@ -357,6 +405,9 @@ export async function POST(
       });
     });
   } catch (err) {
+    if (err instanceof StudentAccountInactiveError) {
+      return buildUnauthorizedResponse(err.check);
+    }
     if (err instanceof Error && err.message.startsWith("MAX_ATTEMPTS_REACHED")) {
       const parts = err.message.split(":");
       const used = Number(parts[1] ?? 0);

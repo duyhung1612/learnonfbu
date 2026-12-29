@@ -469,6 +469,7 @@ export async function autoUnlockSingleExpiredUser(params: {
       deletedAt: true,
       lockedAt: true,
       lockedUntil: true,
+      lockReason: true,
     },
   });
   if (
@@ -503,7 +504,8 @@ export async function autoUnlockSingleExpiredUser(params: {
     ? formatVietnamDateTime(target.lockedAt)
     : null;
   const prevLockEndText = formatVietnamDateTime(target.lockedUntil);
-  const dedupSuffix = target.lockedUntil.toISOString().slice(0, 16);
+  const prevReasonText = target.lockReason?.trim() || null;
+  const dedupSuffix = target.lockedUntil.toISOString().slice(0, 19);
 
   const notifRes = await notifyStudentAndClassTeachers({
     studentId: target.id,
@@ -511,9 +513,15 @@ export async function autoUnlockSingleExpiredUser(params: {
     studentUsername: target.username,
     typeForStudent: "ACCOUNT_UNLOCKED",
     titleForStudent: "Tài khoản đã tự động mở khóa",
-    messageForStudent: `Hết thời hạn khóa (${prevLockEndText}). Tài khoản đã tự động mở khóa lúc ${unlockedAtText} — toàn bộ lớp, điểm và lượt làm bài được giữ nguyên.`,
+    messageForStudent: `Hết thời hạn khóa${
+      prevLockStartText ? ` (bắt đầu: ${prevLockStartText}, hết hạn: ${prevLockEndText})` : ` (${prevLockEndText})`
+    }${
+      prevReasonText ? `. Lý do khóa cũ: ${prevReasonText}` : ""
+    }. Tài khoản đã tự động mở khóa lúc ${unlockedAtText} — toàn bộ lớp, điểm và lượt làm bài được giữ nguyên.`,
     titleForTeacher: `SV tự mở khóa hết hạn: ${target.fullName} (${target.username})`,
-    messageForTeacher: `Tài khoản ${target.fullName} (${target.username}) đã hết hạn khóa (${prevLockEndText}) và tự động mở khóa lúc ${unlockedAtText}.`,
+    messageForTeacher: `Tài khoản ${target.fullName} (${target.username}) đã hết hạn khóa (${prevLockEndText}) và tự động mở khóa lúc ${unlockedAtText}.${
+      prevReasonText ? ` Lý do khóa cũ: ${prevReasonText}.` : ""
+    }`,
     actionUrlForStudent:
       target.role === "TEACHER"
         ? "/teacher"
@@ -536,6 +544,7 @@ export async function autoUnlockSingleExpiredUser(params: {
         isAutoUnlock: true,
         previousLockedAt: target.lockedAt,
         previousLockedUntil: target.lockedUntil,
+        previousLockReason: prevReasonText,
         actorLabel: "Hệ thống tự động mở khóa khi hết thời hạn",
       }).catch(() => null);
     }
@@ -556,6 +565,7 @@ export async function autoUnlockSingleExpiredUser(params: {
               eventKind: "AUTO_UNLOCKED",
               startedAt: target.lockedAt ?? now,
               expiresAt: target.lockedUntil,
+              reason: prevReasonText,
               actorLabel: "Hệ thống tự động mở khóa khi hết thời hạn",
             })
           )
@@ -569,7 +579,7 @@ export async function autoUnlockSingleExpiredUser(params: {
     action: "AUTO_UNLOCK_EXPIRED_LOCK",
     detail: `Tự động mở khóa tài khoản ${target.username} (${target.fullName}) lúc ${unlockedAtText} do hết thời hạn khóa${
       prevLockStartText ? ` (bắt đầu khóa: ${prevLockStartText}, hết hạn: ${prevLockEndText})` : ` (hết hạn: ${prevLockEndText})`
-    }`,
+    }${prevReasonText ? ` · Lý do cũ: ${prevReasonText}` : ""}`,
     ipAddress: params.ipAddress ?? null,
     xffChain: params.xffChain ?? null,
   });

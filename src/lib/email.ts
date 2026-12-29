@@ -3722,6 +3722,7 @@ export async function sendAccountUnlockedEmail(params: {
   isAutoUnlock?: boolean;
   previousLockedAt?: Date | null;
   previousLockedUntil?: Date | null;
+  previousLockReason?: string | null;
   actorLabel?: string | null;
 }): Promise<{ delivered: boolean; status: string; error?: string }> {
   const cleanEmail = normalizeOptionalEmail(params.email);
@@ -3730,6 +3731,7 @@ export async function sendAccountUnlockedEmail(params: {
   const baseUrl = getAppBaseUrl();
   const support = await getSupportContactLine();
   const unlockedAtText = formatVietnamDateTime(params.unlockedAt);
+  const cleanPrevReason = params.previousLockReason?.trim() || null;
 
   const built = buildSupportEmailPair({
     subject: params.isAutoUnlock
@@ -3750,18 +3752,19 @@ export async function sendAccountUnlockedEmail(params: {
       ...(params.previousLockedAt
         ? [
             {
-              label: "Ngày bắt đầu khóa trước đó",
+              label: "Giờ bắt đầu khóa trước đó",
               value: `${formatVietnamDateTime(params.previousLockedAt)} (giờ Việt Nam)`,
             },
           ]
         : []),
-      ...(params.previousLockedUntil
-        ? [
-            {
-              label: "Ngày hết hạn khóa cũ",
-              value: `${formatVietnamDateTime(params.previousLockedUntil)} (giờ Việt Nam)`,
-            },
-          ]
+      {
+        label: "Hạn khóa cũ",
+        value: params.previousLockedUntil
+          ? `${formatVietnamDateTime(params.previousLockedUntil)} (giờ Việt Nam)`
+          : "Vĩnh viễn",
+      },
+      ...(cleanPrevReason
+        ? [{ label: "Lý do khóa trước đó", value: cleanPrevReason }]
         : []),
       { label: "Ngày giờ mở khóa", value: `${unlockedAtText} (giờ Việt Nam)` },
       { label: "Trạng thái hiện tại", value: "Đang hoạt động" },
@@ -3933,6 +3936,7 @@ export async function sendAccountRestoredEmail(params: {
   deletedAt: Date;
   purgeAt: Date;
   restoredAt: Date;
+  deletedReason?: string | null;
   actorLabel?: string | null;
 }): Promise<{ delivered: boolean; status: string; error?: string }> {
   const cleanEmail = normalizeOptionalEmail(params.email);
@@ -3943,6 +3947,7 @@ export async function sendAccountRestoredEmail(params: {
   const deletedAtText = formatVietnamDateTime(params.deletedAt);
   const purgeAtText = formatVietnamDateTime(params.purgeAt);
   const restoredAtText = formatVietnamDateTime(params.restoredAt);
+  const cleanDeleteReason = params.deletedReason?.trim() || null;
 
   const built = buildSupportEmailPair({
     subject: `Tài khoản Learn on FBU đã được khôi phục (${params.username})`,
@@ -3955,6 +3960,9 @@ export async function sendAccountRestoredEmail(params: {
       { label: "Tài khoản (MSV / Mã)", value: params.username },
       { label: "Ngày xóa trước đó", value: `${deletedAtText} (giờ Việt Nam)` },
       { label: "Hạn thùng rác 30 ngày cũ", value: `${purgeAtText} (giờ Việt Nam)` },
+      ...(cleanDeleteReason
+        ? [{ label: "Lý do xóa trước đó", value: cleanDeleteReason }]
+        : []),
       { label: "Ngày giờ khôi phục", value: `${restoredAtText} (giờ Việt Nam)` },
       { label: "Trạng thái hiện tại", value: "Đã khôi phục (hoạt động trở lại)" },
       ...(params.actorLabel

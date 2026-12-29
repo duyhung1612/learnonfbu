@@ -413,8 +413,10 @@ export async function PATCH(
   let nextLockedByIdUpdate: string | null | undefined;
   let lockedNow = false;
   let unlockedNow = false;
+  const wasAlreadyLocked = target.status === "LOCKED";
   const previousLockedAt = target.lockedAt ?? null;
   const previousLockedUntil = target.lockedUntil ?? null;
+  const previousLockReason = target.lockReason?.trim() || null;
   const wasEarlyUnlock = Boolean(
     target.status === "LOCKED" &&
       parsed.data.status === "ACTIVE" &&
@@ -433,13 +435,14 @@ export async function PATCH(
     parsed.data.lockDurationMinutes !== undefined ||
     parsed.data.lockDurationHours !== undefined ||
     parsed.data.lockDurationDays !== undefined;
+  const lockReasonChanged =
+    parsed.data.lockReason !== undefined &&
+    (parsed.data.lockReason?.trim() || "") !== (target.lockReason?.trim() || "");
 
   const effectiveNextStatus = parsed.data.status ?? target.status;
   if (
     effectiveNextStatus === "LOCKED" &&
-    (target.status !== "LOCKED" ||
-      hasExplicitLockSchedule ||
-      parsed.data.lockReason !== undefined)
+    (target.status !== "LOCKED" || hasExplicitLockSchedule || lockReasonChanged)
   ) {
     nextLockedAtUpdate = nowApprove;
     if (parsed.data.lockPermanent === true) {
@@ -865,19 +868,22 @@ export async function PATCH(
       ? "ADMIN_GIFT_COINS"
       : "ADMIN_UPDATE_USER";
 
+    const prevLockExpiryLogText = previousLockedUntil
+      ? formatVietnamDateTime(previousLockedUntil)
+      : "Vĩnh viễn";
     const auditDetail = lockedNow
-      ? `Admin ${actorDisplay} khóa tài khoản ${updated.username} (${updated.fullName}, ${updated.role}) lúc ${nowFormattedText} — Bắt đầu: ${nowFormattedText} · Hết hạn: ${lockExpiryLogText}${
+      ? `Admin ${actorDisplay} ${wasAlreadyLocked ? "đổi thời hạn khóa" : "khóa"} tài khoản ${updated.username} (${updated.fullName}, ${updated.role}) lúc ${nowFormattedText} — Bắt đầu: ${nowFormattedText} · ${
+          wasAlreadyLocked ? `Hạn cũ: ${prevLockExpiryLogText} → ` : ""
+        }Hết hạn: ${lockExpiryLogText}${
           effectiveLockDurationLabel ? ` (${effectiveLockDurationLabel})` : ""
         } · Lý do: ${effectiveLockReason}${sensitiveTag}`
       : unlockedNow
       ? `Admin ${actorDisplay} ${wasEarlyUnlock ? "mở khóa sớm" : "mở khóa"} tài khoản ${updated.username} (${updated.fullName}, ${updated.role}) lúc ${nowFormattedText}${
           previousLockedAt
-            ? ` · Ngày bắt đầu khóa trước đó: ${formatVietnamDateTime(previousLockedAt)}`
+            ? ` · Bắt đầu khóa cũ: ${formatVietnamDateTime(previousLockedAt)}`
             : ""
-        }${
-          previousLockedUntil
-            ? ` · Hạn khóa cũ: ${formatVietnamDateTime(previousLockedUntil)}`
-            : " · Hạn khóa cũ: Vĩnh viễn"
+        } · Hạn khóa cũ: ${prevLockExpiryLogText}${
+          previousLockReason ? ` · Lý do khóa cũ: ${previousLockReason}` : ""
         }`
       : `Cập nhật ${updated.username}: ${
           fullNameChanged ? `họ tên="${updated.fullName}" ` : ""
@@ -1009,6 +1015,7 @@ export async function PATCH(
     }
 
     const minuteBucket = Math.floor(nowApprove.getTime() / 60_000);
+    const lifecycleBucket = Math.floor(nowApprove.getTime() / 5_000);
     if (premiumGrantedNow) {
       const grantedAtText = formatVietnamDateTime(nowApprove);
       const bonusCoinsAwarded = premiumBonusGranted
@@ -1070,34 +1077,39 @@ export async function PATCH(
           ? `${effectiveLockDurationLabel} (hết hạn: ${formatVietnamDateTime(effectiveLockedUntil)})`
           : `đến ${formatVietnamDateTime(effectiveLockedUntil)}`
         : "Vĩnh viễn";
+      const oldLimitNote = wasAlreadyLocked
+        ? ` (hạn cũ: ${prevLockExpiryLogText})`
+        : "";
       const lockNotifRes = await notifyStudentAndClassTeachers({
         studentId: updated.id,
         studentName: updated.fullName,
         studentUsername: updated.username,
         typeForStudent: "ACCOUNT_LOCKED",
-        titleForStudent: "Tài khoản của bạn đang bị khóa",
-        messageForStudent: `Ngày bắt đầu khóa: ${lockedAtText}. Thời hạn: ${lockDurationText}. Lý do: ${effectiveLockReason}. Người thực hiện: Admin ${actorDisplay}.`,
+        titleForStudent: wasAlreadyLocked
+          ? "Thời hạn khóa tài khoản đã được cập nhật"
+          : "Tài khoản của bạn đang bị khóa",
+        messageForStudent: `Giờ bắt đầu khóa: ${lockedAtText}. Thời hạn: ${lockDurationText}${oldLimitNote}. Lý do: ${effectiveLockReason}. Người thực hiện: Admin ${actorDisplay}.`,
         titleForTeacher: `SV bị khóa tài khoản: ${updated.fullName} (${updated.username})`,
-        messageForTeacher: `Tài khoản ${updated.fullName} (${updated.username}) bị Admin ${actorDisplay} khóa từ ${lockedAtText} (${lockDurationText}). Lý do: ${effectiveLockReason}.`,
+        messageForTeacher: `Tài khoản ${updated.fullName} (${updated.username}) bị Admin ${actorDisplay} ${wasAlreadyLocked ? "đổi hạn khóa" : "khóa"} từ ${lockedAtText} (${lockDurationText}${oldLimitNote}). Lý do: ${effectiveLockReason}.`,
         actionUrlForStudent: "/login",
         actionUrlForTeacher: "/teacher/students",
-        refId: `account_locked:${updated.id}:${minuteBucket}`,
+        refId: `account_locked:${updated.id}:${lifecycleBucket}`,
         actorId: guard.user.id,
       });
       if (updated.role !== "STUDENT") {
         await notifyAllAdmins({
           type: "ACCOUNT_LOCKED",
           title: `Khóa tài khoản ${updated.role === "ADMIN" ? "Admin" : "Giảng viên"}: ${updated.fullName} (${updated.username})`,
-          message: `Admin ${actorDisplay} khóa tài khoản ${updated.fullName} (${updated.username}) từ ${lockedAtText} (${lockDurationText}). Lý do: ${effectiveLockReason}.`,
+          message: `Admin ${actorDisplay} ${wasAlreadyLocked ? "đổi hạn khóa" : "khóa"} tài khoản ${updated.fullName} (${updated.username}) từ ${lockedAtText} (${lockDurationText}${oldLimitNote}). Lý do: ${effectiveLockReason}.`,
           actionUrl: `/admin/users?q=${encodeURIComponent(updated.username)}`,
-          refId: `admin_locked_staff:${updated.id}:${minuteBucket}`,
+          refId: `admin_locked_staff:${updated.id}:${lifecycleBucket}`,
           createdById: guard.user.id,
           excludeUserIds: [guard.user.id, updated.id],
         });
       }
       if (updated.email) {
         await sendAccountLockedEmail({
-          dedupKey: `account_locked:${updated.id}:${minuteBucket}`,
+          dedupKey: `account_locked:${updated.id}:${lifecycleBucket}`,
           userId: updated.id,
           email: updated.email,
           fullName: updated.fullName,
@@ -1116,7 +1128,7 @@ export async function PATCH(
             .filter((t) => Boolean(t.email) && t.emailNotificationsEnabled)
             .map((teacher) =>
               sendTeacherRelatedStudentLifecycleEmail({
-                dedupKey: `teacher_locked:${teacher.id}:${updated.id}:${minuteBucket}`,
+                dedupKey: `teacher_locked:${teacher.id}:${updated.id}:${lifecycleBucket}`,
                 teacherId: teacher.id,
                 teacherEmail: teacher.email,
                 teacherName: teacher.fullName,
@@ -1137,9 +1149,16 @@ export async function PATCH(
 
     if (unlockedNow) {
       const unlockedAtText = formatVietnamDateTime(nowApprove);
-      const prevLockSummary = previousLockedUntil
-        ? ` (hạn khóa cũ: ${formatVietnamDateTime(previousLockedUntil)})`
-        : " (hạn khóa cũ: Vĩnh viễn)";
+      const prevStartPart = previousLockedAt
+        ? `bắt đầu khóa cũ: ${formatVietnamDateTime(previousLockedAt)}, `
+        : "";
+      const prevExpiryPart = previousLockedUntil
+        ? `hạn khóa cũ: ${formatVietnamDateTime(previousLockedUntil)}`
+        : "hạn khóa cũ: Vĩnh viễn";
+      const prevReasonPart = previousLockReason
+        ? `, lý do cũ: ${previousLockReason}`
+        : "";
+      const prevLockSummary = ` (${prevStartPart}${prevExpiryPart}${prevReasonPart})`;
       const unlockNotifRes = await notifyStudentAndClassTeachers({
         studentId: updated.id,
         studentName: updated.fullName,
@@ -1158,7 +1177,7 @@ export async function PATCH(
             ? "/admin"
             : "/student/classes",
         actionUrlForTeacher: "/teacher/students",
-        refId: `account_unlocked:${updated.id}:${minuteBucket}`,
+        refId: `account_unlocked:${updated.id}:${lifecycleBucket}`,
         actorId: guard.user.id,
       });
       if (updated.role !== "STUDENT") {
@@ -1167,14 +1186,14 @@ export async function PATCH(
           title: `Mở khóa tài khoản ${updated.role === "ADMIN" ? "Admin" : "Giảng viên"}: ${updated.fullName} (${updated.username})`,
           message: `Admin ${actorDisplay} đã ${wasEarlyUnlock ? "mở khóa sớm" : "mở khóa"} tài khoản ${updated.fullName} (${updated.username}) lúc ${unlockedAtText}${prevLockSummary}.`,
           actionUrl: `/admin/users?q=${encodeURIComponent(updated.username)}`,
-          refId: `admin_unlocked_staff:${updated.id}:${minuteBucket}`,
+          refId: `admin_unlocked_staff:${updated.id}:${lifecycleBucket}`,
           createdById: guard.user.id,
           excludeUserIds: [guard.user.id, updated.id],
         });
       }
       if (updated.email) {
         await sendAccountUnlockedEmail({
-          dedupKey: `account_unlocked:${updated.id}:${minuteBucket}`,
+          dedupKey: `account_unlocked:${updated.id}:${lifecycleBucket}`,
           userId: updated.id,
           email: updated.email,
           fullName: updated.fullName,
@@ -1183,6 +1202,7 @@ export async function PATCH(
           wasEarlyUnlock,
           previousLockedAt,
           previousLockedUntil,
+          previousLockReason,
           actorLabel: `Admin ${actorDisplay}`,
         }).catch(() => null);
       }
@@ -1192,7 +1212,7 @@ export async function PATCH(
             .filter((t) => Boolean(t.email) && t.emailNotificationsEnabled)
             .map((teacher) =>
               sendTeacherRelatedStudentLifecycleEmail({
-                dedupKey: `teacher_unlocked:${teacher.id}:${updated.id}:${minuteBucket}`,
+                dedupKey: `teacher_unlocked:${teacher.id}:${updated.id}:${lifecycleBucket}`,
                 teacherId: teacher.id,
                 teacherEmail: teacher.email,
                 teacherName: teacher.fullName,
@@ -1202,7 +1222,11 @@ export async function PATCH(
                 eventKind: "UNLOCKED",
                 startedAt: nowApprove,
                 expiresAt: previousLockedUntil,
-                reason: wasEarlyUnlock ? "Admin mở khóa sớm trước thời hạn" : null,
+                reason: previousLockReason
+                  ? `${wasEarlyUnlock ? "Admin mở khóa sớm" : "Admin mở khóa"} (lý do khóa cũ: ${previousLockReason})`
+                  : wasEarlyUnlock
+                  ? "Admin mở khóa sớm trước thời hạn"
+                  : null,
                 actorLabel: `Admin ${actorDisplay}`,
               })
             )
@@ -1398,7 +1422,7 @@ export async function DELETE(
   const actorDisplay = `${guard.user.fullName} (${guard.user.username})`;
   const deletedAtText = formatVietnamDateTime(trashed.deletedAt);
   const purgeAtText = formatVietnamDateTime(trashed.purgeAt);
-  const dedupMinute = trashed.deletedAt.toISOString().slice(0, 16);
+  const dedupMinute = Math.floor(trashed.deletedAt.getTime() / 5_000);
 
   const trashNotifRes = await notifyStudentAndClassTeachers({
     studentId: trashed.id,

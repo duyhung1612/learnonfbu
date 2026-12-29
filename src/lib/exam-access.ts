@@ -74,10 +74,14 @@ export async function canStudentAccessExam(params: {
 }> {
   const [student, exam, enrollments] = await Promise.all([
     params.verifiedStudent
-      ? Promise.resolve({ role: "STUDENT" as Role, status: "ACTIVE" as const })
+      ? Promise.resolve({
+          role: "STUDENT" as Role,
+          status: "ACTIVE" as const,
+          deletedAt: null as Date | null,
+        })
       : prisma.user.findUnique({
           where: { id: params.studentId },
-          select: { role: true, status: true },
+          select: { role: true, status: true, deletedAt: true },
         }),
     prisma.exam.findUnique({
       where: { id: params.examId },
@@ -130,10 +134,15 @@ export async function canStudentAccessExam(params: {
     }),
   ]);
 
-  if (!student || student.role !== "STUDENT" || student.status !== "ACTIVE") {
+  if (
+    !student ||
+    student.deletedAt ||
+    student.role !== "STUDENT" ||
+    student.status !== "ACTIVE"
+  ) {
     return {
       allowed: false,
-      reason: "Tài khoản đang chờ duyệt hoặc chưa được kích hoạt.",
+      reason: "Tài khoản đang bị khóa, đã xóa hoặc chưa được kích hoạt.",
     };
   }
 

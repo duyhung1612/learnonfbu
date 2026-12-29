@@ -24,46 +24,172 @@ import { ThemeModeSwitcher } from "@/components/ColorThemeProvider";
 import { markPremiumLoginWelcome } from "@/components/PremiumMomentEffect";
 import { resolveZaloChatHref } from "@/lib/cskh";
 import {
+  REVOKED_NOTICE_STORAGE_KEY,
+  sanitizeRevokedNotice,
+  type RevokedSessionNotice,
+} from "@/lib/auth/revoked-notice";
+import { formatVietnamDateTime } from "@/lib/vn-time";
+import {
   IS_TURNSTILE_CLIENT_ENABLED,
   TurnstileWidget,
 } from "@/components/TurnstileWidget";
 
-function AuthRequiredNotice() {
+function AuthRequiredNotice({
+  initialRevokedNotice,
+}: {
+  initialRevokedNotice?: RevokedSessionNotice | null;
+}) {
   const searchParams = useSearchParams();
   const reason = searchParams.get("reason");
-  if (!reason) return null;
+  const [clientFallbackNotice, setClientFallbackNotice] =
+    useState<RevokedSessionNotice | null>(null);
 
-  if (reason === "account_locked") {
+  useEffect(() => {
+    if (initialRevokedNotice || typeof window === "undefined") return;
+    try {
+      const raw = window.sessionStorage.getItem(REVOKED_NOTICE_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const valid = sanitizeRevokedNotice(parsed);
+      if (valid && (!reason || valid.reason === reason)) {
+        queueMicrotask(() => setClientFallbackNotice(valid));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [initialRevokedNotice, reason]);
+
+  const activeNotice = initialRevokedNotice ?? clientFallbackNotice;
+  const effectiveReason = reason || activeNotice?.reason || null;
+  if (!effectiveReason) return null;
+
+  if (effectiveReason === "account_locked") {
+    const notice =
+      activeNotice?.reason === "account_locked" ? activeNotice : null;
+    const lockedAtText = notice?.lockedAt
+      ? formatVietnamDateTime(notice.lockedAt)
+      : null;
+    const lockedUntilText = notice?.lockedUntil
+      ? formatVietnamDateTime(notice.lockedUntil)
+      : null;
+    const isPermanent = Boolean(
+      notice && (notice.isPermanentLock || !notice.lockedUntil)
+    );
+    const lockReasonText = notice?.lockReason?.trim() || null;
+
     return (
       <div
         role="alert"
         data-testid="login-revoked-alert"
-        className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-900"
+        className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-900 space-y-2 break-words"
       >
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-        <span>
-          Tài khoản của bạn đã bị Quản trị viên khóa và phiên đăng nhập đã bị đăng xuất ngay lập tức. Hãy nhập thông tin đăng nhập để xem lý do &amp; thời hạn mở khóa hoặc liên hệ Quản trị viên.
-        </span>
+        <div className="flex items-start gap-2.5">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+          <div className="font-bold leading-snug">
+            Tài khoản của bạn đang bị khóa — phiên cũ đã bị đăng xuất ngay lập tức.
+          </div>
+        </div>
+        {notice ? (
+          <div className="space-y-1 pl-6 text-xs leading-relaxed">
+            {lockedAtText && (
+              <div>
+                <span className="font-semibold">Bắt đầu khóa:</span>{" "}
+                <span className="font-mono">{lockedAtText}</span> (giờ Việt Nam)
+              </div>
+            )}
+            <div data-testid="login-revoked-lock-expiry">
+              <span className="font-semibold">Thời hạn khóa:</span>{" "}
+              {isPermanent ? (
+                <strong className="text-red-700">Vĩnh viễn (không tự mở)</strong>
+              ) : lockedUntilText ? (
+                <>
+                  Khóa đến{" "}
+                  <strong className="font-mono text-red-700">
+                    {lockedUntilText}
+                  </strong>{" "}
+                  (giờ Việt Nam)
+                </>
+              ) : (
+                <strong>Đang bị khóa bởi Quản trị viên</strong>
+              )}
+            </div>
+            {lockReasonText && (
+              <div data-testid="login-revoked-lock-reason">
+                <span className="font-semibold">Lý do:</span> {lockReasonText}
+              </div>
+            )}
+            <div className="pt-0.5 text-[11px] opacity-90">
+              {isPermanent
+                ? "Toàn bộ lớp học, điểm số và lượt làm bài vẫn được lưu giữ. Vui lòng liên hệ Quản trị viên nếu cần hỗ trợ."
+                : "Khi hết hạn khóa, tài khoản sẽ tự mở khóa và bạn có thể đăng nhập lại (lớp học, điểm số và bài làm vẫn giữ nguyên)."}
+            </div>
+          </div>
+        ) : (
+          <p className="pl-6 text-xs leading-relaxed">
+            Hãy nhập thông tin đăng nhập bên dưới để xem lý do &amp; thời hạn mở khóa hoặc liên hệ Quản trị viên.
+          </p>
+        )}
       </div>
     );
   }
 
-  if (reason === "account_deleted") {
+  if (effectiveReason === "account_deleted") {
+    const notice =
+      activeNotice?.reason === "account_deleted" ? activeNotice : null;
+    const deletedAtText = notice?.deletedAt
+      ? formatVietnamDateTime(notice.deletedAt)
+      : null;
+    const purgeAtText = notice?.purgeAt
+      ? formatVietnamDateTime(notice.purgeAt)
+      : null;
+    const deleteReasonText = notice?.deletedReason?.trim() || null;
+
     return (
       <div
         role="alert"
         data-testid="login-revoked-alert"
-        className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-900"
+        className="mb-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-900 space-y-2 break-words"
       >
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
-        <span>
-          Tài khoản của bạn đã bị Quản trị viên xóa (chuyển vào thùng rác 30 ngày) và phiên đăng nhập đã bị đăng xuất. Vui lòng liên hệ Quản trị viên nếu cần khôi phục.
-        </span>
+        <div className="flex items-start gap-2.5">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+          <div className="font-bold leading-snug">
+            Tài khoản của bạn đã bị Quản trị viên xóa vào thùng rác (30 ngày) — phiên cũ đã bị đăng xuất ngay.
+          </div>
+        </div>
+        {notice && (deletedAtText || purgeAtText || deleteReasonText) ? (
+          <div className="space-y-1 pl-6 text-xs leading-relaxed">
+            {deletedAtText && (
+              <div>
+                <span className="font-semibold">Thời điểm xóa:</span>{" "}
+                <span className="font-mono">{deletedAtText}</span> (giờ Việt Nam)
+              </div>
+            )}
+            {purgeAtText && (
+              <div data-testid="login-revoked-purge-date">
+                <span className="font-semibold">Tự xóa vĩnh viễn vào:</span>{" "}
+                <strong className="font-mono text-red-700">{purgeAtText}</strong>{" "}
+                (giờ Việt Nam)
+              </div>
+            )}
+            {deleteReasonText && (
+              <div data-testid="login-revoked-delete-reason">
+                <span className="font-semibold">Lý do:</span> {deleteReasonText}
+              </div>
+            )}
+            <div className="pt-0.5 text-[11px] opacity-90">
+              Trong vòng 30 ngày Quản trị viên có thể khôi phục lại toàn bộ lớp học, điểm số và lượt làm bài.
+            </div>
+          </div>
+        ) : (
+          <p className="pl-6 text-xs leading-relaxed">
+            Vui lòng liên hệ Quản trị viên nếu cần khôi phục tài khoản trong thời hạn 30 ngày.
+          </p>
+        )}
       </div>
     );
   }
 
-  if (reason === "session_revoked") {
+  if (effectiveReason === "session_revoked") {
     return (
       <div
         role="alert"
@@ -78,7 +204,7 @@ function AuthRequiredNotice() {
     );
   }
 
-  if (reason !== "auth_required") return null;
+  if (effectiveReason !== "auth_required") return null;
 
   return (
     <div
@@ -97,10 +223,12 @@ export function LoginFormClient({
   supportZaloPhone = "0356458178",
   senderEmail = null,
   nextPath = null,
+  initialRevokedNotice = null,
 }: {
   supportZaloPhone?: string;
   senderEmail?: string | null;
   nextPath?: string | null;
+  initialRevokedNotice?: RevokedSessionNotice | null;
 } = {}) {
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
   const zaloSupport = resolveZaloChatHref(supportZaloPhone);
@@ -159,6 +287,13 @@ export function LoginFormClient({
 
       setLoading(false);
       setLoginSuccess(true);
+      if (typeof window !== "undefined") {
+        try {
+          window.sessionStorage.removeItem(REVOKED_NOTICE_STORAGE_KEY);
+        } catch {
+          // ignore
+        }
+      }
       if (data?.user?.isPremium) {
         markPremiumLoginWelcome();
       }
@@ -240,7 +375,7 @@ export function LoginFormClient({
             </div>
           ) : (
             <Suspense fallback={null}>
-              <AuthRequiredNotice />
+              <AuthRequiredNotice initialRevokedNotice={initialRevokedNotice} />
             </Suspense>
           )}
 

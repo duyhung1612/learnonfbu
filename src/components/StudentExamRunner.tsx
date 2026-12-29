@@ -105,6 +105,7 @@ import {
   type ExamSaveStatus,
   type QueuedAnswerPatch,
 } from "@/lib/exam-autosave";
+import { persistRevokedNoticeToStorage } from "@/components/SessionRevocationListener";
 
 export interface RunnerChoice {
   id: string;
@@ -1005,6 +1006,19 @@ export function StudentExamRunner({
           }
         );
         const data = await res.json().catch(() => null);
+        if (res.status === 401) {
+          stopAllAutosaveRef.current?.("submitted", true);
+          const revoked =
+            res.headers.get("x-auth-revoked")?.trim() ||
+            (data?.code === "ACCOUNT_DELETED"
+              ? "account_deleted"
+              : data?.code === "ACCOUNT_LOCKED"
+              ? "account_locked"
+              : "session_revoked");
+          persistRevokedNoticeToStorage(revoked, data);
+          window.location.replace(`/login?reason=${encodeURIComponent(revoked)}`);
+          return false;
+        }
         if (data?.accountLocked) {
           stopAllAutosaveRef.current?.("submitted", true);
           setAccountLockedNotice({
@@ -1542,6 +1556,7 @@ export function StudentExamRunner({
                   : data?.code === "ACCOUNT_LOCKED"
                   ? "account_locked"
                   : "session_revoked");
+              persistRevokedNoticeToStorage(revoked, data);
               window.location.replace(
                 `/login?reason=${encodeURIComponent(revoked)}`
               );
@@ -1977,6 +1992,7 @@ export function StudentExamRunner({
               : data?.code === "ACCOUNT_LOCKED"
               ? "account_locked"
               : "session_revoked");
+          persistRevokedNoticeToStorage(revoked, data);
           window.location.replace(
             `/login?reason=${encodeURIComponent(revoked)}`
           );
@@ -2463,7 +2479,12 @@ export function StudentExamRunner({
   ]);
 
   useEffect(() => {
+    const onSessionRevoked = () => {
+      stopAllAutosave("submitted", false);
+    };
+    window.addEventListener("fbu-session-revoked", onSessionRevoked);
     return () => {
+      window.removeEventListener("fbu-session-revoked", onSessionRevoked);
       if (batchTimerRef.current !== null) {
         window.clearTimeout(batchTimerRef.current);
         batchTimerRef.current = null;
@@ -2478,7 +2499,7 @@ export function StudentExamRunner({
         sendLeaveBeaconRef.current?.("Thoát trang / đóng tab");
       }
     };
-  }, [flushOfflineStorageNow]);
+  }, [flushOfflineStorageNow, stopAllAutosave]);
 
   const submitExam = useCallback(
     async (isAuto: boolean) => {
@@ -2546,6 +2567,7 @@ export function StudentExamRunner({
                 : data?.code === "ACCOUNT_LOCKED"
                 ? "account_locked"
                 : "session_revoked");
+            persistRevokedNoticeToStorage(revoked, data);
             window.location.replace(
               `/login?reason=${encodeURIComponent(revoked)}`
             );

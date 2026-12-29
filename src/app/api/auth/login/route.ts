@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { normalizeUsername, verifyPassword } from "@/lib/auth/password";
 import { getHomePathForRole, setSessionCookie } from "@/lib/auth/session";
+import { clearRevokedNoticeCookie } from "@/lib/auth/revoked-notice";
 import {
   autoUnlockSingleExpiredUser,
   buildAccountLockedMessage,
@@ -133,6 +134,7 @@ export async function POST(request: Request) {
         role: true,
         status: true,
         deletedAt: true,
+        lockedAt: true,
         lockedUntil: true,
         lockReason: true,
         rejectionReason: true,
@@ -193,6 +195,9 @@ export async function POST(request: Request) {
                   : ""
               }\nVui lòng liên hệ Quản trị viên nếu cần khôi phục.`,
               code: "ACCOUNT_DELETED",
+              deletedAt: trashedMatch.deletedAt.toISOString(),
+              purgeAt: getUserPurgeDate(trashedMatch.deletedAt).toISOString(),
+              deletedReason: trashedMatch.deletedReason ?? null,
             },
             { status: 403 }
           );
@@ -292,6 +297,7 @@ export async function POST(request: Request) {
               lockedUntil: user.lockedUntil,
             }),
             code: "ACCOUNT_LOCKED",
+            lockedAt: user.lockedAt ? user.lockedAt.toISOString() : null,
             lockReason: user.lockReason || "Tài khoản đang bị tạm khóa.",
             lockedUntil: user.lockedUntil ? user.lockedUntil.toISOString() : null,
             isPermanentLock: !user.lockedUntil,
@@ -366,6 +372,7 @@ export async function POST(request: Request) {
       maxAge: 0,
       expires: new Date(0),
     });
+    clearRevokedNoticeCookie(response);
     // Đánh dấu phiên đăng nhập mới để thông báo "mỗi lần đăng nhập đến khi bấm Đã hiểu" hiện đúng một lần mỗi phiên
     response.cookies.set(LOGIN_EPOCH_COOKIE, String(Date.now()), {
       httpOnly: false,

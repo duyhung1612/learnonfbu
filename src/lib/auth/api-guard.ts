@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { Role } from "@prisma/client";
 import { buildAccountLockedMessage } from "@/lib/account-lifecycle";
+import { formatVietnamDateTime } from "@/lib/vn-time";
+import { attachRevokedNoticeCookie } from "./revoked-notice";
 import {
   CurrentUser,
   SESSION_COOKIE_NAME,
@@ -18,8 +20,19 @@ export type ApiGuardLiteResult =
   | { ok: true; user: SessionUserLite }
   | { ok: false; response: NextResponse };
 
-function buildUnauthorizedResponse<T>(check: SessionCheckResult<T>): NextResponse {
-  const { revokedReason, lockReason, lockedUntil, isPermanentLock } = check;
+export function buildUnauthorizedResponse<T>(
+  check: SessionCheckResult<T>
+): NextResponse {
+  const {
+    revokedReason,
+    lockedAt,
+    lockReason,
+    lockedUntil,
+    isPermanentLock,
+    deletedAt,
+    purgeAt,
+    deletedReason,
+  } = check;
   let error =
     "Bạn chưa đăng nhập hoặc tài khoản đã bị khóa. Vui lòng đăng nhập lại.";
   let code: string | undefined;
@@ -28,8 +41,13 @@ function buildUnauthorizedResponse<T>(check: SessionCheckResult<T>): NextRespons
     error = buildAccountLockedMessage({ lockReason, lockedUntil });
     code = "ACCOUNT_LOCKED";
   } else if (revokedReason === "account_deleted") {
-    error =
-      "Tài khoản của bạn đã bị Quản trị viên xóa (chuyển vào thùng rác) và phiên đăng nhập đã bị đăng xuất ngay lập tức.";
+    const delParts = [
+      "Tài khoản của bạn đã bị Quản trị viên xóa (chuyển vào thùng rác 30 ngày) và phiên đăng nhập đã bị đăng xuất ngay lập tức.",
+      deletedAt ? `Thời điểm xóa: ${formatVietnamDateTime(deletedAt)} (giờ Việt Nam).` : null,
+      purgeAt ? `Tự xóa vĩnh viễn vào: ${formatVietnamDateTime(purgeAt)} (giờ Việt Nam).` : null,
+      deletedReason ? `Lý do: ${deletedReason}.` : null,
+    ].filter(Boolean);
+    error = delParts.join("\n");
     code = "ACCOUNT_DELETED";
   } else if (revokedReason === "session_revoked") {
     error =
@@ -44,9 +62,19 @@ function buildUnauthorizedResponse<T>(check: SessionCheckResult<T>): NextRespons
       ...(revokedReason === "account_locked"
         ? {
             accountLocked: true,
+            lockedAt: lockedAt ?? null,
             lockReason: lockReason || "Tài khoản đang bị khóa bởi Quản trị viên.",
             lockedUntil: lockedUntil ?? null,
-            isPermanentLock: Boolean(isPermanentLock),
+            isPermanentLock:
+              isPermanentLock !== undefined ? Boolean(isPermanentLock) : !lockedUntil,
+          }
+        : {}),
+      ...(revokedReason === "account_deleted"
+        ? {
+            accountDeleted: true,
+            deletedAt: deletedAt ?? null,
+            purgeAt: purgeAt ?? null,
+            deletedReason: deletedReason ?? null,
           }
         : {}),
     },
@@ -60,6 +88,7 @@ function buildUnauthorizedResponse<T>(check: SessionCheckResult<T>): NextRespons
   );
 
   // Xóa ngay cookie phiên trên trình duyệt khi tài khoản vừa bị khóa/xóa/thu hồi phiên
+  // và gắn thông báo ngắn hạn để màn hình /login hiện rõ hạn khóa/lý do mà không gọi thêm API.
   if (revokedReason) {
     response.cookies.set(SESSION_COOKIE_NAME, "", {
       httpOnly: true,
@@ -69,6 +98,25 @@ function buildUnauthorizedResponse<T>(check: SessionCheckResult<T>): NextRespons
       maxAge: 0,
       expires: new Date(0),
     });
+    if (revokedReason === "account_locked") {
+      attachRevokedNoticeCookie(response, {
+        reason: "account_locked",
+        lockedAt: lockedAt ?? null,
+        lockedUntil: lockedUntil ?? null,
+        isPermanentLock:
+          isPermanentLock !== undefined ? Boolean(isPermanentLock) : !lockedUntil,
+        lockReason: lockReason ?? null,
+      });
+    } else if (revokedReason === "account_deleted") {
+      attachRevokedNoticeCookie(response, {
+        reason: "account_deleted",
+        deletedAt: deletedAt ?? null,
+        purgeAt: purgeAt ?? null,
+        deletedReason: deletedReason ?? null,
+      });
+    } else {
+      attachRevokedNoticeCookie(response, { reason: "session_revoked" });
+    }
   }
 
   return response;

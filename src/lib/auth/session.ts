@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "@/lib/app-settings";
+import { getUserPurgeDate } from "@/lib/user-trash";
 import { sanitizeInternalRedirectPath } from "@/lib/url-safety";
 import {
   SESSION_COOKIE_NAME,
@@ -97,9 +98,11 @@ async function findSessionUserWithRetry(userId: string) {
         isPremium: true,
         premiumGrantedAt: true,
         premiumExpiresAt: true,
+        lockedAt: true,
         lockedUntil: true,
         lockReason: true,
         deletedAt: true,
+        deletedReason: true,
         isTestAccount: true,
         nickname: true,
         nicknameUpdatedAt: true,
@@ -208,9 +211,11 @@ async function findSessionUserLiteWithRetry(userId: string) {
         phone: true,
         role: true,
         status: true,
+        lockedAt: true,
         lockedUntil: true,
         lockReason: true,
         deletedAt: true,
+        deletedReason: true,
         mustChangePassword: true,
         mustCompleteProfile: true,
         tokenVersion: true,
@@ -239,23 +244,37 @@ export type SessionRevokedReason =
 export interface SessionCheckResult<T> {
   user: T | null;
   revokedReason: SessionRevokedReason | null;
+  lockedAt?: string | null;
   lockReason?: string | null;
   lockedUntil?: string | null;
   isPermanentLock?: boolean;
+  deletedAt?: string | null;
+  purgeAt?: string | null;
+  deletedReason?: string | null;
 }
 
 function classifyInvalidSessionUser(
   user: {
     status: string;
     deletedAt: Date | null;
+    deletedReason?: string | null;
+    lockedAt?: Date | null;
     lockedUntil?: Date | null;
     lockReason?: string | null;
     tokenVersion: number;
   } | null,
   expectedTokenVersion: number
 ): Omit<SessionCheckResult<never>, "user"> | null {
-  if (!user || user.deletedAt) {
+  if (!user) {
     return { revokedReason: "account_deleted" };
+  }
+  if (user.deletedAt) {
+    return {
+      revokedReason: "account_deleted",
+      deletedAt: user.deletedAt.toISOString(),
+      purgeAt: getUserPurgeDate(user.deletedAt).toISOString(),
+      deletedReason: user.deletedReason ?? null,
+    };
   }
   if (user.status === "LOCKED") {
     const expired = Boolean(
@@ -264,6 +283,7 @@ function classifyInvalidSessionUser(
     if (!expired) {
       return {
         revokedReason: "account_locked",
+        lockedAt: user.lockedAt ? user.lockedAt.toISOString() : null,
         lockReason: user.lockReason ?? null,
         lockedUntil: user.lockedUntil ? user.lockedUntil.toISOString() : null,
         isPermanentLock: !user.lockedUntil,
@@ -305,9 +325,13 @@ export const getSessionUserLiteWithStatus = cache(
       return {
         user: null,
         revokedReason: invalid?.revokedReason ?? "session_revoked",
+        lockedAt: invalid?.lockedAt ?? null,
         lockReason: invalid?.lockReason ?? null,
         lockedUntil: invalid?.lockedUntil ?? null,
         isPermanentLock: invalid?.isPermanentLock,
+        deletedAt: invalid?.deletedAt ?? null,
+        purgeAt: invalid?.purgeAt ?? null,
+        deletedReason: invalid?.deletedReason ?? null,
       };
     }
 
@@ -345,9 +369,13 @@ export const getCurrentUserWithStatus = cache(async () => {
     return {
       user: null,
       revokedReason: null as SessionRevokedReason | null,
+      lockedAt: null as string | null,
       lockReason: null as string | null,
       lockedUntil: null as string | null,
       isPermanentLock: undefined as boolean | undefined,
+      deletedAt: null as string | null,
+      purgeAt: null as string | null,
+      deletedReason: null as string | null,
     };
   }
 
@@ -356,9 +384,13 @@ export const getCurrentUserWithStatus = cache(async () => {
     return {
       user: null,
       revokedReason: null as SessionRevokedReason | null,
+      lockedAt: null as string | null,
       lockReason: null as string | null,
       lockedUntil: null as string | null,
       isPermanentLock: undefined as boolean | undefined,
+      deletedAt: null as string | null,
+      purgeAt: null as string | null,
+      deletedReason: null as string | null,
     };
   }
 
@@ -372,9 +404,13 @@ export const getCurrentUserWithStatus = cache(async () => {
     return {
       user: null,
       revokedReason: invalid?.revokedReason ?? ("session_revoked" as SessionRevokedReason),
+      lockedAt: invalid?.lockedAt ?? null,
       lockReason: invalid?.lockReason ?? null,
       lockedUntil: invalid?.lockedUntil ?? null,
       isPermanentLock: invalid?.isPermanentLock,
+      deletedAt: invalid?.deletedAt ?? null,
+      purgeAt: invalid?.purgeAt ?? null,
+      deletedReason: invalid?.deletedReason ?? null,
     };
   }
 
@@ -414,6 +450,8 @@ export const getCurrentUserWithStatus = cache(async () => {
     lastActiveAt: _la,
     lastOfflineAt: _lo,
     deletedAt: _da,
+    deletedReason: _dr,
+    lockedAt: _lat,
     lockedUntil: _lu,
     lockReason: _lr,
     ...safeUser
@@ -422,6 +460,8 @@ export const getCurrentUserWithStatus = cache(async () => {
   void _la;
   void _lo;
   void _da;
+  void _dr;
+  void _lat;
   void _lu;
   void _lr;
   return {
@@ -433,9 +473,13 @@ export const getCurrentUserWithStatus = cache(async () => {
       premiumExpiresAt: premiumExpired ? null : safeUser.premiumExpiresAt,
     },
     revokedReason: null as SessionRevokedReason | null,
+    lockedAt: null as string | null,
     lockReason: null as string | null,
     lockedUntil: null as string | null,
     isPermanentLock: undefined as boolean | undefined,
+    deletedAt: null as string | null,
+    purgeAt: null as string | null,
+    deletedReason: null as string | null,
   };
 });
 
@@ -455,11 +499,17 @@ export async function requireUser(options?: {
     const currentPath = sanitizeInternalRedirectPath(
       headerStore.get("x-fbu-current-path")
     );
-    const reason = revokedReason || "auth_required";
+    if (revokedReason) {
+      redirect(
+        currentPath
+          ? `/auth/revoked?reason=${encodeURIComponent(revokedReason)}&next=${encodeURIComponent(currentPath)}`
+          : `/auth/revoked?reason=${encodeURIComponent(revokedReason)}`
+      );
+    }
     redirect(
       currentPath
-        ? `/login?reason=${encodeURIComponent(reason)}&next=${encodeURIComponent(currentPath)}`
-        : `/login?reason=${encodeURIComponent(reason)}`
+        ? `/login?reason=auth_required&next=${encodeURIComponent(currentPath)}`
+        : "/login?reason=auth_required"
     );
   }
   if (user.mustChangePassword && !options?.allowForcePasswordChange) {

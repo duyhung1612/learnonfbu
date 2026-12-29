@@ -48,7 +48,7 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["framer-motion", "lucide-react", "recharts"],
     staleTimes: {
-      dynamic: 30,
+      dynamic: 0,
       static: 300,
     },
   },

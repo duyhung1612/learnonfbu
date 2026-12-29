@@ -29,9 +29,27 @@ function shouldSkipPrefetch(): boolean {
   return false;
 }
 
+const PROTECTED_ROUTE_PREFIXES = [
+  "/student",
+  "/teacher",
+  "/admin",
+  "/account",
+  "/profile",
+  "/feedback",
+  "/media",
+];
+
+function isProtectedDynamicRoute(pathname: string): boolean {
+  const pathOnly = pathname.split("?")[0]?.split("#")[0] || "";
+  return PROTECTED_ROUTE_PREFIXES.some(
+    (prefix) => pathOnly === prefix || pathOnly.startsWith(`${prefix}/`)
+  );
+}
+
 function normalizeHref(href: string): string | null {
   const clean = href.trim();
   if (!clean.startsWith("/") || clean.startsWith("//")) return null;
+  if (isProtectedDynamicRoute(clean)) return null;
   return clean;
 }
 

@@ -44,7 +44,16 @@ import {
   type IncomingTabSwitchEvent,
 } from "@/lib/tab-switch-log";
 import { buildOpaqueRewriteChips } from "@/lib/sentence-rewrite-server";
+import { getUserPurgeDate } from "@/lib/user-trash";
+import type { SessionCheckResult } from "@/lib/auth/session";
 import type { RunnerAttemptData, RunnerQuestion } from "@/components/StudentExamRunner";
+
+export class StudentAccountInactiveError extends Error {
+  constructor(public check: SessionCheckResult<never>) {
+    super("STUDENT_ACCOUNT_INACTIVE");
+    this.name = "StudentAccountInactiveError";
+  }
+}
 
 /**
  * Chốt bài và chấm điểm một lượt làm (atomic transaction chống nộp trùng 2 lần).
@@ -56,6 +65,7 @@ export async function finalizeAttempt(
   options?: {
     questionTimings?: Record<string, number>;
     tabSwitchEvents?: IncomingTabSwitchEvent[];
+    requireActiveStudent?: boolean;
   }
 ) {
   const txOutcome = await prisma.$transaction(
@@ -86,7 +96,19 @@ export async function finalizeAttempt(
           questionOrder: true,
           shuffleQuestionsApplied: true,
           shuffleChoicesApplied: true,
-          student: { select: { id: true, isPremium: true, premiumExpiresAt: true } },
+          student: {
+            select: {
+              id: true,
+              status: true,
+              deletedAt: true,
+              deletedReason: true,
+              lockedAt: true,
+              lockedUntil: true,
+              lockReason: true,
+              isPremium: true,
+              premiumExpiresAt: true,
+            },
+          },
           exam: {
             select: {
               title: true,
@@ -140,6 +162,44 @@ export async function finalizeAttempt(
 
       if (!attempt || attempt.deletedAt) {
         return null;
+      }
+
+      if (options?.requireActiveStudent) {
+        const st = attempt.student;
+        if (!st || st.deletedAt) {
+          throw new StudentAccountInactiveError({
+            user: null,
+            revokedReason: "account_deleted",
+            deletedAt: st?.deletedAt ? st.deletedAt.toISOString() : null,
+            purgeAt: st?.deletedAt
+              ? getUserPurgeDate(st.deletedAt).toISOString()
+              : null,
+            deletedReason: st?.deletedReason ?? null,
+          });
+        }
+        if (st.status === "LOCKED") {
+          const lockExpired = Boolean(
+            st.lockedUntil && st.lockedUntil.getTime() <= Date.now()
+          );
+          throw new StudentAccountInactiveError(
+            lockExpired
+              ? { user: null, revokedReason: "session_revoked" }
+              : {
+                  user: null,
+                  revokedReason: "account_locked",
+                  lockedAt: st.lockedAt ? st.lockedAt.toISOString() : null,
+                  lockedUntil: st.lockedUntil ? st.lockedUntil.toISOString() : null,
+                  lockReason: st.lockReason ?? null,
+                  isPermanentLock: !st.lockedUntil,
+                }
+          );
+        }
+        if (st.status !== "ACTIVE") {
+          throw new StudentAccountInactiveError({
+            user: null,
+            revokedReason: "session_revoked",
+          });
+        }
       }
 
       if (attempt.status !== "IN_PROGRESS") {

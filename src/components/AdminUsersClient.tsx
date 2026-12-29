@@ -476,9 +476,13 @@ export function AdminUsersClient(props: {
   const [editIsPremium, setEditIsPremium] = useState(false);
   const [editPremiumMode, setEditPremiumMode] = useState<"KEEP" | "DAYS" | "PERMANENT">("KEEP");
   const [editPremiumDays, setEditPremiumDays] = useState("30");
-  const [editLockMode, setEditLockMode] = useState<"KEEP" | "DAYS" | "HOURS" | "PERMANENT">("KEEP");
+  const [editLockMode, setEditLockMode] = useState<
+    "KEEP" | "MINUTES" | "HOURS" | "DAYS" | "PERMANENT"
+  >("KEEP");
   const [editLockDays, setEditLockDays] = useState("3");
   const [editLockReason, setEditLockReason] = useState("");
+  const [editPreviewBaseMs, setEditPreviewBaseMs] = useState<number>(0);
+  const [editConfirmUnlockChecked, setEditConfirmUnlockChecked] = useState(false);
   const [editConfirmAdminChecked, setEditConfirmAdminChecked] = useState(false);
   const [editConfirmAdminUsername, setEditConfirmAdminUsername] = useState("");
   const [editConfirmAdminReason, setEditConfirmAdminReason] = useState("");
@@ -499,8 +503,14 @@ export function AdminUsersClient(props: {
   const [lockModalDays, setLockModalDays] = useState("3");
   const [lockModalUntil, setLockModalUntil] = useState("");
   const [lockModalReason, setLockModalReason] = useState("");
+  const [lockPreviewBaseMs, setLockPreviewBaseMs] = useState<number>(0);
   const [lockConfirmAdminChecked, setLockConfirmAdminChecked] = useState(false);
   const [lockConfirmAdminUsername, setLockConfirmAdminUsername] = useState("");
+
+  const [unlockConfirmUser, setUnlockConfirmUser] = useState<AdminUserRow | null>(
+    null
+  );
+  const [unlockConfirmNowMs, setUnlockConfirmNowMs] = useState<number>(0);
 
   const [deleteReason, setDeleteReason] = useState("");
   const [deleteConfirmAdminChecked, setDeleteConfirmAdminChecked] = useState(false);
@@ -1038,16 +1048,23 @@ export function AdminUsersClient(props: {
   }
 
   function openLockModal(user: AdminUserRow) {
+    const nowMs = getCurrentTimeMs();
     setLockModalUser(user);
     setLockModalMode("DURATION");
     setLockModalUnit("DAYS");
     setLockModalDays("3");
+    setLockPreviewBaseMs(nowMs);
     setLockModalUntil(
-      toVietnamDateTimeLocalValue(new Date(getCurrentTimeMs() + 24 * 60 * 60 * 1000))
+      toVietnamDateTimeLocalValue(new Date(nowMs + 24 * 60 * 60 * 1000))
     );
     setLockModalReason(user.lockReason || "");
     setLockConfirmAdminChecked(false);
     setLockConfirmAdminUsername("");
+  }
+
+  function openUnlockConfirmModal(user: AdminUserRow) {
+    setUnlockConfirmNowMs(getCurrentTimeMs());
+    setUnlockConfirmUser(user);
   }
 
   function openDeleteModal(user: AdminUserRow) {
@@ -1155,14 +1172,11 @@ export function AdminUsersClient(props: {
     });
   }
 
-  async function handleToggleLock(user: AdminUserRow) {
-    if (user.status !== "LOCKED") {
-      openLockModal(user);
-      return;
-    }
+  async function handleConfirmUnlock(user: AdminUserRow) {
     const isEarly = Boolean(
       user.lockedUntil && new Date(user.lockedUntil).getTime() > getCurrentTimeMs()
     );
+    setUnlockConfirmUser(null);
     await runUserAction(user.id, async () => {
       const res = await fetch(`/api/admin/users/${user.id}`, {
         method: "PATCH",
@@ -1183,6 +1197,14 @@ export function AdminUsersClient(props: {
       showToast(okMsg, "ok");
       await refreshUsers();
     });
+  }
+
+  function handleToggleLock(user: AdminUserRow) {
+    if (user.status !== "LOCKED") {
+      openLockModal(user);
+      return;
+    }
+    openUnlockConfirmModal(user);
   }
 
   function openPremiumModal(user: AdminUserRow) {
@@ -1330,6 +1352,8 @@ export function AdminUsersClient(props: {
     setEditLockMode("KEEP");
     setEditLockDays("3");
     setEditLockReason(user.lockReason || "");
+    setEditPreviewBaseMs(getCurrentTimeMs());
+    setEditConfirmUnlockChecked(false);
     setEditConfirmAdminChecked(false);
     setEditConfirmAdminUsername("");
     setEditConfirmAdminReason("");
@@ -1367,6 +1391,15 @@ export function AdminUsersClient(props: {
     if (cleanPassword && cleanPassword.length < 8) {
       setEditError(
         "Mật khẩu mới phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường và chữ số."
+      );
+      return;
+    }
+
+    const isUnlockingFromEdit =
+      editUser.status === "LOCKED" && editStatus === "ACTIVE";
+    if (isUnlockingFromEdit && !editConfirmUnlockChecked) {
+      setEditError(
+        "Tài khoản đang bị khóa. Vui lòng tích xác nhận mở khóa trước khi lưu để tránh mở nhầm."
       );
       return;
     }
@@ -1424,6 +1457,13 @@ export function AdminUsersClient(props: {
           ...(editStatus === "LOCKED" && editLockMode !== "KEEP"
             ? editLockMode === "PERMANENT"
               ? { lockPermanent: true }
+              : editLockMode === "MINUTES"
+              ? {
+                  lockDurationMinutes: Math.max(
+                    1,
+                    Math.min(5256000, Math.floor(Number(editLockDays) || 3))
+                  ),
+                }
               : editLockMode === "HOURS"
               ? {
                   lockDurationHours: Math.max(
@@ -4512,256 +4552,577 @@ export function AdminUsersClient(props: {
         )}
       </AnimatedModal>
 
+      {/* Modal Xác nhận Mở khóa / Mở khóa sớm (bắt buộc xác nhận trước khi mở thật) */}
+      <AnimatedModal
+        open={Boolean(unlockConfirmUser)}
+        onClose={() => setUnlockConfirmUser(null)}
+        maxWidthClass="max-w-md"
+        panelClassName="p-5 sm:p-6 border-emerald-200"
+      >
+        {unlockConfirmUser &&
+          (() => {
+            const isEarlyUnlock = Boolean(
+              unlockConfirmUser.lockedUntil &&
+                new Date(unlockConfirmUser.lockedUntil).getTime() >
+                  unlockConfirmNowMs
+            );
+            const startText =
+              formatDateTimeParts(unlockConfirmUser.lockedAt)?.full ||
+              "Chưa ghi nhận";
+            const oldUntilText = unlockConfirmUser.lockedUntil
+              ? `${
+                  formatDateTimeParts(unlockConfirmUser.lockedUntil)?.full || "—"
+                } (giờ Việt Nam)`
+              : "Vĩnh viễn (không tự mở)";
+            const displayName = masked
+              ? maskDisplayName(unlockConfirmUser.fullName)
+              : unlockConfirmUser.fullName;
+            const displayUsername = masked
+              ? maskStudentCode(unlockConfirmUser.username)
+              : unlockConfirmUser.username;
+            const displayEmail = unlockConfirmUser.email
+              ? masked
+                ? maskEmail(unlockConfirmUser.email)
+                : unlockConfirmUser.email
+              : null;
+
+            return (
+              <div data-testid="unlock-confirm-modal" className="space-y-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="flex items-center gap-2 text-base font-bold text-emerald-700">
+                      <Unlock className="h-4 w-4 shrink-0" />
+                      <span>
+                        {isEarlyUnlock
+                          ? "Xác nhận mở khóa sớm"
+                          : "Xác nhận mở khóa tài khoản"}
+                      </span>
+                    </h3>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                      Vui lòng kiểm tra kỹ thông tin khóa hiện tại trước khi mở
+                      khóa. Bấm Hủy sẽ không thay đổi gì.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Đóng hộp xác nhận mở khóa"
+                    onClick={() => setUnlockConfirmUser(null)}
+                    className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs text-slate-800">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2">
+                    <div className="min-w-0">
+                      <div
+                        data-testid="unlock-confirm-fullname"
+                        className="truncate text-sm font-bold text-slate-900"
+                      >
+                        {displayName}
+                      </div>
+                      <div
+                        data-testid="unlock-confirm-username"
+                        className="font-mono text-xs text-slate-600"
+                      >
+                        Mã tài khoản: <strong>{displayUsername}</strong>
+                      </div>
+                    </div>
+                    <span
+                      data-testid="unlock-confirm-role"
+                      className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        unlockConfirmUser.role === "ADMIN"
+                          ? "bg-purple-100 text-purple-800"
+                          : unlockConfirmUser.role === "TEACHER"
+                          ? "bg-blue-100 text-blue-800"
+                          : "bg-slate-200 text-slate-800"
+                      }`}
+                    >
+                      {ROLE_LABEL[unlockConfirmUser.role]}
+                      {unlockConfirmUser.isPrimaryAdmin ? " chính" : ""}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5 pt-0.5 leading-relaxed">
+                    <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+                      <span className="shrink-0 font-semibold text-slate-600">
+                        Giờ bắt đầu khóa:
+                      </span>
+                      <span
+                        data-testid="unlock-confirm-locked-at"
+                        className="font-mono text-slate-900 sm:text-right"
+                      >
+                        {startText}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+                      <span className="shrink-0 font-semibold text-slate-600">
+                        Hạn khóa cũ:
+                      </span>
+                      <span
+                        data-testid="unlock-confirm-locked-until"
+                        className="font-mono font-bold text-red-700 sm:text-right"
+                      >
+                        {oldUntilText}
+                      </span>
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <span className="font-semibold text-slate-600">
+                        Lý do khóa:
+                      </span>
+                      <div
+                        data-testid="unlock-confirm-lock-reason"
+                        className="break-words rounded-lg border border-red-200 bg-red-50/70 px-2.5 py-1.5 text-red-900"
+                      >
+                        {unlockConfirmUser.lockReason?.trim() || "Không ghi lý do"}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  data-testid="unlock-confirm-notify-info"
+                  className="flex items-start gap-2 rounded-xl border border-blue-200 bg-blue-50/80 p-3 text-xs leading-relaxed text-blue-900"
+                >
+                  <Mail className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="font-bold">
+                      Thông báo sẽ gửi khi bấm Mở khóa:
+                    </div>
+                    <p className="break-words">
+                      Gửi <strong>thông báo trên web</strong>
+                      {displayEmail ? (
+                        <>
+                          {" "}
+                          và <strong>email Gmail</strong> tới{" "}
+                          <span className="font-mono font-semibold">
+                            {displayEmail}
+                          </span>
+                        </>
+                      ) : (
+                        " (tài khoản chưa lưu Gmail nên chỉ gửi thông báo trên web)"
+                      )}
+                      {unlockConfirmUser.role === "STUDENT"
+                        ? ", đồng thời báo giảng viên phụ trách lớp"
+                        : ""}
+                      ; ghi đầy đủ vào <strong>Nhật ký Admin</strong>. Lớp học,
+                      điểm số và lượt làm bài được giữ nguyên.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    data-testid="cancel-unlock-user-btn"
+                    onClick={() => setUnlockConfirmUser(null)}
+                    className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="confirm-unlock-user-btn"
+                    disabled={busyUserId === unlockConfirmUser.id}
+                    onClick={() => void handleConfirmUnlock(unlockConfirmUser)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    <Unlock className="h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {isEarlyUnlock ? "Mở khóa sớm" : "Mở khóa"}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+      </AnimatedModal>
+
       {/* Modal Khóa tài khoản theo thời gian hoặc vĩnh viễn */}
       <AnimatedModal
         open={Boolean(lockModalUser)}
         onClose={() => setLockModalUser(null)}
         maxWidthClass="max-w-md"
-        panelClassName="p-6 border-red-200"
+        panelClassName="p-5 sm:p-6 border-red-200"
       >
-        {lockModalUser && (
-          <div data-testid="lock-modal" className="space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-base font-bold text-red-700 flex items-center gap-2">
-                  <Lock className="h-4 w-4 shrink-0" />
-                  Khóa tài khoản: {lockModalUser.username}
-                </h3>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  Bấm Khóa là tài khoản bị đăng xuất/chặn ngay; giữ nguyên toàn bộ lớp, điểm và lượt làm bài.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setLockModalUser(null)}
-                className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+        {lockModalUser &&
+          (() => {
+            const isChangingExistingLock = lockModalUser.status === "LOCKED";
+            const parsedAmount = Math.floor(Number(lockModalDays));
+            const maxByUnit =
+              lockModalUnit === "MINUTES"
+                ? 5256000
+                : lockModalUnit === "HOURS"
+                ? 87600
+                : 3650;
+            const unitLabelVi =
+              lockModalUnit === "MINUTES"
+                ? "phút"
+                : lockModalUnit === "HOURS"
+                ? "giờ"
+                : "ngày";
+            const unitMs =
+              lockModalUnit === "MINUTES"
+                ? 60 * 1000
+                : lockModalUnit === "HOURS"
+                ? 60 * 60 * 1000
+                : 24 * 60 * 60 * 1000;
+            const baseMs = lockPreviewBaseMs || 0;
 
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                data-testid="lock-mode-duration"
-                onClick={() => setLockModalMode("DURATION")}
-                className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
-                  lockModalMode === "DURATION"
-                    ? "border-red-500 bg-red-50 text-red-800"
-                    : "border-slate-200 text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                Theo thời lượng
-              </button>
-              <button
-                type="button"
-                data-testid="lock-mode-until"
-                onClick={() => setLockModalMode("UNTIL")}
-                className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
-                  lockModalMode === "UNTIL"
-                    ? "border-red-500 bg-red-50 text-red-800"
-                    : "border-slate-200 text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                Chọn ngày giờ
-              </button>
-              <button
-                type="button"
-                data-testid="lock-mode-permanent"
-                onClick={() => setLockModalMode("PERMANENT")}
-                className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
-                  lockModalMode === "PERMANENT"
-                    ? "border-red-500 bg-red-50 text-red-800"
-                    : "border-slate-200 text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                Vĩnh viễn
-              </button>
-            </div>
+            let predictedExpiryLabel = "—";
+            let predictedDurationBadge = "";
+            if (lockModalMode === "PERMANENT") {
+              predictedExpiryLabel = "Khóa vĩnh viễn (không tự mở)";
+              predictedDurationBadge = "VĨNH VIỄN";
+            } else if (lockModalMode === "UNTIL") {
+              const iso = parseVietnamDateTimeLocalToIso(lockModalUntil);
+              predictedExpiryLabel = iso
+                ? `${formatDateTimeParts(iso)?.full || "—"} (giờ Việt Nam)`
+                : "Chưa chọn ngày giờ hợp lệ";
+              predictedDurationBadge = "CHỌN NGÀY GIỜ";
+            } else if (
+              Number.isFinite(parsedAmount) &&
+              parsedAmount >= 1 &&
+              parsedAmount <= maxByUnit &&
+              baseMs > 0
+            ) {
+              const targetIso = new Date(baseMs + parsedAmount * unitMs).toISOString();
+              predictedExpiryLabel = `${
+                formatDateTimeParts(targetIso)?.full || "—"
+              } (giờ Việt Nam)`;
+              predictedDurationBadge = `${parsedAmount} ${unitLabelVi.toUpperCase()}`;
+            } else {
+              predictedExpiryLabel = "Nhập số hợp lệ để xem hạn dự kiến";
+              predictedDurationBadge = unitLabelVi.toUpperCase();
+            }
 
-            {lockModalMode === "DURATION" && (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    { label: "1 giờ", unit: "HOURS" as const, val: "1" },
-                    { label: "6 giờ", unit: "HOURS" as const, val: "6" },
-                    { label: "1 ngày", unit: "DAYS" as const, val: "1" },
-                    { label: "3 ngày", unit: "DAYS" as const, val: "3" },
-                    { label: "7 ngày", unit: "DAYS" as const, val: "7" },
-                    { label: "30 ngày", unit: "DAYS" as const, val: "30" },
-                  ].map((preset) => {
-                    const active =
-                      lockModalUnit === preset.unit &&
-                      lockModalDays === preset.val;
-                    return (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => {
-                          setLockModalUnit(preset.unit);
-                          setLockModalDays(preset.val);
-                        }}
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
-                          active
-                            ? "border-red-500 bg-red-100 text-red-800"
-                            : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    data-testid="lock-duration-amount-input"
-                    min={1}
-                    max={
-                      lockModalUnit === "MINUTES"
-                        ? 5256000
-                        : lockModalUnit === "HOURS"
-                        ? 87600
-                        : 3650
-                    }
-                    value={lockModalDays}
-                    onChange={(e) => setLockModalDays(e.target.value)}
-                    className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-red-500"
-                    placeholder="Nhập thời lượng"
-                  />
-                  <select
-                    aria-label="Đơn vị thời gian khóa"
-                    data-testid="lock-duration-unit-select"
-                    value={lockModalUnit}
-                    onChange={(e) =>
-                      setLockModalUnit(
-                        e.target.value as "MINUTES" | "HOURS" | "DAYS"
-                      )
-                    }
-                    className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-red-500"
+            const oldLockStartLabel =
+              formatDateTimeParts(lockModalUser.lockedAt)?.full || "Chưa ghi nhận";
+            const oldLockExpiryLabel = lockModalUser.lockedUntil
+              ? `${
+                  formatDateTimeParts(lockModalUser.lockedUntil)?.full || "—"
+                } (giờ Việt Nam)`
+              : "Vĩnh viễn";
+
+            return (
+              <div data-testid="lock-modal" className="space-y-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="flex items-center gap-2 text-base font-bold text-red-700">
+                      <Lock className="h-4 w-4 shrink-0" />
+                      <span className="truncate">
+                        {isChangingExistingLock
+                          ? `Đổi thời hạn khóa: ${lockModalUser.username}`
+                          : `Khóa tài khoản: ${lockModalUser.username}`}
+                      </span>
+                    </h3>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                      Bấm Khóa là tài khoản bị đá khỏi mọi phiên cũ ngay; giữ nguyên
+                      toàn bộ lớp, điểm và lượt làm bài.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Đóng hộp khóa tài khoản"
+                    onClick={() => setLockModalUser(null)}
+                    className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-slate-100"
                   >
-                    <option value="MINUTES">Phút</option>
-                    <option value="HOURS">Giờ</option>
-                    <option value="DAYS">Ngày</option>
-                  </select>
+                    <X className="h-4 w-4" />
+                  </button>
                 </div>
-              </div>
-            )}
 
-            {lockModalMode === "UNTIL" && (
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Mở khóa tự động vào thời điểm (giờ Việt Nam)
-                </label>
-                <input
-                  type="datetime-local"
-                  data-testid="lock-until-datetime-input"
-                  value={lockModalUntil}
-                  onChange={(e) => setLockModalUntil(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-red-500"
-                />
-              </div>
-            )}
-
-            {lockModalUser.role === "ADMIN" && (
-              <div
-                data-testid="lock-admin-protection-box"
-                className="space-y-2 rounded-xl border-2 border-red-300 bg-red-50 p-3 text-xs text-red-900"
-              >
-                <div className="flex items-center gap-1.5 font-extrabold text-red-800">
-                  <ShieldCheck className="h-4 w-4 shrink-0" />
-                  <span>
-                    {lockModalUser.isPrimaryAdmin
-                      ? "Cảnh báo: Đây là tài khoản Admin chính!"
-                      : "Cảnh báo: Đây là tài khoản Quản trị viên!"}
-                  </span>
-                </div>
-                <p className="text-[11px] leading-relaxed">
-                  Để tránh khóa nhầm, vui lòng tích xác nhận, nhập chính xác mã{" "}
-                  <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold text-red-800">
-                    {lockModalUser.username}
-                  </code>{" "}
-                  và ghi rõ lý do (tối thiểu 5 ký tự).
-                </p>
-                <label className="flex cursor-pointer items-start gap-2 text-[11px] font-semibold">
-                  <input
-                    type="checkbox"
-                    data-testid="lock-admin-confirm-checkbox"
-                    checked={lockConfirmAdminChecked}
-                    onChange={(e) => setLockConfirmAdminChecked(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-red-400 text-red-600"
-                  />
-                  <span>
-                    Tôi xác nhận rõ muốn khóa tài khoản{" "}
-                    {lockModalUser.isPrimaryAdmin ? "Admin chính" : "Admin"} này.
-                  </span>
-                </label>
-                <input
-                  type="text"
-                  data-testid="lock-admin-confirm-username"
-                  value={lockConfirmAdminUsername}
-                  onChange={(e) => setLockConfirmAdminUsername(e.target.value)}
-                  placeholder={`Nhập lại chính xác: ${lockModalUser.username}`}
-                  className="w-full rounded-lg border border-red-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-red-600"
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-700">
-                Lý do khóa{" "}
-                {lockModalUser.role === "ADMIN"
-                  ? "(bắt buộc, tối thiểu 5 ký tự)"
-                  : "(hiện khi đăng nhập, báo giảng viên & gửi Gmail)"}
-              </label>
-              <input
-                type="text"
-                data-testid="lock-reason-input"
-                maxLength={300}
-                value={lockModalReason}
-                onChange={(e) => setLockModalReason(e.target.value)}
-                placeholder="VD: Vi phạm quy chế kiểm tra..."
-                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-red-500"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setLockModalUser(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                data-testid="confirm-lock-user-btn"
-                disabled={
-                  busyUserId === lockModalUser.id ||
-                  (lockModalUser.role === "ADMIN" &&
-                    (!lockConfirmAdminChecked ||
-                      lockConfirmAdminUsername.trim().toUpperCase() !==
-                        lockModalUser.username.trim().toUpperCase() ||
-                      lockModalReason.trim().length < 5))
-                }
-                onClick={() => void handleConfirmLock(lockModalUser)}
-                className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-              >
-                {lockModalMode === "PERMANENT"
-                  ? "Khóa vĩnh viễn"
-                  : lockModalMode === "UNTIL"
-                  ? "Khóa đến ngày giờ đã chọn"
-                  : `Khóa ${lockModalDays} ${
-                      lockModalUnit === "MINUTES"
-                        ? "phút"
-                        : lockModalUnit === "HOURS"
-                        ? "giờ"
-                        : "ngày"
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="lock-mode-duration"
+                    onClick={() => {
+                      setLockPreviewBaseMs(getCurrentTimeMs());
+                      setLockModalMode("DURATION");
+                    }}
+                    className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
+                      lockModalMode === "DURATION"
+                        ? "border-red-500 bg-red-50 text-red-800"
+                        : "border-slate-200 text-slate-700 hover:bg-slate-50"
                     }`}
-              </button>
-            </div>
-          </div>
-        )}
+                  >
+                    Theo thời lượng
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="lock-mode-until"
+                    onClick={() => {
+                      setLockPreviewBaseMs(getCurrentTimeMs());
+                      setLockModalMode("UNTIL");
+                    }}
+                    className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
+                      lockModalMode === "UNTIL"
+                        ? "border-red-500 bg-red-50 text-red-800"
+                        : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    Chọn ngày giờ
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="lock-mode-permanent"
+                    onClick={() => {
+                      setLockPreviewBaseMs(getCurrentTimeMs());
+                      setLockModalMode("PERMANENT");
+                    }}
+                    className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition ${
+                      lockModalMode === "PERMANENT"
+                        ? "border-red-500 bg-red-50 text-red-800"
+                        : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    Vĩnh viễn
+                  </button>
+                </div>
+
+                {lockModalMode === "DURATION" && (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { label: "3 phút", unit: "MINUTES" as const, val: "3" },
+                        { label: "15 phút", unit: "MINUTES" as const, val: "15" },
+                        { label: "1 giờ", unit: "HOURS" as const, val: "1" },
+                        { label: "6 giờ", unit: "HOURS" as const, val: "6" },
+                        { label: "1 ngày", unit: "DAYS" as const, val: "1" },
+                        { label: "3 ngày", unit: "DAYS" as const, val: "3" },
+                        { label: "7 ngày", unit: "DAYS" as const, val: "7" },
+                        { label: "30 ngày", unit: "DAYS" as const, val: "30" },
+                      ].map((preset) => {
+                        const active =
+                          lockModalUnit === preset.unit &&
+                          lockModalDays === preset.val;
+                        return (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => {
+                              setLockPreviewBaseMs(getCurrentTimeMs());
+                              setLockModalUnit(preset.unit);
+                              setLockModalDays(preset.val);
+                            }}
+                            className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                              active
+                                ? "border-red-500 bg-red-100 text-red-800"
+                                : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        data-testid="lock-duration-amount-input"
+                        min={1}
+                        max={maxByUnit}
+                        value={lockModalDays}
+                        onChange={(e) => {
+                          setLockPreviewBaseMs(getCurrentTimeMs());
+                          setLockModalDays(e.target.value);
+                        }}
+                        className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-red-500"
+                        placeholder="Nhập thời lượng"
+                      />
+                      <select
+                        aria-label="Đơn vị thời gian khóa"
+                        data-testid="lock-duration-unit-select"
+                        value={lockModalUnit}
+                        onChange={(e) => {
+                          setLockPreviewBaseMs(getCurrentTimeMs());
+                          setLockModalUnit(
+                            e.target.value as "MINUTES" | "HOURS" | "DAYS"
+                          );
+                        }}
+                        className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-red-500"
+                      >
+                        <option value="MINUTES">Phút</option>
+                        <option value="HOURS">Giờ</option>
+                        <option value="DAYS">Ngày</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {lockModalMode === "UNTIL" && (
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-slate-700">
+                      Mở khóa tự động vào thời điểm (giờ Việt Nam)
+                    </label>
+                    <input
+                      type="datetime-local"
+                      data-testid="lock-until-datetime-input"
+                      value={lockModalUntil}
+                      onChange={(e) => {
+                        setLockPreviewBaseMs(getCurrentTimeMs());
+                        setLockModalUntil(e.target.value);
+                      }}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-red-500"
+                    />
+                  </div>
+                )}
+
+                {/* Hộp xem trước hạn cũ & hạn mới dự kiến — chống nhầm phút/giờ/ngày */}
+                <div
+                  data-testid="lock-preview-box"
+                  className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-xs text-amber-950"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1 font-bold text-amber-900">
+                      <Clock className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                      <span>
+                        {isChangingExistingLock
+                          ? "So sánh hạn khóa cũ và hạn mới dự kiến"
+                          : "Hạn khóa dự kiến"}
+                      </span>
+                    </span>
+                    <span
+                      data-testid="lock-preview-unit-badge"
+                      className="rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-extrabold text-amber-950"
+                    >
+                      {predictedDurationBadge}
+                    </span>
+                  </div>
+
+                  {isChangingExistingLock && (
+                    <div
+                      data-testid="lock-preview-old-expiry"
+                      className="rounded-lg border border-amber-200/80 bg-white/80 px-2.5 py-1.5 text-[11px] leading-relaxed text-slate-700"
+                    >
+                      <div>
+                        <span className="font-semibold">Bắt đầu khóa cũ:</span>{" "}
+                        <span className="font-mono">{oldLockStartLabel}</span>
+                      </div>
+                      <div>
+                        <span className="font-semibold">Hạn khóa cũ:</span>{" "}
+                        <strong className="font-mono text-slate-900">
+                          {oldLockExpiryLabel}
+                        </strong>
+                      </div>
+                    </div>
+                  )}
+
+                  <div
+                    data-testid="lock-preview-new-expiry"
+                    className="rounded-lg border border-red-200 bg-red-50/70 px-2.5 py-1.5 text-[11px] leading-relaxed text-red-900"
+                  >
+                    <span className="font-semibold">
+                      {isChangingExistingLock
+                        ? "Hạn khóa mới dự kiến:"
+                        : "Dự kiến tự mở lúc:"}
+                    </span>{" "}
+                    <strong className="font-mono text-red-700">
+                      {predictedExpiryLabel}
+                    </strong>
+                  </div>
+                </div>
+
+                {lockModalUser.role === "ADMIN" && (
+                  <div
+                    data-testid="lock-admin-protection-box"
+                    className="space-y-2 rounded-xl border-2 border-red-300 bg-red-50 p-3 text-xs text-red-900"
+                  >
+                    <div className="flex items-center gap-1.5 font-extrabold text-red-800">
+                      <ShieldCheck className="h-4 w-4 shrink-0" />
+                      <span>
+                        {lockModalUser.isPrimaryAdmin
+                          ? "Cảnh báo: Đây là tài khoản Admin chính!"
+                          : "Cảnh báo: Đây là tài khoản Quản trị viên!"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] leading-relaxed">
+                      Để tránh khóa nhầm, vui lòng tích xác nhận, nhập chính xác mã{" "}
+                      <code className="rounded bg-white px-1.5 py-0.5 font-mono font-bold text-red-800">
+                        {lockModalUser.username}
+                      </code>{" "}
+                      và ghi rõ lý do (tối thiểu 5 ký tự).
+                    </p>
+                    <label className="flex cursor-pointer items-start gap-2 text-[11px] font-semibold">
+                      <input
+                        type="checkbox"
+                        data-testid="lock-admin-confirm-checkbox"
+                        checked={lockConfirmAdminChecked}
+                        onChange={(e) => setLockConfirmAdminChecked(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-red-400 text-red-600"
+                      />
+                      <span>
+                        Tôi xác nhận rõ muốn khóa tài khoản{" "}
+                        {lockModalUser.isPrimaryAdmin ? "Admin chính" : "Admin"} này.
+                      </span>
+                    </label>
+                    <input
+                      type="text"
+                      data-testid="lock-admin-confirm-username"
+                      value={lockConfirmAdminUsername}
+                      onChange={(e) => setLockConfirmAdminUsername(e.target.value)}
+                      placeholder={`Nhập lại chính xác: ${lockModalUser.username}`}
+                      className="w-full rounded-lg border border-red-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none focus:border-red-600"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Lý do khóa{" "}
+                    {lockModalUser.role === "ADMIN"
+                      ? "(bắt buộc, tối thiểu 5 ký tự)"
+                      : "(hiện khi đăng nhập, báo giảng viên & gửi Gmail)"}
+                  </label>
+                  <input
+                    type="text"
+                    data-testid="lock-reason-input"
+                    maxLength={300}
+                    value={lockModalReason}
+                    onChange={(e) => setLockModalReason(e.target.value)}
+                    placeholder="VD: Vi phạm quy chế kiểm tra..."
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 outline-none focus:border-red-500"
+                  />
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setLockModalUser(null)}
+                    className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="confirm-lock-user-btn"
+                    disabled={
+                      busyUserId === lockModalUser.id ||
+                      (lockModalUser.role === "ADMIN" &&
+                        (!lockConfirmAdminChecked ||
+                          lockConfirmAdminUsername.trim().toUpperCase() !==
+                            lockModalUser.username.trim().toUpperCase() ||
+                          lockModalReason.trim().length < 5))
+                    }
+                    onClick={() => void handleConfirmLock(lockModalUser)}
+                    className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                  >
+                    {lockModalMode === "PERMANENT"
+                      ? isChangingExistingLock
+                        ? "Đổi sang khóa vĩnh viễn"
+                        : "Khóa vĩnh viễn"
+                      : lockModalMode === "UNTIL"
+                      ? isChangingExistingLock
+                        ? "Đổi hạn đến ngày giờ đã chọn"
+                        : "Khóa đến ngày giờ đã chọn"
+                      : isChangingExistingLock
+                      ? `Đổi hạn khóa → ${lockModalDays} ${unitLabelVi}`
+                      : `Khóa ${lockModalDays} ${unitLabelVi}`}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
       </AnimatedModal>
 
       {/* Modal Xác nhận hủy yêu cầu quên mật khẩu (kick khỏi lớp liên quan) */}
@@ -5330,44 +5691,157 @@ export function AdminUsersClient(props: {
                   </div>
                 )}
 
-                {editStatus === "LOCKED" && (
-                  <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-2 text-xs">
-                    <span className="font-semibold text-red-800">Thời hạn khóa:</span>
-                    <select
-                      value={editLockMode}
-                      onChange={(e) =>
-                        setEditLockMode(
-                          e.target.value as "KEEP" | "DAYS" | "HOURS" | "PERMANENT"
-                        )
-                      }
-                      className="rounded-lg border border-red-300 bg-white px-2 py-1 text-xs outline-none"
-                    >
-                      <option value="KEEP">Giữ nguyên hạn cũ</option>
-                      <option value="HOURS">Khóa theo số giờ</option>
-                      <option value="DAYS">Khóa theo số ngày</option>
-                      <option value="PERMANENT">Khóa vĩnh viễn</option>
-                    </select>
-                    {(editLockMode === "DAYS" || editLockMode === "HOURS") && (
+                {editUser.status === "LOCKED" && editStatus === "ACTIVE" && (
+                  <div className="space-y-2 border-t border-emerald-200 pt-2.5 text-xs text-emerald-950">
+                    <div className="flex items-center gap-1.5 font-bold text-emerald-800">
+                      <Unlock className="h-4 w-4 shrink-0" />
+                      <span>Xác nhận mở khóa tài khoản đang bị khóa</span>
+                    </div>
+                    <div className="rounded-lg border border-emerald-200/80 bg-white/80 px-2.5 py-1.5 text-[11px] leading-relaxed text-slate-700">
+                      <div>
+                        <strong>Bắt đầu khóa:</strong>{" "}
+                        {formatDateTimeParts(editUser.lockedAt)?.full || "Chưa ghi nhận"}
+                      </div>
+                      <div>
+                        <strong>Hạn khóa cũ:</strong>{" "}
+                        {editUser.lockedUntil
+                          ? `${formatDateTimeParts(editUser.lockedUntil)?.full || "—"} (giờ Việt Nam)`
+                          : "Vĩnh viễn"}
+                      </div>
+                      <div>
+                        <strong>Lý do khóa:</strong>{" "}
+                        {editUser.lockReason?.trim() || "Không ghi lý do"}
+                      </div>
+                    </div>
+                    <label className="flex cursor-pointer items-start gap-2 text-[11px] font-semibold">
                       <input
-                        type="number"
-                        min={1}
-                        max={editLockMode === "HOURS" ? 87600 : 3650}
-                        value={editLockDays}
-                        onChange={(e) => setEditLockDays(e.target.value)}
-                        className="w-20 rounded-lg border border-red-300 bg-white px-2 py-1 text-xs outline-none"
-                        placeholder={editLockMode === "HOURS" ? "Giờ" : "Ngày"}
+                        type="checkbox"
+                        checked={editConfirmUnlockChecked}
+                        onChange={(e) =>
+                          setEditConfirmUnlockChecked(e.target.checked)
+                        }
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-emerald-400 text-emerald-600"
                       />
-                    )}
-                    <input
-                      type="text"
-                      maxLength={300}
-                      value={editLockReason}
-                      onChange={(e) => setEditLockReason(e.target.value)}
-                      placeholder="Lý do khóa..."
-                      className="min-w-[160px] flex-1 rounded-lg border border-red-300 bg-white px-2 py-1 text-xs outline-none"
-                    />
+                      <span>
+                        Tôi xác nhận muốn mở khóa tài khoản này (hệ thống sẽ gửi
+                        thông báo web/Gmail và ghi Nhật ký Admin).
+                      </span>
+                    </label>
                   </div>
                 )}
+
+                {editStatus === "LOCKED" &&
+                  (() => {
+                    const editAmt = Math.floor(Number(editLockDays));
+                    const editUnitMs =
+                      editLockMode === "MINUTES"
+                        ? 60 * 1000
+                        : editLockMode === "HOURS"
+                        ? 60 * 60 * 1000
+                        : 24 * 60 * 60 * 1000;
+                    const editOldExpiry =
+                      editUser.status === "LOCKED"
+                        ? editUser.lockedUntil
+                          ? `${formatDateTimeParts(editUser.lockedUntil)?.full || "—"} (giờ VN)`
+                          : "Vĩnh viễn"
+                        : null;
+                    const editNewExpiry =
+                      editLockMode === "KEEP"
+                        ? editOldExpiry || "Vĩnh viễn (nếu chưa đặt thời hạn)"
+                        : editLockMode === "PERMANENT"
+                        ? "Vĩnh viễn (không tự mở)"
+                        : Number.isFinite(editAmt) &&
+                          editAmt >= 1 &&
+                          editPreviewBaseMs > 0
+                        ? `${
+                            formatDateTimeParts(
+                              new Date(
+                                editPreviewBaseMs + editAmt * editUnitMs
+                              ).toISOString()
+                            )?.full || "—"
+                          } (giờ VN)`
+                        : "Nhập số hợp lệ";
+                    return (
+                      <div className="space-y-2 border-t border-slate-200/70 pt-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-red-800">
+                            Thời hạn khóa:
+                          </span>
+                          <select
+                            value={editLockMode}
+                            onChange={(e) => {
+                              setEditPreviewBaseMs(getCurrentTimeMs());
+                              setEditLockMode(
+                                e.target.value as
+                                  | "KEEP"
+                                  | "MINUTES"
+                                  | "HOURS"
+                                  | "DAYS"
+                                  | "PERMANENT"
+                              );
+                            }}
+                            className="rounded-lg border border-red-300 bg-white px-2 py-1 text-xs outline-none"
+                          >
+                            <option value="KEEP">Giữ nguyên hạn cũ</option>
+                            <option value="MINUTES">Khóa theo số phút</option>
+                            <option value="HOURS">Khóa theo số giờ</option>
+                            <option value="DAYS">Khóa theo số ngày</option>
+                            <option value="PERMANENT">Khóa vĩnh viễn</option>
+                          </select>
+                          {(editLockMode === "MINUTES" ||
+                            editLockMode === "HOURS" ||
+                            editLockMode === "DAYS") && (
+                            <input
+                              type="number"
+                              min={1}
+                              max={
+                                editLockMode === "MINUTES"
+                                  ? 5256000
+                                  : editLockMode === "HOURS"
+                                  ? 87600
+                                  : 3650
+                              }
+                              value={editLockDays}
+                              onChange={(e) => {
+                                setEditPreviewBaseMs(getCurrentTimeMs());
+                                setEditLockDays(e.target.value);
+                              }}
+                              className="w-20 rounded-lg border border-red-300 bg-white px-2 py-1 text-xs outline-none"
+                              placeholder={
+                                editLockMode === "MINUTES"
+                                  ? "Phút"
+                                  : editLockMode === "HOURS"
+                                  ? "Giờ"
+                                  : "Ngày"
+                              }
+                            />
+                          )}
+                          <input
+                            type="text"
+                            maxLength={300}
+                            value={editLockReason}
+                            onChange={(e) => setEditLockReason(e.target.value)}
+                            placeholder="Lý do khóa..."
+                            className="min-w-[160px] flex-1 rounded-lg border border-red-300 bg-white px-2 py-1 text-xs outline-none"
+                          />
+                        </div>
+                        <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-1.5 text-[11px] text-amber-950">
+                          {editOldExpiry && (
+                            <div>
+                              <strong>Hạn cũ:</strong>{" "}
+                              <span className="font-mono">{editOldExpiry}</span>
+                            </div>
+                          )}
+                          <div>
+                            <strong>Hạn mới dự kiến:</strong>{" "}
+                            <span className="font-mono font-bold text-red-700">
+                              {editNewExpiry}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                 {editUser.role === "ADMIN" &&
                   editUser.id !== props.currentAdminId &&
@@ -5646,7 +6120,7 @@ export function AdminUsersClient(props: {
                             disabled={isBusy}
                             onClick={() => {
                               setOpenActionMenu(null);
-                              void handleToggleLock(menuUser);
+                              handleToggleLock(menuUser);
                             }}
                             className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-emerald-700 transition hover:bg-emerald-50 disabled:opacity-50"
                           >

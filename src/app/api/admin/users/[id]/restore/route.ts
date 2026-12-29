@@ -46,7 +46,10 @@ export async function POST(
   const deletedAtText = formatVietnamDateTime(restored.deletedAt);
   const purgeAtText = formatVietnamDateTime(restored.purgeAt);
   const restoredAtText = formatVietnamDateTime(restored.restoredAt);
-  const dedupMinute = restored.restoredAt.toISOString().slice(0, 16);
+  const deleteReasonSuffix = restored.deletedReason?.trim()
+    ? ` Lý do xóa cũ: ${restored.deletedReason.trim()}.`
+    : "";
+  const dedupBucket = Math.floor(restored.restoredAt.getTime() / 5_000);
 
   const restoreNotifRes = await notifyStudentAndClassTeachers({
     studentId: restored.id,
@@ -55,9 +58,9 @@ export async function POST(
     presetClasses: restored.classes,
     typeForStudent: "ACCOUNT_RESTORED",
     titleForStudent: "Tài khoản đã được khôi phục",
-    messageForStudent: `Admin ${actorDisplay} đã khôi phục tài khoản của bạn từ thùng rác lúc ${restoredAtText} (ngày xóa cũ: ${deletedAtText}, hạn 30 ngày cũ: ${purgeAtText}). Toàn bộ lớp học, điểm số và lượt làm bài đã trở lại đầy đủ.`,
+    messageForStudent: `Admin ${actorDisplay} đã khôi phục tài khoản của bạn từ thùng rác lúc ${restoredAtText} (ngày xóa cũ: ${deletedAtText}, hạn 30 ngày cũ: ${purgeAtText}).${deleteReasonSuffix} Toàn bộ lớp học, điểm số và lượt làm bài đã trở lại đầy đủ.`,
     titleForTeacher: `SV được khôi phục: ${restored.fullName} (${restored.username})`,
-    messageForTeacher: `Tài khoản ${restored.fullName} (${restored.username}) đã được Admin ${actorDisplay} khôi phục từ thùng rác lúc ${restoredAtText} (ngày xóa cũ: ${deletedAtText}, hạn 30 ngày cũ: ${purgeAtText}).`,
+    messageForTeacher: `Tài khoản ${restored.fullName} (${restored.username}) đã được Admin ${actorDisplay} khôi phục từ thùng rác lúc ${restoredAtText} (ngày xóa cũ: ${deletedAtText}, hạn 30 ngày cũ: ${purgeAtText}).${deleteReasonSuffix}`,
     actionUrlForStudent:
       restored.role === "TEACHER"
         ? "/teacher"
@@ -65,7 +68,7 @@ export async function POST(
         ? "/admin"
         : "/student/classes",
     actionUrlForTeacher: "/teacher/students",
-    refId: `account_restored:${restored.id}:${dedupMinute}`,
+    refId: `account_restored:${restored.id}:${dedupBucket}`,
     actorId: guard.user.id,
   });
 
@@ -73,9 +76,9 @@ export async function POST(
     await notifyAllAdmins({
       type: "ACCOUNT_RESTORED",
       title: `Khôi phục tài khoản ${restored.role === "ADMIN" ? "Admin" : "Giảng viên"}: ${restored.fullName} (${restored.username})`,
-      message: `Admin ${actorDisplay} đã khôi phục tài khoản ${restored.fullName} (${restored.username}) từ thùng rác lúc ${restoredAtText} (ngày xóa cũ: ${deletedAtText}).`,
+      message: `Admin ${actorDisplay} đã khôi phục tài khoản ${restored.fullName} (${restored.username}) từ thùng rác lúc ${restoredAtText} (ngày xóa cũ: ${deletedAtText}, hạn 30 ngày cũ: ${purgeAtText}).${deleteReasonSuffix}`,
       actionUrl: `/admin/users?q=${encodeURIComponent(restored.username)}`,
-      refId: `admin_restored_staff:${restored.id}:${dedupMinute}`,
+      refId: `admin_restored_staff:${restored.id}:${dedupBucket}`,
       createdById: guard.user.id,
       excludeUserIds: [guard.user.id, restored.id],
     });
@@ -83,7 +86,7 @@ export async function POST(
 
   if (restored.email) {
     await sendAccountRestoredEmail({
-      dedupKey: `account_restored:${restored.id}:${dedupMinute}`,
+      dedupKey: `account_restored:${restored.id}:${dedupBucket}`,
       userId: restored.id,
       email: restored.email,
       fullName: restored.fullName,
@@ -91,6 +94,7 @@ export async function POST(
       deletedAt: restored.deletedAt,
       purgeAt: restored.purgeAt,
       restoredAt: restored.restoredAt,
+      deletedReason: restored.deletedReason,
       actorLabel: `Admin ${actorDisplay}`,
     }).catch(() => null);
   }
@@ -101,7 +105,7 @@ export async function POST(
         .filter((t) => Boolean(t.email) && t.emailNotificationsEnabled)
         .map((teacher) =>
           sendTeacherRelatedStudentLifecycleEmail({
-            dedupKey: `teacher_restored:${teacher.id}:${restored.id}:${dedupMinute}`,
+            dedupKey: `teacher_restored:${teacher.id}:${restored.id}:${dedupBucket}`,
             teacherId: teacher.id,
             teacherEmail: teacher.email,
             teacherName: teacher.fullName,
@@ -111,7 +115,9 @@ export async function POST(
             eventKind: "RESTORED",
             startedAt: restored.restoredAt,
             expiresAt: restored.purgeAt,
-            reason: `Khôi phục từ thùng rác (ngày xóa cũ: ${deletedAtText})`,
+            reason: restored.deletedReason?.trim()
+              ? `Khôi phục từ thùng rác (ngày xóa cũ: ${deletedAtText} · lý do xóa cũ: ${restored.deletedReason.trim()})`
+              : `Khôi phục từ thùng rác (ngày xóa cũ: ${deletedAtText})`,
             actorLabel: `Admin ${actorDisplay}`,
           })
         )
@@ -122,7 +128,11 @@ export async function POST(
     userId: guard.user.id,
     username: guard.user.username,
     action: "ADMIN_RESTORE_USER",
-    detail: `Admin ${actorDisplay} khôi phục tài khoản ${restored.username} (${restored.fullName}, ${restored.role}) từ thùng rác lúc ${restoredAtText} — Ngày xóa cũ: ${deletedAtText} · Hạn tự xóa cũ: ${purgeAtText} · Giữ nguyên ${restored.classes.length} lớp, ${restored.attemptsCount} lượt làm`,
+    detail: `Admin ${actorDisplay} khôi phục tài khoản ${restored.username} (${restored.fullName}, ${restored.role}) từ thùng rác lúc ${restoredAtText} — Ngày xóa cũ: ${deletedAtText} · Hạn tự xóa cũ: ${purgeAtText}${
+      restored.deletedReason?.trim()
+        ? ` · Lý do xóa cũ: ${restored.deletedReason.trim()}`
+        : ""
+    } · Giữ nguyên ${restored.classes.length} lớp, ${restored.attemptsCount} lượt làm`,
     ...extractClientIpInfo(request),
   });
 

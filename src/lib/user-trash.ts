@@ -159,6 +159,7 @@ export async function restoreUserFromTrash(params: {
   role: Role;
   status: UserStatus;
   deletedAt: Date;
+  deletedReason: string | null;
   purgeAt: Date;
   restoredAt: Date;
   attemptsCount: number;
@@ -176,6 +177,7 @@ export async function restoreUserFromTrash(params: {
         username: true,
         role: true,
         deletedAt: true,
+        deletedReason: true,
         deletedOriginalUsername: true,
         deletedOriginalEmail: true,
         deletedOriginalPhone: true,
@@ -276,6 +278,7 @@ export async function restoreUserFromTrash(params: {
       role: target.role,
       status: nextStatus,
       deletedAt: target.deletedAt,
+      deletedReason: target.deletedReason ?? null,
       purgeAt,
       restoredAt: now,
       attemptsCount: target._count.attempts,
