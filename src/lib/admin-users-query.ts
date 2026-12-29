@@ -12,6 +12,7 @@ import {
 } from "@/lib/user-trash";
 import { prisma } from "@/lib/db/prisma";
 import { ADMIN_USERS_NO_MAJOR_FILTER } from "@/lib/admin-user-shared";
+import { ADMIN_ACTIONABLE_PENDING_USER_WHERE } from "@/lib/pending-orders-sql";
 import {
   ADMIN_ONLINE_WINDOW_MS,
   isUserOnline,
@@ -564,7 +565,7 @@ export async function queryAdminUsersList(
     prisma.user.count({ where: { deletedAt: { not: null } } }),
     filters.includePending
       ? prisma.user.findMany({
-          where: { status: "PENDING", deletedAt: null },
+          where: ADMIN_ACTIONABLE_PENDING_USER_WHERE,
           orderBy: { createdAt: "desc" },
           select: ADMIN_USERS_ROW_SELECT,
         })

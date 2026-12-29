@@ -235,6 +235,15 @@ export function AdminUsersClient(props: {
   const [onlineFilter, setOnlineFilter] = useState<string>(
     props.initialOnlineFilter || ""
   );
+  const [syncedPropsSnapshot, setSyncedPropsSnapshot] = useState({
+    initialUsers: props.initialUsers,
+    pendingUsers: props.pendingUsers,
+    totalUsersCount: props.totalUsersCount,
+    overallUsersCount: props.overallUsersCount,
+    trashCount: props.trashCount,
+    totalPages: props.totalPages,
+    page: props.page,
+  });
   const [users, setUsers] = useState<AdminUserRow[]>(props.initialUsers);
   const [pendingUsers, setPendingUsers] = useState<AdminUserRow[]>(
     props.pendingUsers
@@ -246,6 +255,33 @@ export function AdminUsersClient(props: {
   const [trashCount, setTrashCount] = useState<number>(props.trashCount ?? 0);
   const [totalPages, setTotalPages] = useState<number>(props.totalPages);
   const [currentPage, setCurrentPage] = useState<number>(props.page);
+
+  if (
+    syncedPropsSnapshot.initialUsers !== props.initialUsers ||
+    syncedPropsSnapshot.pendingUsers !== props.pendingUsers ||
+    syncedPropsSnapshot.totalUsersCount !== props.totalUsersCount ||
+    syncedPropsSnapshot.overallUsersCount !== props.overallUsersCount ||
+    syncedPropsSnapshot.trashCount !== props.trashCount ||
+    syncedPropsSnapshot.totalPages !== props.totalPages ||
+    syncedPropsSnapshot.page !== props.page
+  ) {
+    setSyncedPropsSnapshot({
+      initialUsers: props.initialUsers,
+      pendingUsers: props.pendingUsers,
+      totalUsersCount: props.totalUsersCount,
+      overallUsersCount: props.overallUsersCount,
+      trashCount: props.trashCount,
+      totalPages: props.totalPages,
+      page: props.page,
+    });
+    setUsers(props.initialUsers);
+    setPendingUsers(props.pendingUsers);
+    setTotalCount(props.totalUsersCount);
+    setOverallCount(props.overallUsersCount ?? props.totalUsersCount);
+    setTrashCount(props.trashCount ?? 0);
+    setTotalPages(props.totalPages);
+    setCurrentPage(props.page);
+  }
   const [isFiltering, setIsFiltering] = useState<boolean>(false);
   const [filterError, setFilterError] = useState<string>("");
   const [committedQuery, setCommittedQuery] = useState<string>(
@@ -1218,6 +1254,7 @@ export function AdminUsersClient(props: {
       const msg = data.message || `Đã khôi phục tài khoản ${origLabel}.`;
       setBanner({ type: "ok", text: msg });
       showToast(msg, "ok");
+      dispatchNotificationSummary(data?.bellSummary);
       await refreshUsers();
     });
   }
@@ -1242,6 +1279,7 @@ export function AdminUsersClient(props: {
           : `Đã hiện lại ${user.username} trong lớp và Bảng Phong Thần.`,
         "ok"
       );
+      dispatchNotificationSummary(data?.bellSummary);
       await refreshUsers();
     });
   }

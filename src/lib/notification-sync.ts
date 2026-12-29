@@ -3,6 +3,7 @@ import type { BellActionItem, BellWorkCounts } from "@/lib/bell-notifications";
 export type LiveWorkCounts = BellWorkCounts;
 
 export interface LiveBellSummaryPayload {
+  issuedAt?: number;
   adminInboxCount?: number;
   teacherOrderCount?: number;
   dueReviewCount?: number;
@@ -16,8 +17,15 @@ export function dispatchNotificationSummary(
   summary?: LiveBellSummaryPayload | null
 ): void {
   if (typeof window === "undefined" || !summary) return;
+  const payload: LiveBellSummaryPayload = {
+    ...summary,
+    issuedAt:
+      typeof summary.issuedAt === "number" && Number.isFinite(summary.issuedAt)
+        ? summary.issuedAt
+        : Date.now(),
+  };
   window.dispatchEvent(
-    new CustomEvent("fbu-notifications-updated", { detail: summary })
+    new CustomEvent("fbu-notifications-updated", { detail: payload })
   );
   if (Array.isArray(summary.dismissedNotificationIds)) {
     for (const id of summary.dismissedNotificationIds) {

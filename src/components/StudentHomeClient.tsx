@@ -14,6 +14,7 @@ import { toSkillNavExamSummary } from "@/lib/student-skill-nav";
 import { PageFadeIn } from "./MotionPrimitives";
 import { StudentExamsCatalogClient } from "./StudentExamsCatalogClient";
 import { StudentPinnedSkillBar } from "./StudentPinnedSkillBar";
+import { useAnnouncementBadges } from "./AnnouncementCenter";
 
 const SUPPORTED_LANG_LIST = ["Tiếng Anh", "Tiếng Hàn", "Tiếng Trung", "Khác"] as const;
 
@@ -37,6 +38,9 @@ export function StudentHomeClient({
   showStreakAndMiniTests?: boolean;
 }) {
   const router = useRouter();
+  const unifiedBadges = useAnnouncementBadges();
+  const effectiveDueReviewCount =
+    unifiedBadges?.studentReviewBadge ?? dueReviewCount;
   const [selectedClassId, setSelectedClassId] = useState<string>("ALL");
   const [selectedLang, setSelectedLang] = useState<string>(initialLang);
   const [skillFilter, setSkillFilter] = useState<QuestionKind | null>(null);
@@ -147,9 +151,9 @@ export function StudentHomeClient({
               className="flex min-h-[52px] w-full min-w-0 flex-col items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-amber-200/80 bg-amber-50 px-2.5 py-1.5 text-center text-[11px] font-bold leading-tight text-amber-800 transition hover:bg-amber-100 sm:min-h-[36px] sm:flex-row sm:gap-1.5 sm:text-xs lg:h-9 lg:w-auto lg:px-3"
             >
               <RotateCcw className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" />
-              <span className="sm:hidden">Ôn tập ({dueReviewCount})</span>
+              <span className="sm:hidden">Ôn tập ({effectiveDueReviewCount})</span>
               <span className="hidden sm:inline">
-                Ôn tập hôm nay ({dueReviewCount})
+                Ôn tập cần làm ({effectiveDueReviewCount})
               </span>
             </Link>
             <Link

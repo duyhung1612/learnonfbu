@@ -29,6 +29,17 @@ export function getPendingPasswordResetCondSql(
 }
 
 /**
+ * Điều kiện Prisma duy nhất cho tài khoản sinh viên đăng ký đang CHỜ DUYỆT.
+ * Dùng chung cho Chuông, Badge Tài khoản, Banner /admin và Banner /admin/users.
+ */
+export const ADMIN_ACTIONABLE_PENDING_USER_WHERE: Prisma.UserWhereInput = {
+  role: "STUDENT",
+  status: "PENDING",
+  isTestAccount: false,
+  deletedAt: null,
+};
+
+/**
  * Điều kiện chuẩn duy nhất cho 1 đơn mua/đăng ký lớp thực sự đang CHỜ DUYỆT
  * (dùng chung cho chuông thông báo, badge menu, /teacher/classes, /admin/feedback, /teacher, /admin).
  * Được bọc trong hàm để không bao giờ chạy Prisma.sql ở thời điểm nạp module.
@@ -48,6 +59,7 @@ export function getActionablePendingOrderCondSql(): Prisma.Sql {
         WHERE ce_p."classId" = o."classId"
           AND ce_p."approvalStatus" = 'APPROVED'
           AND su_p."isTestAccount" = false
+          AND su_p."deletedAt" IS NULL
           AND (
             (ou_p."id" IS NOT NULL AND ou_p."role" = 'STUDENT' AND UPPER(TRIM(su_p."username")) = UPPER(TRIM(ou_p."username")))
             OR (o."studentCode" IS NOT NULL AND UPPER(TRIM(su_p."username")) = UPPER(TRIM(o."studentCode")))
@@ -63,6 +75,7 @@ export function getActionablePendingOrderCondSql(): Prisma.Sql {
           WHERE ce_e."classId" = o."extraClassId"
             AND ce_e."approvalStatus" = 'APPROVED'
             AND su_e."isTestAccount" = false
+            AND su_e."deletedAt" IS NULL
             AND (
               (ou_e."id" IS NOT NULL AND ou_e."role" = 'STUDENT' AND UPPER(TRIM(su_e."username")) = UPPER(TRIM(ou_e."username")))
               OR (o."studentCode" IS NOT NULL AND UPPER(TRIM(su_e."username")) = UPPER(TRIM(o."studentCode")))

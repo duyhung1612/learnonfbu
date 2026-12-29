@@ -4,6 +4,15 @@ import { buildPageMetadata } from "@/lib/seo";
 import { shuffleArray } from "@/lib/grading";
 import { buildVisibleReviewCardWhere } from "@/lib/gamification";
 import {
+  OTHER_REVIEW_CLASS_BUCKET_ID,
+  resolvePrimaryReviewClass,
+} from "@/lib/review-counts";
+import {
+  buildLiveBellSummaryFromWorkCounts,
+  getReqLayoutUserSummary,
+} from "@/lib/layout-request-cache";
+import { BellSummarySync } from "@/components/BellSummarySync";
+import {
   ReviewCardItem,
   ReviewClassGroup,
   ReviewExamSummary,
@@ -21,7 +30,7 @@ export const metadata = buildPageMetadata({
   noIndex: true,
 });
 
-const OTHER_CLASS_BUCKET_ID = "__other__";
+const OTHER_CLASS_BUCKET_ID = OTHER_REVIEW_CLASS_BUCKET_ID;
 
 export default async function StudentReviewPage({
   searchParams,
@@ -50,7 +59,7 @@ export default async function StudentReviewPage({
   const visibleWhere = buildVisibleReviewCardWhere(user.id, now);
 
   // Gộp toàn bộ metadata phân nhóm theo Lớp -> Bài + tổng số câu sai/chưa chắc/đến hạn trong 2 truy vấn nhẹ song song
-  const [allMetaCards, enrolledRows] = await Promise.all([
+  const [allMetaCards, enrolledRows, layoutSummary] = await Promise.all([
     prisma.reviewCard.findMany({
       where: visibleWhere,
       select: {
@@ -88,11 +97,13 @@ export default async function StudentReviewPage({
       },
       orderBy: { class: { code: "asc" } },
     }),
+    getReqLayoutUserSummary(user.id, user.role),
   ]);
 
   const enrolledClassIdSet = new Set(enrolledRows.map((r) => r.class.id));
 
   let totalCardsCount = 0;
+  let totalNeedReviewCount = 0;
   let globalDueCount = 0;
   let globalWrongCount = 0;
   let globalUnsureCount = 0;
@@ -140,51 +151,40 @@ export default async function StudentReviewPage({
 
     // Bỏ qua thẻ đã thuộc và chưa đến hạn (không cần ôn tập lại)
     if (!isWrong && !isUnsure && !isDue) continue;
+    totalNeedReviewCount += 1;
 
+    // Gán mỗi bài dùng chung nhiều lớp vào ĐÚNG 1 lớp đại diện duy nhất để tuyệt đối không cộng trùng
     const assignedClasses = card.exam.allowedClasses.map((ac) => ac.class);
-    const enrolledMatched = assignedClasses.filter((c) =>
-      enrolledClassIdSet.has(c.id)
-    );
-    const targetClasses =
-      enrolledMatched.length > 0
-        ? enrolledMatched
-        : assignedClasses.length > 0
-        ? assignedClasses
-        : [
-            {
-              id: OTHER_CLASS_BUCKET_ID,
-              code: "KHAC",
-              name: "Bài giao riêng / Khác",
-            },
-          ];
+    const { primary: cls } = resolvePrimaryReviewClass({
+      assignedClasses,
+      enrolledClassIdSet,
+    });
 
-    for (const cls of targetClasses) {
-      const agg = ensureClassAgg(cls);
-      agg.cardIds.add(card.id);
-      if (isWrong) agg.wrongIds.add(card.id);
-      if (isUnsure) agg.unsureIds.add(card.id);
-      if (isDue) agg.dueIds.add(card.id);
+    const agg = ensureClassAgg(cls);
+    agg.cardIds.add(card.id);
+    if (isWrong) agg.wrongIds.add(card.id);
+    if (isUnsure) agg.unsureIds.add(card.id);
+    if (isDue) agg.dueIds.add(card.id);
 
-      let examAgg = agg.exams.get(card.exam.id);
-      if (!examAgg) {
-        examAgg = {
-          examId: card.exam.id,
-          title: card.exam.title,
-          shareCode: card.exam.shareCode,
-          subject: card.exam.subject,
-          language: card.exam.language,
-          totalCards: 0,
-          wrongCount: 0,
-          unsureCount: 0,
-          dueCount: 0,
-        };
-        agg.exams.set(card.exam.id, examAgg);
-      }
-      examAgg.totalCards += 1;
-      if (isWrong) examAgg.wrongCount += 1;
-      if (isUnsure) examAgg.unsureCount += 1;
-      if (isDue) examAgg.dueCount += 1;
+    let examAgg = agg.exams.get(card.exam.id);
+    if (!examAgg) {
+      examAgg = {
+        examId: card.exam.id,
+        title: card.exam.title,
+        shareCode: card.exam.shareCode,
+        subject: card.exam.subject,
+        language: card.exam.language,
+        totalCards: 0,
+        wrongCount: 0,
+        unsureCount: 0,
+        dueCount: 0,
+      };
+      agg.exams.set(card.exam.id, examAgg);
     }
+    examAgg.totalCards += 1;
+    if (isWrong) examAgg.wrongCount += 1;
+    if (isUnsure) examAgg.unsureCount += 1;
+    if (isDue) examAgg.dueCount += 1;
   }
 
   // Chỉ hiển thị các lớp và các bài thực sự có câu hỏi cần ôn tập lại (sai / chưa chắc / đến hạn)
@@ -336,8 +336,26 @@ export default async function StudentReviewPage({
     }));
   }
 
+  const reviewBellSummary = buildLiveBellSummaryFromWorkCounts(
+    "STUDENT",
+    {
+      pendingOrders: 0,
+      pendingEnrollments: 0,
+      newFeedback: 0,
+      newSupport: 0,
+      pendingUsers: 0,
+      pendingPasswordResets: 0,
+      toeicIssues: 0,
+      studentPendingEnrollments:
+        layoutSummary.workCounts?.studentPendingEnrollments ?? 0,
+      dueReviewCount: totalNeedReviewCount,
+    },
+    nowMs
+  );
+
   return (
     <>
+      <BellSummarySync summary={reviewBellSummary} />
       <div data-protected-print="true" className="flex-1 flex flex-col bg-slate-50">
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-24 sm:px-6 sm:py-8 space-y-6">
           <div>
@@ -352,6 +370,7 @@ export default async function StudentReviewPage({
           <StudentReviewClient
             classGroups={classGroups}
             initialCards={initialCards}
+            initialNeedReviewCount={totalNeedReviewCount}
             initialDueCount={globalDueCount}
             totalCardsCount={totalCardsCount}
             isPremium={isPremium}

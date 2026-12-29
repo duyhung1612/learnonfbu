@@ -9,6 +9,7 @@ import {
 } from "@/lib/exam-access";
 import { canRevealFullResult } from "@/lib/grading";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import { buildTeacherFeedbackScopeWhere } from "@/lib/feedback-notifications";
 import { isSafeDisplayPageUrl } from "@/lib/url-safety";
 import {
   burstRateLimitResponse,
@@ -53,25 +54,7 @@ export async function GET(request: Request) {
 
   const teacherScopeWhere: Prisma.FeedbackReportWhereInput =
     isStaffManage && guard.user.role === "TEACHER"
-      ? {
-          OR: [
-            {
-              exam: {
-                OR: [
-                  { creatorId: guard.user.id },
-                  { collaborators: { some: { teacherId: guard.user.id } } },
-                ],
-              },
-            },
-            {
-              user: {
-                enrollments: {
-                  some: { class: { teacherId: guard.user.id } },
-                },
-              },
-            },
-          ],
-        }
+      ? buildTeacherFeedbackScopeWhere(guard.user.id)
       : {};
 
   const reports = await prisma.feedbackReport.findMany({

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db/prisma";
 import { getAppSettings } from "./app-settings";
 import { CACHE_TAGS, CACHE_TTL_SECONDS } from "./cache-tags";
 import { getReqUserDiligenceSum } from "./layout-request-cache";
+import { buildActionableReviewCardWhere } from "./review-counts";
 import {
   AVATAR_ITEM_BY_KEY,
   AVATAR_MILESTONE_META,
@@ -68,10 +69,7 @@ export const getReqDueReviewCount = cache(
   async (userId: string): Promise<number> => {
     return prisma.reviewCard
       .count({
-        where: {
-          ...buildVisibleReviewCardWhere(userId),
-          nextReviewAt: { lte: new Date() },
-        },
+        where: buildActionableReviewCardWhere(userId, new Date()),
       })
       .catch(() => 0);
   }
@@ -1672,7 +1670,11 @@ export async function buildStudentProgressSummary(userId: string) {
     >(Prisma.sql`
       SELECT
         COUNT(*)::int AS "total",
-        COUNT(*) FILTER (WHERE rc."nextReviewAt" <= ${now})::int AS "due",
+        COUNT(*) FILTER (
+          WHERE rc."lastResultCorrect" = false
+            OR rc."isUnsure" = true
+            OR rc."nextReviewAt" <= ${now}
+        )::int AS "due",
         COUNT(*) FILTER (WHERE rc."lastResultCorrect" = false)::int AS "wrong",
         COUNT(*) FILTER (WHERE rc."isUnsure" = true)::int AS "unsure",
         COUNT(*) FILTER (WHERE rc."lastReviewedAt" >= ${sevenDaysAgoDate})::int AS "reviewed7d",

@@ -10,15 +10,18 @@ import {
   Trophy,
 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
-import {
-  getActionablePendingOrderCondSql,
-  getStandalonePendingEnrollmentCondSql,
-} from "@/lib/pending-orders-sql";
+import { getActionablePendingOrderCondSql } from "@/lib/pending-orders-sql";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { PageFadeIn } from "@/components/MotionPrimitives";
 import { DashboardStatCard } from "@/components/DashboardStatCard";
 import { DeferredTeacherDashboardCharts } from "@/components/DeferredTeacherDashboardCharts";
+import { BellSummarySync } from "@/components/BellSummarySync";
+import {
+  buildLiveBellSummaryFromWorkCounts,
+  queryAdminWorkCounts,
+  queryTeacherWorkCounts,
+} from "@/lib/layout-request-cache";
 import {
   getTodayVietnamDateKey,
   shiftVietnamDateKey,
@@ -105,7 +108,7 @@ export default async function TeacherDashboardPage() {
     studentCounts,
     pendingOrdersActionableRows,
     recentConfirmedOrders,
-    pendingApprovalCounts,
+    workCounts,
     testSummary,
   ] = await Promise.all([
     prisma.exam.count({ where: examWhere }),
@@ -126,7 +129,7 @@ export default async function TeacherDashboardPage() {
       ? prisma.user
           .groupBy({
             by: ["status"],
-            where: { role: "STUDENT", isTestAccount: false },
+            where: { role: "STUDENT", isTestAccount: false, deletedAt: null },
             _count: { _all: true },
           })
           .then((rows) => {
@@ -179,36 +182,28 @@ export default async function TeacherDashboardPage() {
         },
       })
       .catch(() => []),
-    Promise.all([
-      prisma.user
-        .count({
-          where: {
-            role: "STUDENT",
-            status: "PENDING",
-            isTestAccount: false,
-            deletedAt: null,
-            ...(isAdmin
-              ? {}
-              : { enrollments: { some: { class: { teacherId: user.id } } } }),
-          },
-        })
-        .catch(() => 0),
-      prisma
-        .$queryRaw<Array<{ cnt: number }>>(Prisma.sql`
-          SELECT COUNT(*)::int AS "cnt"
-          FROM "ClassEnrollment" ce
-          INNER JOIN "Class" c ON c."id" = ce."classId"
-          INNER JOIN "User" u ON u."id" = ce."studentId"
-          WHERE ${getStandalonePendingEnrollmentCondSql()}
-            ${isAdmin ? Prisma.empty : Prisma.sql`AND c."teacherId" = ${user.id}`}
-        `)
-        .then((r) => Number(r[0]?.cnt) || 0)
-        .catch(() => 0),
-    ]),
+    (isAdmin ? queryAdminWorkCounts() : queryTeacherWorkCounts(user.id)).catch(
+      () => ({
+        pendingOrders: 0,
+        pendingEnrollments: 0,
+        newFeedback: 0,
+        newSupport: 0,
+        pendingUsers: 0,
+        pendingPasswordResets: 0,
+        toeicIssues: 0,
+        studentPendingEnrollments: 0,
+        dueReviewCount: 0,
+      })
+    ),
     isAdmin ? getTestAccountStatsSummaryRealtime() : getTestAccountStatsSummary(),
   ]);
 
-  const pendingOrdersCount = pendingOrdersActionableRows.length;
+  const pendingOrdersCount = workCounts.pendingOrders;
+  const newFeedbackCount = workCounts.newFeedback;
+  const bellSyncSummary = buildLiveBellSummaryFromWorkCounts(
+    user.role,
+    workCounts
+  );
   const topPendingOrderIds = pendingOrdersActionableRows
     .slice(0, 10)
     .map((r) => r.id);
@@ -237,8 +232,8 @@ export default async function TeacherDashboardPage() {
           .catch(() => [])
       : [];
   const fullPendingApprovalCounts = [
-    pendingApprovalCounts[0],
-    pendingApprovalCounts[1],
+    workCounts.pendingUsers,
+    workCounts.pendingEnrollments,
     pendingOrdersCount,
   ] as const;
 
@@ -306,6 +301,7 @@ export default async function TeacherDashboardPage() {
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
+      <BellSummarySync summary={bellSyncSummary} />
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-24 sm:px-6">
         <PageFadeIn className="space-y-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -430,7 +426,10 @@ export default async function TeacherDashboardPage() {
             scopeLabel="bảng điều khiển giảng viên"
           />
 
-          <DeferredTeacherDashboardCharts data={analyticsData} />
+          <DeferredTeacherDashboardCharts
+            data={analyticsData}
+            currentNewFeedbackCount={newFeedbackCount}
+          />
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="mb-3.5 text-xs font-bold uppercase tracking-wide text-slate-500">
@@ -461,6 +460,7 @@ export default async function TeacherDashboardPage() {
                   icon: MessageSquareWarning,
                   tone: "border-purple-200/80 bg-purple-50/50 hover:border-purple-300",
                   iconBox: "bg-purple-100 text-purple-700",
+                  badgeCount: newFeedbackCount,
                 },
                 {
                   href: "/media",
@@ -504,8 +504,21 @@ export default async function TeacherDashboardPage() {
                       <Icon className="h-5 w-5" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-bold text-slate-900">
-                        {tool.title}
+                      <div className="flex items-center gap-1.5">
+                        <div className="truncate text-sm font-bold text-slate-900">
+                          {tool.title}
+                        </div>
+                        {"badgeCount" in tool &&
+                          typeof tool.badgeCount === "number" &&
+                          tool.badgeCount > 0 && (
+                            <span
+                              data-testid="teacher-dashboard-feedback-badge"
+                              data-badge-count={tool.badgeCount}
+                              className="fbu-count-badge inline-flex shrink-0 items-center justify-center rounded-full px-2 py-0.5 text-[10.5px] font-bold leading-none tabular-nums"
+                            >
+                              {tool.badgeCount > 99 ? "99+" : tool.badgeCount}
+                            </span>
+                          )}
                       </div>
                       <p className="mt-0.5 line-clamp-1 text-xs text-slate-600">
                         {tool.desc}

@@ -53,6 +53,7 @@ import {
 } from "@/lib/bell-notifications";
 import { shouldHidePrimaryNavbar } from "./NavbarClient";
 import { useScrollLock } from "@/lib/scroll-lock";
+import { normalizeRoleTerminologyForDisplay } from "@/lib/role-terminology";
 
 interface AnnouncementContextValue {
   userId: string | null;
@@ -193,10 +194,18 @@ export function AnnouncementProvider({
 }) {
   const pathname = usePathname() || "";
   const [syncedUserId, setSyncedUserId] = useState<string | null>(userId);
+  const initialActionItemsKey = useMemo(
+    () =>
+      initialActionItems
+        .map((a) => `${a.id}:${a.count}`)
+        .join("|"),
+    [initialActionItems]
+  );
   const [syncedInitialItems, setSyncedInitialItems] =
     useState<UserAnnouncementItem[]>(initialItems);
-  const [syncedActionItemsProp, setSyncedActionItemsProp] =
-    useState<BellActionItem[]>(initialActionItems);
+  const [syncedActionItemsKey, setSyncedActionItemsKey] = useState<string>(
+    initialActionItemsKey
+  );
   const [syncedUserNotifsProp, setSyncedUserNotifsProp] = useState<
     BellUserNotificationItem[]
   >(initialUserNotifications);
@@ -228,6 +237,7 @@ export function AnnouncementProvider({
   const [busyId, setBusyId] = useState<string | null>(null);
   const readingInFlightRef = useRef<Set<string>>(new Set());
   const autoMarkedReadRef = useRef<Set<string>>(new Set());
+  const lastLiveActionSyncAtRef = useRef<number>(0);
 
   const bellOpen = bellOpenForPath === pathname;
   const setBellOpen = useCallback(
@@ -244,7 +254,7 @@ export function AnnouncementProvider({
     );
   }, [bellOpen]);
 
-  // Đồng bộ prop từ SSR khi đổi tài khoản hoặc tải lại trang (không dùng setState trong effect)
+  // Đồng bộ prop từ SSR khi đổi tài khoản hoặc tải lại trang (chỉ ghi đè khi giá trị thực sự đổi để tránh nhảy số)
   if (syncedFeedbackProp !== initialUnreadFeedbackCount) {
     setSyncedFeedbackProp(initialUnreadFeedbackCount);
     setUnreadFeedbackCount(initialUnreadFeedbackCount);
@@ -252,7 +262,7 @@ export function AnnouncementProvider({
   if (syncedUserId !== userId) {
     setSyncedUserId(userId);
     setSyncedInitialItems(initialItems);
-    setSyncedActionItemsProp(initialActionItems);
+    setSyncedActionItemsKey(initialActionItemsKey);
     setSyncedUserNotifsProp(initialUserNotifications);
     setItems(initialItems);
     setActionItems(initialActionItems);
@@ -267,8 +277,8 @@ export function AnnouncementProvider({
       setSyncedInitialItems(initialItems);
       setItems(initialItems);
     }
-    if (syncedActionItemsProp !== initialActionItems) {
-      setSyncedActionItemsProp(initialActionItems);
+    if (syncedActionItemsKey !== initialActionItemsKey) {
+      setSyncedActionItemsKey(initialActionItemsKey);
       setActionItems(initialActionItems);
     }
     if (syncedUserNotifsProp !== initialUserNotifications) {
@@ -334,17 +344,25 @@ export function AnnouncementProvider({
     [userId]
   );
 
-  // Nhận cập nhật thụ động từ lần gọi /api/notifications sẵn có (không tạo thêm bộ đếm polling)
+  // Nhận cập nhật thụ động từ lần gọi /api/notifications sẵn có hoặc BellSummarySync sau SSR/mutation (0 polling)
   useEffect(() => {
     const onNotifUpdated = (event: Event) => {
       const detail = (
         event as CustomEvent<{
+          issuedAt?: number;
           announcements?: UserAnnouncementItem[];
           unreadFeedbackReplyCount?: number;
           bellActionItems?: BellActionItem[];
           notifications?: BellUserNotificationItem[];
         }>
       )?.detail;
+      const incomingIssuedAt =
+        typeof detail?.issuedAt === "number" && Number.isFinite(detail.issuedAt)
+          ? detail.issuedAt
+          : Date.now();
+      if (incomingIssuedAt < lastLiveActionSyncAtRef.current) {
+        return;
+      }
       if (typeof detail?.unreadFeedbackReplyCount === "number") {
         setUnreadFeedbackCount(detail.unreadFeedbackReplyCount);
       }
@@ -352,6 +370,7 @@ export function AnnouncementProvider({
         setItems(detail.announcements);
       }
       if (Array.isArray(detail?.bellActionItems)) {
+        lastLiveActionSyncAtRef.current = incomingIssuedAt;
         setActionItems(detail.bellActionItems);
       }
       if (Array.isArray(detail?.notifications)) {
@@ -764,7 +783,7 @@ export function AnnouncementProvider({
                     id="announcement-modal-title"
                     className="text-base font-extrabold leading-snug text-slate-900 break-words sm:text-lg"
                   >
-                    {activeModalItem.title}
+                    {normalizeRoleTerminologyForDisplay(activeModalItem.title)}
                   </h2>
                 </div>
               </div>
@@ -783,7 +802,7 @@ export function AnnouncementProvider({
             </div>
 
             <div className="max-h-[45dvh] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm leading-relaxed text-slate-800 whitespace-pre-line break-words">
-              {activeModalItem.content}
+              {normalizeRoleTerminologyForDisplay(activeModalItem.content)}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
@@ -798,7 +817,7 @@ export function AnnouncementProvider({
             <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
               {activeModalItem.ctaUrl && activeModalItem.ctaLabel && (
                 <AnnouncementCtaLink
-                  label={activeModalItem.ctaLabel}
+                  label={normalizeRoleTerminologyForDisplay(activeModalItem.ctaLabel)}
                   url={activeModalItem.ctaUrl}
                   onClick={() => {
                     void markAsRead(activeModalItem.id, activeModalItem.requireAck);
@@ -926,11 +945,17 @@ export function AnnouncementBannerStrip({
             )}
           </span>
           <span className="min-w-0 flex-1 text-xs leading-snug break-words sm:text-[13px]">
-            <strong className="font-extrabold">{topBanner.title}: </strong>
+            <strong className="font-extrabold">
+              {normalizeRoleTerminologyForDisplay(topBanner.title)}:{" "}
+            </strong>
             <span className="opacity-90">
-              {topBanner.content.length > 140
-                ? `${topBanner.content.slice(0, 140).trim()}…`
-                : topBanner.content}
+              {(() => {
+                const normalizedBannerContent =
+                  normalizeRoleTerminologyForDisplay(topBanner.content);
+                return normalizedBannerContent.length > 140
+                  ? `${normalizedBannerContent.slice(0, 140).trim()}…`
+                  : normalizedBannerContent;
+              })()}
             </span>
             {banners.length > 1 && (
               <span className="fbu-count-badge ml-1.5 inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-bold">
@@ -1290,7 +1315,7 @@ export function NotificationBellButton() {
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-xs font-bold leading-snug text-slate-900 break-words">
-                        {action.title}
+                        {normalizeRoleTerminologyForDisplay(action.title)}
                       </span>
                       <div className="flex shrink-0 items-center gap-1 pt-0.5">
                         <span
@@ -1302,7 +1327,7 @@ export function NotificationBellButton() {
                       </div>
                     </div>
                     <p className="text-[11.5px] leading-relaxed text-slate-600 break-words">
-                      {action.description}
+                      {normalizeRoleTerminologyForDisplay(action.description)}
                     </p>
                   </div>
                 </Link>
@@ -1388,12 +1413,12 @@ export function NotificationBellButton() {
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-xs font-bold leading-snug text-slate-900 break-words">
-                        {notif.title}
+                        {normalizeRoleTerminologyForDisplay(notif.title)}
                       </span>
                       <span className="fbu-count-badge-dot mt-1 h-2 w-2 shrink-0 rounded-full" />
                     </div>
                     <p className="line-clamp-2 text-[11.5px] leading-relaxed text-slate-600 break-words">
-                      {notif.message}
+                      {normalizeRoleTerminologyForDisplay(notif.message)}
                     </p>
                     <div className="text-[10.5px] text-slate-500">
                       {formatShortTimeVi(notif.createdAt)}
@@ -1488,7 +1513,7 @@ export function NotificationBellButton() {
                             : "font-semibold text-slate-700"
                         }`}
                       >
-                        {item.title}
+                        {normalizeRoleTerminologyForDisplay(item.title)}
                       </span>
                       {item.isUnread && (
                         <span
@@ -1498,7 +1523,7 @@ export function NotificationBellButton() {
                       )}
                     </div>
                     <p className="line-clamp-2 text-[11.5px] leading-relaxed text-slate-600 break-words">
-                      {item.content}
+                      {normalizeRoleTerminologyForDisplay(item.content)}
                     </p>
                     <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] text-slate-500">
                       <span>{formatShortTimeVi(item.createdAt)}</span>

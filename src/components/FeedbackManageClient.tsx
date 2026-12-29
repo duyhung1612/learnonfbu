@@ -133,9 +133,34 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
   );
   const markedSeenKeysRef = useRef<Set<string>>(new Set());
 
-  useEffect(() => {
+  const [syncedReportsProp, setSyncedReportsProp] = useState(
+    props.initialReports
+  );
+  const [syncedStatusFilterProp, setSyncedStatusFilterProp] = useState(
+    props.initialStatusFilter
+  );
+  const [syncedHighlightIdProp, setSyncedHighlightIdProp] = useState(
+    props.highlightReportId
+  );
+
+  if (syncedReportsProp !== props.initialReports) {
+    setSyncedReportsProp(props.initialReports);
     setReports(props.initialReports);
-  }, [props.initialReports]);
+  }
+  if (syncedStatusFilterProp !== props.initialStatusFilter) {
+    setSyncedStatusFilterProp(props.initialStatusFilter);
+    if (props.initialStatusFilter !== undefined) {
+      setStatusFilter(props.initialStatusFilter);
+    }
+  }
+  if (syncedHighlightIdProp !== props.highlightReportId) {
+    setSyncedHighlightIdProp(props.highlightReportId);
+    if (props.highlightReportId) {
+      setStatusFilter("");
+      setCatFilter("");
+    }
+  }
+
   const [drafts, setDrafts] = useState<
     Record<
       string,
@@ -146,19 +171,6 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
       }
     >
   >({});
-
-  useEffect(() => {
-    if (props.initialStatusFilter !== undefined) {
-      setStatusFilter(props.initialStatusFilter);
-    }
-  }, [props.initialStatusFilter]);
-
-  useEffect(() => {
-    if (props.highlightReportId) {
-      setStatusFilter("");
-      setCatFilter("");
-    }
-  }, [props.highlightReportId]);
 
   const markReportsSeen = useCallback(
     async (targets: Array<{ id: string; repliedAt: string | null }>) => {
@@ -417,13 +429,13 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                             { id: r.id, repliedAt: r.repliedAt },
                           ])
                         }
-                        className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-bold text-white transition hover:bg-rose-700"
+                        className="fbu-count-badge inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold transition hover:opacity-90"
                         title="Bấm để đánh dấu đã đọc"
                       >
                         <span
                           data-testid="feedback-item-unread-dot"
                           aria-hidden="true"
-                          className="h-2 w-2 rounded-full bg-white"
+                          className="fbu-count-badge-dot h-2 w-2 rounded-full"
                         />
                         <span>Phản hồi chưa đọc từ {replierRoleLabel}</span>
                       </button>
@@ -450,7 +462,7 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                       {r.status === "NEW" && (
                         <span
                           aria-hidden="true"
-                          className="h-2 w-2 rounded-full bg-red-600 animate-pulse"
+                          className="fbu-count-badge-dot h-2 w-2 rounded-full"
                         />
                       )}
                       {meta.label}
@@ -598,7 +610,7 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                       {isUnreadReply && (
                         <span
                           aria-label="Chưa đọc"
-                          className="ml-1 h-2 w-2 rounded-full bg-red-600"
+                          className="fbu-count-badge-dot ml-1 h-2 w-2 rounded-full"
                         />
                       )}
                     </div>

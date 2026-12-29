@@ -13,6 +13,7 @@ import {
   buildExamAvgScoreItems,
   type TeacherDashboardRangeData,
 } from "@/lib/teacher-dashboard-analytics";
+import { buildTeacherFeedbackScopeWhere } from "@/lib/feedback-notifications";
 
 interface SubmittedAggRow {
   dailyCounts: Array<{ dateKey: string; cnt: number }> | null;
@@ -378,6 +379,7 @@ export async function loadTeacherDashboardRangeData(params: {
           AND u."role" = 'STUDENT'
           AND u."status" = 'ACTIVE'
           AND u."isTestAccount" = false
+          AND u."deletedAt" IS NULL
         ${teacherClassWhereSql}
         GROUP BY c."id", c."code", c."name"
       )
@@ -425,11 +427,14 @@ export async function loadTeacherDashboardRangeData(params: {
       _count: { _all: true },
     }),
 
-    // 7. Góp ý & Báo lỗi gửi trong khoảng ngày
+    // 7. Góp ý & Báo lỗi gửi trong khoảng ngày (đúng phạm vi phụ trách của giảng viên)
     prisma.feedbackReport
       .groupBy({
         by: ["status"],
-        where: { createdAt: { gte: startUtc, lte: endUtc } },
+        where: {
+          createdAt: { gte: startUtc, lte: endUtc },
+          ...(isAdmin ? {} : buildTeacherFeedbackScopeWhere(userId)),
+        },
         _count: { _all: true },
       })
       .catch(() => []),

@@ -26,6 +26,7 @@ import {
 } from "@/lib/feedback-notifications";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { dispatchPetReaction } from "@/lib/pet-events";
+import { normalizeRoleTerminologyForDisplay } from "@/lib/role-terminology";
 
 export interface ActiveGiftNotification {
   id: string;
@@ -244,6 +245,11 @@ function FloatingNotificationCard({
   const hasCoinBadge =
     !isFeedbackReply && typeof item.amountCoins === "number" && item.amountCoins > 0;
   const hasAction = isFeedbackReply || Boolean(item.actionUrl);
+  const displayTitle = normalizeRoleTerminologyForDisplay(item.title);
+  const displayMessage = normalizeRoleTerminologyForDisplay(item.message);
+  const displayNote = item.note
+    ? normalizeRoleTerminologyForDisplay(item.note)
+    : null;
 
   return (
     <motion.div
@@ -302,19 +308,19 @@ function FloatingNotificationCard({
             <div
               className={`min-w-0 flex-1 text-xs font-bold leading-snug line-clamp-1 break-words ${tone.title}`}
             >
-              {item.title}
+              {displayTitle}
             </div>
           </div>
           <p className="mt-0.5 text-[11.5px] leading-snug text-slate-600 line-clamp-2 break-words">
-            {item.message}
+            {displayMessage}
           </p>
 
-          {item.note && (
+          {displayNote && (
             <div
               data-testid="notification-reply-content"
               className="mt-1.5 max-h-16 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700 whitespace-pre-line break-words"
             >
-              {item.note}
+              {displayNote}
             </div>
           )}
 
@@ -829,7 +835,7 @@ export function GiftNotificationCenter({
   return (
     <div
       aria-live="polite"
-      className="no-print pointer-events-none fixed top-[calc(4.15rem+env(safe-area-inset-top,0px))] left-1/2 z-[105] flex w-[calc(100vw-1.5rem)] max-w-[22rem] -translate-x-1/2 flex-col gap-2 sm:top-[4.5rem] sm:left-auto sm:right-4 sm:w-[22rem] sm:translate-x-0"
+      className="no-print pointer-events-none fixed inset-x-3 top-[calc(4.15rem+env(safe-area-inset-top,0px))] z-[105] mx-auto flex w-auto max-w-[22rem] flex-col gap-2 sm:inset-x-auto sm:top-[4.5rem] sm:right-4 sm:mx-0 sm:w-[22rem]"
     >
       {stackBody}
     </div>

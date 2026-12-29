@@ -11,7 +11,11 @@ import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { getTodayVietnamDateKey } from "@/lib/dashboard-analytics";
 import { getEffectiveStreak } from "@/lib/gamification";
-import { getReqLayoutUserSummary } from "@/lib/layout-request-cache";
+import {
+  buildLiveBellSummaryFromWorkCounts,
+  getReqLayoutUserSummary,
+} from "@/lib/layout-request-cache";
+import { BellSummarySync } from "@/components/BellSummarySync";
 import { loadStudentClassesAndExams } from "@/lib/student-exams-data";
 import { StudentHomeClient } from "@/components/StudentHomeClient";
 import { AvatarCharacter, StyledUserName } from "@/components/AvatarCharacter";
@@ -73,12 +77,28 @@ export default async function StudentHomePage({
       })
     : null;
 
+  const studentBellSyncSummary = layoutSummary.workCounts
+    ? buildLiveBellSummaryFromWorkCounts("STUDENT", {
+        pendingOrders: 0,
+        pendingEnrollments: 0,
+        newFeedback: 0,
+        newSupport: 0,
+        pendingUsers: 0,
+        pendingPasswordResets: 0,
+        toeicIssues: 0,
+        studentPendingEnrollments:
+          layoutSummary.workCounts.studentPendingEnrollments ?? 0,
+        dueReviewCount,
+      })
+    : null;
+
   return (
     <div
       className={`flex-1 flex flex-col ${
         user.isPremium ? "fbu-premium-page-bg" : "bg-slate-50"
       }`}
     >
+      <BellSummarySync summary={studentBellSyncSummary} />
       {user.isPremium && <PremiumMomentEffect variant="login" />}
 
       <StudentHomeClient

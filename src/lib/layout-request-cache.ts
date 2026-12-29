@@ -4,11 +4,17 @@ import { prisma } from "@/lib/db/prisma";
 import {
   buildUnreadFeedbackReplyWhere,
   dedupeActiveNotifications,
+  getTeacherFeedbackScopeCondSql,
 } from "@/lib/feedback-notifications";
 import {
   buildBellActionItems,
   type BellActionItem,
 } from "@/lib/bell-notifications";
+import { getActionableReviewCardCondSql } from "@/lib/review-counts";
+import {
+  normalizeOptionalRoleTerminology,
+  normalizeRoleTerminologyForDisplay,
+} from "@/lib/role-terminology";
 import {
   getActionablePendingOrderCondSql,
   getPendingPasswordResetCondSql,
@@ -71,10 +77,19 @@ function parseNotificationsJson(raw: unknown): LayoutGiftNotificationItem[] {
     rows.push({
       id: r.id,
       type: r.type,
-      title: typeof r.title === "string" ? r.title : "",
-      message: typeof r.message === "string" ? r.message : "",
+      title:
+        typeof r.title === "string"
+          ? normalizeRoleTerminologyForDisplay(r.title)
+          : "",
+      message:
+        typeof r.message === "string"
+          ? normalizeRoleTerminologyForDisplay(r.message)
+          : "",
       amountCoins: typeof r.amountCoins === "number" ? r.amountCoins : null,
-      note: typeof r.note === "string" ? r.note : null,
+      note:
+        typeof r.note === "string"
+          ? normalizeOptionalRoleTerminology(r.note)
+          : null,
       actionUrl: typeof r.actionUrl === "string" ? r.actionUrl : null,
       refId: typeof r.refId === "string" ? r.refId : null,
       createdAt: createdIso,
@@ -170,15 +185,7 @@ export const getReqLayoutUserSummary = cache(
               SELECT COUNT(*)::int
               FROM "ReviewCard" rc
               INNER JOIN "Exam" e ON e."id" = rc."examId"
-              WHERE rc."userId" = ${userId}
-                AND rc."nextReviewAt" <= ${now}
-                AND e."deletedAt" IS NULL
-                AND e."status" IN ('PUBLISHED', 'CLOSED')
-                AND (
-                  e."revealMode" <> 'EXAM_AFTER_CLOSE'
-                  OR e."closeAt" IS NULL
-                  OR e."closeAt" <= ${now}
-                )
+              WHERE ${getActionableReviewCardCondSql(userId, now)}
             ) AS "dueReviewCount",
             (
               SELECT AVG("score")::double precision
@@ -450,16 +457,8 @@ export const getReqLayoutUserSummary = cache(
           (
             SELECT COUNT(*)::int
             FROM "FeedbackReport" fr
-            INNER JOIN "Exam" ex ON ex."id" = fr."examId"
             WHERE fr."status" = 'NEW'
-              AND (
-                ex."creatorId" = ${userId}
-                OR EXISTS (
-                  SELECT 1
-                  FROM "ExamCollaborator" ec
-                  WHERE ec."examId" = ex."id" AND ec."teacherId" = ${userId}
-                )
-              )
+              AND ${getTeacherFeedbackScopeCondSql(userId)}
           ) AS "newFeedback"
       `);
       const row = rows[0];
@@ -592,6 +591,105 @@ export async function queryAdminWorkCounts(): Promise<LiveWorkCounts> {
   };
 }
 
+export function buildLiveBellSummaryFromWorkCounts(
+  role: Role,
+  workCounts: LiveWorkCounts,
+  issuedAt: number = Date.now()
+): LiveBellSummaryPayload {
+  if (role === "ADMIN") {
+    return {
+      issuedAt,
+      adminInboxCount:
+        workCounts.pendingOrders +
+        workCounts.newSupport +
+        workCounts.newFeedback +
+        workCounts.toeicIssues,
+      bellActionItems: buildBellActionItems("ADMIN", workCounts),
+      workCounts,
+    };
+  }
+  if (role === "TEACHER") {
+    return {
+      issuedAt,
+      teacherOrderCount: workCounts.pendingOrders + workCounts.pendingEnrollments,
+      bellActionItems: buildBellActionItems("TEACHER", workCounts),
+      workCounts,
+    };
+  }
+  return {
+    issuedAt,
+    dueReviewCount: workCounts.dueReviewCount,
+    bellActionItems: buildBellActionItems("STUDENT", workCounts),
+    workCounts,
+  };
+}
+
+/**
+ * Nguồn SQL duy nhất (không bọc React.cache) để đếm toàn bộ công việc cần xử lý của Giảng viên.
+ */
+export async function queryTeacherWorkCounts(
+  userId: string
+): Promise<LiveWorkCounts> {
+  const rows = await prisma.$queryRaw<
+    Array<{
+      teacherOrderCount: number;
+      pendingEnrollments: number;
+      pendingUsers: number;
+      newFeedback: number;
+    }>
+  >(Prisma.sql`
+    SELECT
+      (
+        SELECT COUNT(*)::int
+        FROM "ClassMaterialOrder" o
+        LEFT JOIN "Class" c1 ON c1."id" = o."classId"
+        LEFT JOIN "Class" c2 ON c2."id" = o."extraClassId"
+        WHERE ${getActionablePendingOrderCondSql()}
+          AND (c1."teacherId" = ${userId} OR c2."teacherId" = ${userId})
+      ) AS "teacherOrderCount",
+      (
+        SELECT COUNT(*)::int
+        FROM "ClassEnrollment" ce
+        INNER JOIN "Class" c ON c."id" = ce."classId"
+        INNER JOIN "User" u ON u."id" = ce."studentId"
+        WHERE ${getStandalonePendingEnrollmentCondSql()}
+          AND c."teacherId" = ${userId}
+      ) AS "pendingEnrollments",
+      (
+        SELECT COUNT(*)::int
+        FROM "User" u
+        WHERE u."role" = 'STUDENT'
+          AND u."status" = 'PENDING'
+          AND u."isTestAccount" = false
+          AND u."deletedAt" IS NULL
+          AND EXISTS (
+            SELECT 1
+            FROM "ClassEnrollment" ce
+            INNER JOIN "Class" c ON c."id" = ce."classId"
+            WHERE ce."studentId" = u."id" AND c."teacherId" = ${userId}
+          )
+      ) AS "pendingUsers",
+      (
+        SELECT COUNT(*)::int
+        FROM "FeedbackReport" fr
+        WHERE fr."status" = 'NEW'
+          AND ${getTeacherFeedbackScopeCondSql(userId)}
+      ) AS "newFeedback"
+  `);
+  const row = rows[0];
+  return {
+    pendingOrders: Number(row?.teacherOrderCount) || 0,
+    pendingEnrollments: Number(row?.pendingEnrollments) || 0,
+    newFeedback: Number(row?.newFeedback) || 0,
+    newSupport: 0,
+    pendingUsers: Number(row?.pendingUsers) || 0,
+    pendingPasswordResets: 0,
+    toeicIssues: 0,
+    studentPendingEnrollments: 0,
+    dueReviewCount: 0,
+  };
+}
+
 /**
  * Đọc tươi số đếm chuông & badge menu ngay sau khi 1 mutation vừa cập nhật DB.
  * Tuyệt đối không ném lỗi để tránh làm hỏng kết quả API chính.
@@ -608,97 +706,21 @@ export async function getLiveBellWorkSummary(
     dismissedNotificationIds && dismissedNotificationIds.length > 0
       ? { dismissedNotificationIds }
       : {};
+  const issuedAt = Date.now();
 
   try {
     if (role === "ADMIN") {
       const workCounts = await queryAdminWorkCounts();
       return {
-        adminInboxCount:
-          workCounts.pendingOrders +
-          workCounts.newSupport +
-          workCounts.newFeedback +
-          workCounts.toeicIssues,
-        bellActionItems: buildBellActionItems("ADMIN", workCounts),
-        workCounts,
+        ...buildLiveBellSummaryFromWorkCounts("ADMIN", workCounts, issuedAt),
         ...dismissedPatch,
       };
     }
 
     if (role === "TEACHER") {
-      const rows = await prisma.$queryRaw<
-        Array<{
-          teacherOrderCount: number;
-          pendingEnrollments: number;
-          pendingUsers: number;
-          newFeedback: number;
-        }>
-      >(Prisma.sql`
-        SELECT
-          (
-            SELECT COUNT(*)::int
-            FROM "ClassMaterialOrder" o
-            LEFT JOIN "Class" c1 ON c1."id" = o."classId"
-            LEFT JOIN "Class" c2 ON c2."id" = o."extraClassId"
-            WHERE ${getActionablePendingOrderCondSql()}
-              AND (c1."teacherId" = ${userId} OR c2."teacherId" = ${userId})
-          ) AS "teacherOrderCount",
-          (
-            SELECT COUNT(*)::int
-            FROM "ClassEnrollment" ce
-            INNER JOIN "Class" c ON c."id" = ce."classId"
-            INNER JOIN "User" u ON u."id" = ce."studentId"
-            WHERE ${getStandalonePendingEnrollmentCondSql()}
-              AND c."teacherId" = ${userId}
-          ) AS "pendingEnrollments",
-          (
-            SELECT COUNT(*)::int
-            FROM "User" u
-            WHERE u."role" = 'STUDENT'
-              AND u."status" = 'PENDING'
-              AND u."isTestAccount" = false
-              AND u."deletedAt" IS NULL
-              AND EXISTS (
-                SELECT 1
-                FROM "ClassEnrollment" ce
-                INNER JOIN "Class" c ON c."id" = ce."classId"
-                WHERE ce."studentId" = u."id" AND c."teacherId" = ${userId}
-              )
-          ) AS "pendingUsers",
-          (
-            SELECT COUNT(*)::int
-            FROM "FeedbackReport" fr
-            INNER JOIN "Exam" ex ON ex."id" = fr."examId"
-            WHERE fr."status" = 'NEW'
-              AND (
-                ex."creatorId" = ${userId}
-                OR EXISTS (
-                  SELECT 1
-                  FROM "ExamCollaborator" ec
-                  WHERE ec."examId" = ex."id" AND ec."teacherId" = ${userId}
-                )
-              )
-          ) AS "newFeedback"
-      `);
-      const row = rows[0];
-      const teacherOrderCount = Number(row?.teacherOrderCount) || 0;
-      const pendingEnrollments = Number(row?.pendingEnrollments) || 0;
-      const pendingUsers = Number(row?.pendingUsers) || 0;
-      const newFeedback = Number(row?.newFeedback) || 0;
-      const workCounts: LiveWorkCounts = {
-        pendingOrders: teacherOrderCount,
-        pendingEnrollments,
-        newFeedback,
-        newSupport: 0,
-        pendingUsers,
-        pendingPasswordResets: 0,
-        toeicIssues: 0,
-        studentPendingEnrollments: 0,
-        dueReviewCount: 0,
-      };
+      const workCounts = await queryTeacherWorkCounts(userId);
       return {
-        teacherOrderCount: teacherOrderCount + pendingEnrollments,
-        bellActionItems: buildBellActionItems("TEACHER", workCounts),
-        workCounts,
+        ...buildLiveBellSummaryFromWorkCounts("TEACHER", workCounts, issuedAt),
         ...dismissedPatch,
       };
     }
@@ -716,15 +738,7 @@ export async function getLiveBellWorkSummary(
             SELECT COUNT(*)::int
             FROM "ReviewCard" rc
             INNER JOIN "Exam" e ON e."id" = rc."examId"
-            WHERE rc."userId" = ${userId}
-              AND rc."nextReviewAt" <= ${now}
-              AND e."deletedAt" IS NULL
-              AND e."status" IN ('PUBLISHED', 'CLOSED')
-              AND (
-                e."revealMode" <> 'EXAM_AFTER_CLOSE'
-                OR e."closeAt" IS NULL
-                OR e."closeAt" <= ${now}
-              )
+            WHERE ${getActionableReviewCardCondSql(userId, now)}
           ) AS "dueReviewCount",
           (
             SELECT COUNT(*)::int
@@ -749,16 +763,14 @@ export async function getLiveBellWorkSummary(
         dueReviewCount,
       };
       return {
-        dueReviewCount,
-        bellActionItems: buildBellActionItems("STUDENT", workCounts),
-        workCounts,
+        ...buildLiveBellSummaryFromWorkCounts("STUDENT", workCounts, issuedAt),
         ...dismissedPatch,
       };
     }
 
-    return dismissedPatch;
+    return { issuedAt, ...dismissedPatch };
   } catch {
-    return dismissedPatch;
+    return { issuedAt, ...dismissedPatch };
   }
 }
 

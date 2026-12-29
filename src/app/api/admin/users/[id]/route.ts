@@ -1235,6 +1235,9 @@ export async function PATCH(
     const shouldRefreshBell =
       Boolean(parsed.data.resetToDefaultPassword) ||
       Boolean(parsed.data.resetRequestId) ||
+      parsed.data.isTestAccount !== undefined ||
+      parsed.data.role !== undefined ||
+      parsed.data.classIds !== undefined ||
       (parsed.data.status !== undefined &&
         (target.status === "PENDING" || parsed.data.status === "PENDING"));
     const bellSummary = shouldRefreshBell

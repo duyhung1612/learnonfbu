@@ -1,3 +1,5 @@
+import { normalizeRoleTerminologyForDisplay } from "@/lib/role-terminology";
+
 const ACTION_LABELS: Record<string, string> = {
   LOGIN_SUCCESS: "Đăng nhập thành công",
   LOGIN_FAILED: "Đăng nhập thất bại",
@@ -215,6 +217,8 @@ export function formatAccessLogDetail(
     .replace(/\bMSSV\b/g, "MSV")
     .replace(/\s{2,}/g, " ")
     .trim();
+
+  text = normalizeRoleTerminologyForDisplay(text);
 
   return text || "—";
 }

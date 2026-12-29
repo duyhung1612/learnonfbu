@@ -26,6 +26,7 @@ const LazyTeacherDashboardCharts = dynamic(
 
 export function DeferredTeacherDashboardCharts(props: {
   data: TeacherDashboardAnalyticsData;
+  currentNewFeedbackCount?: number;
 }) {
   return <LazyTeacherDashboardCharts {...props} />;
 }

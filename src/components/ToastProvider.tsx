@@ -260,7 +260,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         data-testid="toast-container"
-        className="no-print pointer-events-none fixed top-[calc(4.15rem+env(safe-area-inset-top,0px))] left-1/2 z-[110] flex w-[calc(100vw-1.5rem)] max-w-[22rem] -translate-x-1/2 flex-col gap-2 sm:top-[4.5rem] sm:left-auto sm:right-4 sm:w-[22rem] sm:translate-x-0"
+        className="no-print pointer-events-none fixed inset-x-3 top-[calc(4.15rem+env(safe-area-inset-top,0px))] z-[110] mx-auto flex w-auto max-w-[22rem] flex-col gap-2 sm:inset-x-auto sm:top-[4.5rem] sm:right-4 sm:mx-0 sm:w-[22rem]"
       >
         {shownToasts.length > 0 && (
           <div className="flex w-full flex-col gap-2">

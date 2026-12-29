@@ -382,10 +382,7 @@ export function NavbarClient({
   const effectivePersonalNoticeCount = unifiedBadges?.personalNoticeBadge ?? 0;
   const effectiveDueReviewCount =
     unifiedBadges?.studentReviewBadge ?? liveDueReviewCount;
-  const [inboxBounceSeq, setInboxBounceSeq] = useState<number>(() =>
-    adminInboxCount > 0 ? 1 : 0
-  );
-  const prevAdminInboxRef = useRef<number>(adminInboxCount);
+  const lastNotifSyncAtRef = useRef<number>(0);
   const [visibleCount, setVisibleCount] = useState<number | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [loggedOutUserKey, setLoggedOutUserKey] = useState<string | null>(null);
@@ -435,23 +432,22 @@ export function NavbarClient({
   }
 
   useEffect(() => {
-    const prev = prevAdminInboxRef.current;
-    if (effectiveAdminInboxCount > prev && effectiveAdminInboxCount > 0) {
-      setInboxBounceSeq((seq) => seq + 1);
-    }
-    prevAdminInboxRef.current = effectiveAdminInboxCount;
-  }, [effectiveAdminInboxCount]);
-
-  useEffect(() => {
     const handleNotifUpdate = (event: Event) => {
       const detail = (
         event as CustomEvent<{
+          issuedAt?: number;
           unreadFeedbackReplyCount?: number;
           adminInboxCount?: number;
           teacherOrderCount?: number;
           dueReviewCount?: number;
         }>
       )?.detail;
+      const incomingIssuedAt =
+        typeof detail?.issuedAt === "number" && Number.isFinite(detail.issuedAt)
+          ? detail.issuedAt
+          : Date.now();
+      if (incomingIssuedAt < lastNotifSyncAtRef.current) return;
+      lastNotifSyncAtRef.current = incomingIssuedAt;
       if (typeof detail?.unreadFeedbackReplyCount === "number") {
         setLiveUnreadFeedbackCount(detail.unreadFeedbackReplyCount);
       }
@@ -751,11 +747,7 @@ export function NavbarClient({
         : "w-[19px] min-w-[19px]";
     return (
       <span
-        key={
-          isAdminInbox
-            ? `${scope}-inbox-${inboxBounceSeq}`
-            : `${scope}-${item.icon}-${item.badge}`
-        }
+        key={`${scope}-${item.icon}`}
         data-testid={
           isAdminInbox
             ? scope === "mobile"
@@ -767,9 +759,7 @@ export function NavbarClient({
         }
         data-badge-count={item.badge}
         aria-label={`${item.badge} mục ${item.label} cần chú ý`}
-        className={`fbu-count-badge fbu-count-badge-corner ${
-          isAdminInbox ? "fbu-inbox-badge-pop " : ""
-        }pointer-events-none select-none absolute z-20 inline-flex h-[19px] min-h-[19px] items-center justify-center rounded-full text-[10px] font-bold leading-none tabular-nums whitespace-nowrap ${
+        className={`fbu-count-badge fbu-count-badge-corner pointer-events-none select-none absolute z-20 inline-flex h-[19px] min-h-[19px] items-center justify-center rounded-full text-[10px] font-bold leading-none tabular-nums whitespace-nowrap ${
           scope === "mobile" ? "-top-1.5 -right-1.5" : "-top-2 -right-2"
         } ${widthClass}`}
       >
@@ -2622,7 +2612,7 @@ export function NavbarClient({
               data-testid={`mobile-bottom-badge-${tab.key}`}
               data-badge-count={tab.badge}
               aria-label={`${tab.badge} mục cần chú ý`}
-              className={`fbu-count-badge fbu-count-badge-corner fbu-inbox-badge-pop pointer-events-none select-none absolute top-1 right-0.5 z-20 inline-flex h-[17px] min-h-[17px] items-center justify-center rounded-full text-[10px] font-bold leading-none tabular-nums whitespace-nowrap ${
+              className={`fbu-count-badge fbu-count-badge-corner pointer-events-none select-none absolute top-1 right-0.5 z-20 inline-flex h-[17px] min-h-[17px] items-center justify-center rounded-full text-[10px] font-bold leading-none tabular-nums whitespace-nowrap ${
                 badgeText.length >= 3
                   ? "min-w-[23px] px-1"
                   : badgeText.length === 2

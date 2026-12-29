@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
@@ -11,6 +10,7 @@ import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
 import { PageFadeIn } from "@/components/MotionPrimitives";
 import { DashboardStatCard } from "@/components/DashboardStatCard";
 import { DeferredAdminDashboardCharts } from "@/components/DeferredAdminDashboardCharts";
+import { BellSummarySync } from "@/components/BellSummarySync";
 import {
   getTodayVietnamDateKey,
   shiftVietnamDateKey,
@@ -21,9 +21,9 @@ import { getTestAccountStatsSummaryRealtime } from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import { AdminRecentLogsSection } from "@/components/AdminRecentLogsSection";
 import {
-  getActionablePendingOrderCondSql,
-  getStandalonePendingEnrollmentCondSql,
-} from "@/lib/pending-orders-sql";
+  buildLiveBellSummaryFromWorkCounts,
+  queryAdminWorkCounts,
+} from "@/lib/layout-request-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +48,7 @@ export default async function AdminDashboardPage() {
     attemptCount,
     recentLogs,
     defaultRange,
-    pendingApprovalStatsRaw,
+    workCounts,
     testSummary,
   ] = await Promise.all([
     prisma.user.groupBy({
@@ -102,48 +102,34 @@ export default async function AdminDashboardPage() {
       fromKey: default7dFrom,
       toKey: todayKey,
     }),
-    prisma
-      .$queryRaw<
-        Array<{
-          pendingEnrollments: number;
-          pendingApprovalOrders: number;
-        }>
-      >(Prisma.sql`
-        SELECT
-          (
-            SELECT COUNT(*)::int
-            FROM "ClassEnrollment" ce
-            INNER JOIN "User" u ON u."id" = ce."studentId"
-            WHERE ${getStandalonePendingEnrollmentCondSql()}
-          ) AS "pendingEnrollments",
-          (
-            SELECT COUNT(*)::int
-            FROM "ClassMaterialOrder" o
-            WHERE ${getActionablePendingOrderCondSql()}
-          ) AS "pendingApprovalOrders"
-      `)
-      .catch(() => [
-        {
-          pendingEnrollments: 0,
-          pendingApprovalOrders: 0,
-        },
-      ]),
+    queryAdminWorkCounts().catch(() => ({
+      pendingOrders: 0,
+      pendingEnrollments: 0,
+      newFeedback: 0,
+      newSupport: 0,
+      pendingUsers: 0,
+      pendingPasswordResets: 0,
+      toeicIssues: 0,
+      studentPendingEnrollments: 0,
+      dueReviewCount: 0,
+    })),
     getTestAccountStatsSummaryRealtime(),
   ]);
 
   let studentCount = 0;
-  let pendingCount = 0;
   for (const row of studentStatusGroups) {
     if (row.status === "ACTIVE") studentCount = row._count._all;
-    else if (row.status === "PENDING") pendingCount = row._count._all;
   }
-  const approvalStats = pendingApprovalStatsRaw[0] ?? {
-    pendingEnrollments: 0,
-    pendingApprovalOrders: 0,
-  };
-  const totalPendingClassRequests =
-    (Number(approvalStats.pendingEnrollments) || 0) +
-    (Number(approvalStats.pendingApprovalOrders) || 0);
+  const pendingCount = workCounts.pendingUsers;
+  const pendingOrdersCount = workCounts.pendingOrders;
+  const pendingEnrollmentsCount = workCounts.pendingEnrollments;
+  const pendingPasswordResetsCount = workCounts.pendingPasswordResets;
+  const hasAnyPendingBanner =
+    pendingCount > 0 ||
+    pendingOrdersCount > 0 ||
+    pendingEnrollmentsCount > 0 ||
+    pendingPasswordResetsCount > 0;
+  const bellSyncSummary = buildLiveBellSummaryFromWorkCounts("ADMIN", workCounts);
 
   const analyticsData: AdminDashboardAnalyticsData = {
     todayKey,
@@ -152,6 +138,7 @@ export default async function AdminDashboardPage() {
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
+      <BellSummarySync summary={bellSyncSummary} />
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-24 sm:px-6">
         <PageFadeIn className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -181,19 +168,34 @@ export default async function AdminDashboardPage() {
 
           {user.isDefaultPassword && <DefaultPasswordBanner />}
 
-          {(pendingCount > 0 || totalPendingClassRequests > 0) && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-              <div>
-                Có{" "}
-                {pendingCount > 0 && (
-                  <strong>{pendingCount} tài khoản sinh viên</strong>
-                )}
-                {totalPendingClassRequests > 0 && (
-                  <>
-                    {pendingCount > 0 ? " · " : ""}
-                    <strong>{totalPendingClassRequests} yêu cầu/đơn vào lớp</strong>
-                  </>
-                )}{" "}
+          {hasAnyPendingBanner && (
+            <div
+              data-testid="admin-pending-summary-banner"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"
+            >
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                <span>Có</span>
+                {[
+                  pendingCount > 0
+                    ? `${pendingCount} tài khoản sinh viên`
+                    : null,
+                  pendingOrdersCount > 0
+                    ? `${pendingOrdersCount} đơn mua lớp`
+                    : null,
+                  pendingEnrollmentsCount > 0
+                    ? `${pendingEnrollmentsCount} yêu cầu vào lớp`
+                    : null,
+                  pendingPasswordResetsCount > 0
+                    ? `${pendingPasswordResetsCount} yêu cầu quên mật khẩu`
+                    : null,
+                ]
+                  .filter((part): part is string => Boolean(part))
+                  .map((part, idx) => (
+                    <span key={part}>
+                      {idx > 0 ? " · " : ""}
+                      <strong>{part}</strong>
+                    </span>
+                  ))}{" "}
                 đang <strong>chờ duyệt</strong>.
               </div>
               <div className="flex flex-wrap gap-2">
@@ -202,15 +204,31 @@ export default async function AdminDashboardPage() {
                     href="/admin/users?status=PENDING"
                     className="rounded-xl bg-amber-700 px-4 py-2 text-xs font-semibold text-white transition-all duration-150 hover:bg-amber-800 active:scale-[0.97]"
                   >
-                    Duyệt tài khoản →
+                    Duyệt tài khoản ({pendingCount}) →
                   </Link>
                 )}
-                {totalPendingClassRequests > 0 && (
+                {pendingOrdersCount > 0 && (
+                  <Link
+                    href="/admin/feedback?tab=orders"
+                    className="rounded-xl border border-amber-400 bg-white px-4 py-2 text-xs font-semibold text-amber-900 transition-all duration-150 hover:bg-amber-100 active:scale-[0.97]"
+                  >
+                    Duyệt đơn mua lớp ({pendingOrdersCount}) →
+                  </Link>
+                )}
+                {pendingEnrollmentsCount > 0 && (
                   <Link
                     href="/teacher/classes"
                     className="rounded-xl border border-amber-400 bg-white px-4 py-2 text-xs font-semibold text-amber-900 transition-all duration-150 hover:bg-amber-100 active:scale-[0.97]"
                   >
-                    Duyệt đơn lớp →
+                    Duyệt yêu cầu vào lớp ({pendingEnrollmentsCount}) →
+                  </Link>
+                )}
+                {pendingPasswordResetsCount > 0 && pendingCount === 0 && (
+                  <Link
+                    href="/admin/users"
+                    className="rounded-xl border border-amber-400 bg-white px-4 py-2 text-xs font-semibold text-amber-900 transition-all duration-150 hover:bg-amber-100 active:scale-[0.97]"
+                  >
+                    Xử lý quên mật khẩu ({pendingPasswordResetsCount}) →
                   </Link>
                 )}
               </div>

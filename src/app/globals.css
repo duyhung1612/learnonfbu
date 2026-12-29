@@ -5219,34 +5219,34 @@ html[data-reduce-motion="true"] .fbu-rewrite-complete {
    BADGE SỐ DỊU MẮT ĐỒNG BỘ WEB & HIỆU ỨNG CHUÔNG / THÔNG BÁO NỔI (SÁNG / TỐI / BẢO VỆ MẮT)
    ============================================================================ */
 .fbu-count-badge {
-  background-color: #ebf3ff;
-  border: 1px solid #bfd7fe;
-  color: #1d4ed8;
-  box-shadow: 0 1px 2px rgba(29, 78, 216, 0.12);
+  background: linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%);
+  border: 1px solid #93c5fd;
+  color: #1e40af;
+  box-shadow: 0 1px 2px rgba(30, 64, 175, 0.12);
 }
 
 .fbu-count-badge-corner {
   box-shadow:
     0 0 0 2px var(--fbu-card-bg, #ffffff),
-    0 2px 6px rgba(15, 23, 42, 0.12);
+    0 2px 6px rgba(30, 64, 175, 0.14);
 }
 
 .fbu-count-badge-dot {
-  background-color: #2563eb;
+  background-color: #3b82f6;
   box-shadow: 0 0 0 2px var(--fbu-card-bg, #ffffff);
 }
 
 [data-color-theme="DARK"] .fbu-count-badge {
-  background-color: #172554 !important;
-  border-color: rgba(147, 197, 253, 0.48) !important;
-  color: #e0f2fe !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.42);
+  background: linear-gradient(180deg, #1e3a5f 0%, #172554 100%) !important;
+  border-color: rgba(147, 197, 253, 0.55) !important;
+  color: #dbeafe !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
 }
 
 [data-color-theme="DARK"] .fbu-count-badge-corner {
   box-shadow:
     0 0 0 2px var(--fbu-card-bg, #111827),
-    0 2px 8px rgba(0, 0, 0, 0.5) !important;
+    0 2px 8px rgba(0, 0, 0, 0.55) !important;
 }
 
 [data-color-theme="DARK"] .fbu-count-badge-dot {
@@ -5255,20 +5255,20 @@ html[data-reduce-motion="true"] .fbu-rewrite-complete {
 }
 
 [data-color-theme="EYE_CARE"] .fbu-count-badge {
-  background-color: #e4ecf8 !important;
-  border-color: #9bb8e6 !important;
-  color: #1e3a8a !important;
-  box-shadow: 0 1px 2px rgba(30, 58, 138, 0.1);
+  background: linear-gradient(180deg, #eef3fa 0%, #dce7f5 100%) !important;
+  border-color: #8faed8 !important;
+  color: #1e3a6e !important;
+  box-shadow: 0 1px 2px rgba(30, 58, 110, 0.1);
 }
 
 [data-color-theme="EYE_CARE"] .fbu-count-badge-corner {
   box-shadow:
     0 0 0 2px var(--fbu-card-bg, #fbf6e9),
-    0 2px 6px rgba(43, 35, 24, 0.12) !important;
+    0 2px 6px rgba(43, 35, 24, 0.14) !important;
 }
 
 [data-color-theme="EYE_CARE"] .fbu-count-badge-dot {
-  background-color: #2563eb !important;
+  background-color: #3b82f6 !important;
   box-shadow: 0 0 0 2px var(--fbu-card-bg, #fbf6e9);
 }
 

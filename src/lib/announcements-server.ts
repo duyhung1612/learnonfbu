@@ -14,6 +14,10 @@ import {
   type AnnouncementAudienceContext,
   type UserAnnouncementItem,
 } from "@/lib/announcements";
+import {
+  normalizeOptionalRoleTerminology,
+  normalizeRoleTerminologyForDisplay,
+} from "@/lib/role-terminology";
 
 interface CachedAnnouncementRaw {
   id: string;
@@ -229,9 +233,9 @@ export async function getActiveAnnouncementsForUser(params: {
       const ackedAt = r?.ackedAt ? r.ackedAt.toISOString() : null;
       return {
         id: def.id,
-        title: def.title,
-        content: def.content,
-        ctaLabel: def.ctaLabel,
+        title: normalizeRoleTerminologyForDisplay(def.title),
+        content: normalizeRoleTerminologyForDisplay(def.content),
+        ctaLabel: normalizeOptionalRoleTerminology(def.ctaLabel),
         ctaUrl: def.ctaUrl,
         priority: def.priority,
         targetType: def.targetType,

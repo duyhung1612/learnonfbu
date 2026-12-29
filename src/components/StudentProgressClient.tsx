@@ -325,13 +325,13 @@ export function StudentProgressClient(props: ProgressProps) {
         >
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 uppercase sm:gap-2 sm:text-xs">
             <RotateCcw className="h-4 w-4 shrink-0" />
-            <span>Thẻ cần ôn hôm nay</span>
+            <span>Câu cần ôn tập</span>
           </div>
           <div className="mt-1 text-xl font-extrabold tabular-nums text-emerald-900 sm:text-2xl">
             {props.dueReviewCount.toLocaleString("vi-VN")}
           </div>
           <div className="text-[11px] font-semibold text-emerald-800">
-            Bấm vào để ôn ngay →
+            Sai, chưa chắc &amp; đến hạn · Ôn ngay →
           </div>
         </Link>
 

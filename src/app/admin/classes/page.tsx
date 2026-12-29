@@ -3,7 +3,11 @@ import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { getCachedActiveSaleBatch } from "@/lib/shared-cached-queries";
-import { queryAdminWorkCounts } from "@/lib/layout-request-cache";
+import {
+  buildLiveBellSummaryFromWorkCounts,
+  queryAdminWorkCounts,
+} from "@/lib/layout-request-cache";
+import { BellSummarySync } from "@/components/BellSummarySync";
 import { AdminClassesClient } from "@/components/AdminClassesClient";
 import { AdminBatchesPanel } from "@/components/AdminBatchesPanel";
 import { ClassCardThemeManager } from "@/components/ClassCardThemeManager";
@@ -153,8 +157,13 @@ export default async function AdminClassesPage() {
     confirmedOrdersCount: b._count.materialOrders,
   }));
 
+  const bellSyncSummary = workCounts
+    ? buildLiveBellSummaryFromWorkCounts("ADMIN", workCounts)
+    : null;
+
   return (
     <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">
+      <BellSummarySync summary={bellSyncSummary} />
       <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 pt-8 pb-28 sm:px-6 sm:pb-24 space-y-8">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

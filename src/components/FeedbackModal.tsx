@@ -120,7 +120,7 @@ export function FeedbackComposerModal({
               <span
                 data-testid="unread-feedback-modal-dot"
                 aria-label={`${unreadFeedbackCount} phản hồi chưa đọc`}
-                className="h-2 w-2 rounded-full bg-red-600"
+                className="fbu-count-badge-dot h-2 w-2 rounded-full"
               />
             )}
           </Link>

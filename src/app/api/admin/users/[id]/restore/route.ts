@@ -12,6 +12,7 @@ import {
   sendTeacherRelatedStudentLifecycleEmail,
 } from "@/lib/email";
 import { formatVietnamDateTime } from "@/lib/vn-time";
+import { getLiveBellWorkSummary } from "@/lib/layout-request-cache";
 
 export async function POST(
   request: Request,
@@ -125,10 +126,16 @@ export async function POST(
     ...extractClientIpInfo(request),
   });
 
+  const bellSummary = await getLiveBellWorkSummary(
+    guard.user.id,
+    guard.user.role
+  );
+
   return NextResponse.json({
     ok: true,
     user: restored,
     restoredAt: restored.restoredAt.toISOString(),
+    bellSummary,
     message: `Đã khôi phục tài khoản ${restored.username} (${restored.fullName}) thành công — toàn bộ lớp, điểm và lượt làm bài đã trở lại như cũ.`,
   });
 }

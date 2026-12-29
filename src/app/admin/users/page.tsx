@@ -4,7 +4,12 @@ import { requireRole } from "@/lib/auth/session";
 import { getCachedClassesLite } from "@/lib/shared-cached-queries";
 import { buildPageMetadata } from "@/lib/seo";
 import { AdminUsersClient } from "@/components/AdminUsersClient";
+import { BellSummarySync } from "@/components/BellSummarySync";
 import { DefaultPasswordBanner } from "@/components/DefaultPasswordBanner";
+import {
+  buildLiveBellSummaryFromWorkCounts,
+  queryAdminWorkCounts,
+} from "@/lib/layout-request-cache";
 import {
   AUTO_PASSWORD_RESET_DETAIL_PREFIX,
   getPendingPasswordResetSince,
@@ -64,7 +69,7 @@ export default async function AdminUsersPage({
     pageSize: USERS_PAGE_SIZE,
   });
 
-  const [listResult, classes, recentResetLogs, distinctMajorRows] = await Promise.all([
+  const [listResult, classes, recentResetLogs, distinctMajorRows, workCounts] = await Promise.all([
     queryAdminUsersList({
       ...filters,
       includePending: true,
@@ -79,7 +84,7 @@ export default async function AdminUsersPage({
         },
       },
       orderBy: { createdAt: "desc" },
-      take: 50,
+      take: 200,
       select: {
         id: true,
         userId: true,
@@ -94,6 +99,7 @@ export default async function AdminUsersPage({
       distinct: ["major"],
       select: { major: true },
     }),
+    queryAdminWorkCounts().catch(() => null),
   ]);
 
   const seenMajors = new Set<string>();
@@ -208,8 +214,21 @@ export default async function AdminUsersPage({
     })
     .filter((r) => r.requestStatus === "PENDING");
 
+  const bellSyncSummary = workCounts
+    ? buildLiveBellSummaryFromWorkCounts(
+        "ADMIN",
+        {
+          ...workCounts,
+          pendingUsers: listResult.pendingUsers.length,
+          pendingPasswordResets: serializedResetRequests.length,
+        },
+        nowMs
+      )
+    : null;
+
   return (
     <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">
+      <BellSummarySync summary={bellSyncSummary} />
       <main className="mx-auto w-full min-w-0 max-w-[1640px] flex-1 px-3 pt-8 pb-24 sm:px-4 lg:px-5">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-900">

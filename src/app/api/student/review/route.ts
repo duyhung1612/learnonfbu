@@ -11,11 +11,15 @@ import { getTodayVietnamDateKey } from "@/lib/dashboard-analytics";
 import { shuffleArray } from "@/lib/grading";
 import { getLiveBellWorkSummary } from "@/lib/layout-request-cache";
 import {
+  OTHER_REVIEW_CLASS_BUCKET_ID,
+  resolvePrimaryReviewClass,
+} from "@/lib/review-counts";
+import {
   burstRateLimitResponse,
   consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
 
-const OTHER_CLASS_BUCKET_ID = "__other__";
+const OTHER_CLASS_BUCKET_ID = OTHER_REVIEW_CLASS_BUCKET_ID;
 
 const reviewSubmitSchema = z.object({
   cardId: z.string().min(1),
@@ -58,7 +62,46 @@ export async function GET(request: Request) {
 
   const now = new Date();
   const visibleWhere = buildVisibleReviewCardWhere(guard.user.id, now);
-  const scopeWhere = buildScopeWhere({ classId, examId, language });
+  let scopeWhere = buildScopeWhere({ classId, examId, language });
+
+  // Khi lọc theo lớp (không chỉ định bài cụ thể), giữ đúng phân bổ 1 đề = 1 lớp đại diện (không cộng trùng lớp dùng chung đề)
+  if (!examId && classId && classId !== OTHER_CLASS_BUCKET_ID) {
+    const [candidateExams, enrolledRows] = await Promise.all([
+      prisma.exam.findMany({
+        where: {
+          deletedAt: null,
+          status: { in: ["PUBLISHED", "CLOSED"] },
+          allowedClasses: { some: { classId } },
+          reviewCards: { some: { userId: guard.user.id } },
+        },
+        select: {
+          id: true,
+          allowedClasses: {
+            select: { class: { select: { id: true, code: true, name: true } } },
+          },
+        },
+      }),
+      prisma.classEnrollment.findMany({
+        where: { studentId: guard.user.id, approvalStatus: "APPROVED" },
+        select: { classId: true },
+      }),
+    ]);
+    const enrolledClassIdSet = new Set(enrolledRows.map((r) => r.classId));
+    const ownedExamIds = candidateExams
+      .filter(
+        (ex) =>
+          resolvePrimaryReviewClass({
+            assignedClasses: ex.allowedClasses.map((ac) => ac.class),
+            enrolledClassIdSet,
+          }).primary.id === classId
+      )
+      .map((ex) => ex.id);
+    scopeWhere = {
+      ...(language ? { language } : {}),
+      examId: { in: ownedExamIds },
+    };
+  }
+
   const scopedBaseWhere: Prisma.ReviewCardWhereInput = {
     AND: [visibleWhere, scopeWhere],
   };

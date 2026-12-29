@@ -113,6 +113,7 @@ function CountStatPill({
 export function StudentReviewClient(props: {
   classGroups: ReviewClassGroup[];
   initialCards: ReviewCardItem[];
+  initialNeedReviewCount?: number;
   initialDueCount?: number;
   totalCardsCount: number;
   isPremium?: boolean;
@@ -128,7 +129,12 @@ export function StudentReviewClient(props: {
   const [classGroups, setClassGroups] = useState<ReviewClassGroup[]>(
     props.classGroups
   );
+  const initialTotalNeedReview =
+    typeof props.initialNeedReviewCount === "number"
+      ? props.initialNeedReviewCount
+      : props.classGroups.reduce((sum, cg) => sum + cg.totalCards, 0);
   const [globalCounts, setGlobalCounts] = useState({
+    total: initialTotalNeedReview,
     wrong: props.initialWrongCount ?? 0,
     unsure: props.initialUnsureCount ?? 0,
     due: props.initialDueCount ?? 0,
@@ -168,12 +174,15 @@ export function StudentReviewClient(props: {
         .map((cg) => ({
           ...cg,
           exams: cg.exams.filter(
-            (ex) => ex.wrongCount > 0 || ex.unsureCount > 0 || ex.dueCount > 0
+            (ex) =>
+              ex.totalCards > 0 &&
+              (ex.wrongCount > 0 || ex.unsureCount > 0 || ex.dueCount > 0)
           ),
         }))
         .filter(
           (cg) =>
             cg.exams.length > 0 &&
+            cg.totalCards > 0 &&
             (cg.wrongCount > 0 || cg.unsureCount > 0 || cg.dueCount > 0)
         ),
     [classGroups]
@@ -218,17 +227,11 @@ export function StudentReviewClient(props: {
       };
     }
     return {
-      wrong: props.initialWrongCount ?? 0,
-      unsure: props.initialUnsureCount ?? 0,
-      due: props.initialDueCount ?? 0,
+      wrong: globalCounts.wrong,
+      unsure: globalCounts.unsure,
+      due: globalCounts.due,
     };
-  }, [
-    selectedExam,
-    selectedClass,
-    props.initialWrongCount,
-    props.initialUnsureCount,
-    props.initialDueCount,
-  ]);
+  }, [selectedExam, selectedClass, globalCounts]);
 
   const warnBlocked = useCallback(
     (label: string) => {
@@ -428,30 +431,50 @@ export function StudentReviewClient(props: {
         return;
       }
 
-      // Cập nhật số đếm câu sai/chưa chắc/đến hạn ngay trên giao diện lớp & bài
+      // Cập nhật số đếm câu sai/chưa chắc/đến hạn và tổng cần ôn ngay trên giao diện lớp & bài
       const targetExamId = current.examId || selectedExamId;
+      const wasActionable = Boolean(
+        data.wasWrong || data.wasUnsure || data.wasDue
+      );
+      const isStillActionable = !effectiveRemembered;
+      const deltaTotal =
+        wasActionable && !isStillActionable
+          ? -1
+          : !wasActionable && isStillActionable
+          ? 1
+          : 0;
+      const deltaWrong =
+        effectiveRemembered && data.wasWrong
+          ? -1
+          : !effectiveRemembered && !data.wasWrong
+          ? 1
+          : 0;
+      const deltaUnsure = effectiveRemembered && data.wasUnsure ? -1 : 0;
+      const deltaDue = data.wasDue ? -1 : 0;
+
+      const serverExactNeedReview =
+        typeof data?.bellSummary?.dueReviewCount === "number"
+          ? data.bellSummary.dueReviewCount
+          : null;
+
+      setGlobalCounts((prev) => ({
+        total:
+          serverExactNeedReview !== null
+            ? serverExactNeedReview
+            : Math.max(0, prev.total + deltaTotal),
+        wrong: Math.max(0, prev.wrong + deltaWrong),
+        unsure: Math.max(0, prev.unsure + deltaUnsure),
+        due: Math.max(0, prev.due + deltaDue),
+      }));
+
       if (targetExamId) {
-        const deltaWrong =
-          effectiveRemembered && data.wasWrong
-            ? -1
-            : !effectiveRemembered && !data.wasWrong
-            ? 1
-            : 0;
-        const deltaUnsure = effectiveRemembered && data.wasUnsure ? -1 : 0;
-        const deltaDue = data.wasDue ? -1 : 0;
-
-        setGlobalCounts((prev) => ({
-          wrong: Math.max(0, prev.wrong + deltaWrong),
-          unsure: Math.max(0, prev.unsure + deltaUnsure),
-          due: Math.max(0, prev.due + deltaDue),
-        }));
-
         setClassGroups((prev) =>
           prev.map((cg) => {
             const hasExam = cg.exams.some((ex) => ex.examId === targetExamId);
             if (!hasExam) return cg;
             return {
               ...cg,
+              totalCards: Math.max(0, cg.totalCards + deltaTotal),
               wrongCount: Math.max(0, cg.wrongCount + deltaWrong),
               unsureCount: Math.max(0, cg.unsureCount + deltaUnsure),
               dueCount: Math.max(0, cg.dueCount + deltaDue),
@@ -459,6 +482,7 @@ export function StudentReviewClient(props: {
                 ex.examId === targetExamId
                   ? {
                       ...ex,
+                      totalCards: Math.max(0, ex.totalCards + deltaTotal),
                       wrongCount: Math.max(0, ex.wrongCount + deltaWrong),
                       unsureCount: Math.max(0, ex.unsureCount + deltaUnsure),
                       dueCount: Math.max(0, ex.dueCount + deltaDue),
@@ -576,12 +600,21 @@ export function StudentReviewClient(props: {
         <section data-testid="review-class-list" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
             <div className="space-y-1">
-              <h2 className="text-sm font-bold text-slate-900">
-                Bước 1 · Chọn lớp học phần cần ôn ({visibleClassGroups.length} lớp)
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold text-slate-900">
+                  Bước 1 · Chọn lớp học phần cần ôn ({visibleClassGroups.length} lớp)
+                </h2>
+                <span
+                  data-testid="review-total-need-count"
+                  data-count={globalCounts.total}
+                  className="fbu-count-badge inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums"
+                >
+                  Tổng cần ôn: {globalCounts.total.toLocaleString("vi-VN")} câu
+                </span>
+              </div>
               <p className="text-xs text-slate-600">
-                Tổng kho cá nhân: <strong>{props.totalCardsCount}</strong> thẻ ·
-                Chỉ hiển thị các học phần còn câu cần ôn tập lại.
+                Tổng kho cá nhân: <strong>{props.totalCardsCount.toLocaleString("vi-VN")}</strong> thẻ ·
+                Chỉ hiển thị các học phần còn câu cần ôn tập lại (không cộng trùng lớp dùng chung đề).
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">

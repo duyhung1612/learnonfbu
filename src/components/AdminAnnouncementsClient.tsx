@@ -46,6 +46,7 @@ import {
 import { AnimatedModal } from "./MotionPrimitives";
 import { useToast } from "./ToastProvider";
 import type { SloganChangeEventDetail } from "./PersonalizedSloganBar";
+import { normalizeRoleTerminologyForDisplay } from "@/lib/role-terminology";
 
 interface ClassOption {
   id: string;
@@ -1036,10 +1037,10 @@ export function AdminAnnouncementsClient({
                         </div>
 
                         <h3 className="text-sm sm:text-base font-extrabold text-slate-900 break-words">
-                          {row.title}
+                          {normalizeRoleTerminologyForDisplay(row.title)}
                         </h3>
                         <p className="text-xs sm:text-[13px] text-slate-600 whitespace-pre-line break-words">
-                          {row.content}
+                          {normalizeRoleTerminologyForDisplay(row.content)}
                         </p>
 
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 pt-1">

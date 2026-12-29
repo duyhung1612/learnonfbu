@@ -643,10 +643,38 @@ function DonutBreakdownBody({
 
 export function TeacherDashboardCharts({
   data,
+  currentNewFeedbackCount,
 }: {
   data: TeacherDashboardAnalyticsData;
+  currentNewFeedbackCount?: number;
 }) {
   const { theme } = useColorTheme();
+  const [syncedNewFeedbackProp, setSyncedNewFeedbackProp] = useState<
+    number | undefined
+  >(currentNewFeedbackCount);
+  const [liveNewFeedbackCount, setLiveNewFeedbackCount] = useState<
+    number | undefined
+  >(currentNewFeedbackCount);
+
+  if (syncedNewFeedbackProp !== currentNewFeedbackCount) {
+    setSyncedNewFeedbackProp(currentNewFeedbackCount);
+    setLiveNewFeedbackCount(currentNewFeedbackCount);
+  }
+
+  useEffect(() => {
+    const onNotifUpdated = (event: Event) => {
+      const wc = (
+        event as CustomEvent<{ workCounts?: { newFeedback?: number } }>
+      )?.detail?.workCounts;
+      if (typeof wc?.newFeedback === "number") {
+        setLiveNewFeedbackCount(wc.newFeedback);
+      }
+    };
+    window.addEventListener("fbu-notifications-updated", onNotifUpdated);
+    return () => {
+      window.removeEventListener("fbu-notifications-updated", onNotifUpdated);
+    };
+  }, []);
   const isDarkTheme = theme === "DARK";
   const isEyeCareTheme = theme === "EYE_CARE";
   const chartColors = {
@@ -1543,12 +1571,20 @@ export function TeacherDashboardCharts({
 
         <AnalyticsCard
           title="Góp ý & Báo lỗi"
-          metric={`${feedbackBreakdown.total} góp ý`}
+          metric={
+            typeof liveNewFeedbackCount === "number"
+              ? `${liveNewFeedbackCount} chưa xử lý · ${feedbackBreakdown.total} trong kỳ`
+              : `${feedbackBreakdown.total} góp ý`
+          }
           range={feedbackRange}
           maxDateKey={effectiveTodayKey}
           delay={0.26}
-          footerHref="/teacher/feedback"
-          footerLabel="Duyệt góp ý"
+          footerHref="/teacher/feedback?status=NEW"
+          footerLabel={
+            typeof liveNewFeedbackCount === "number" && liveNewFeedbackCount > 0
+              ? `Duyệt góp ý (${liveNewFeedbackCount})`
+              : "Duyệt góp ý"
+          }
         >
           <DonutBreakdownBody
             mounted={mounted}

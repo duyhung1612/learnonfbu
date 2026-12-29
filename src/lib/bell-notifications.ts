@@ -261,7 +261,7 @@ export function buildBellActionItems(
     items.push({
       id: "student-due-review",
       kind: "DUE_REVIEW",
-      title: `Có ${c.dueReviewCount} thẻ ôn tập đến hạn hôm nay`,
+      title: `Có ${c.dueReviewCount} câu cần ôn tập (sai / chưa chắc / đến hạn)`,
       description: "Bấm để mở Ôn tập theo từng lớp và từng bài.",
       count: c.dueReviewCount,
       href: "/student/review",

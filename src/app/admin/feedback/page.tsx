@@ -7,7 +7,11 @@ import { buildBuyerNameEmailLookup } from "@/lib/batch-queries";
 import { extractEmailFromContact } from "@/lib/email-utils";
 import { normalizeUsername } from "@/lib/auth/password";
 import { parseBuyerContact } from "@/lib/class-materials";
-import { queryAdminWorkCounts } from "@/lib/layout-request-cache";
+import {
+  buildLiveBellSummaryFromWorkCounts,
+  queryAdminWorkCounts,
+} from "@/lib/layout-request-cache";
+import { BellSummarySync } from "@/components/BellSummarySync";
 import type { FeedbackItemRow } from "@/components/FeedbackManageClient";
 import {
   AdminMaterialOrderRow,
@@ -148,7 +152,12 @@ export default async function AdminFeedbackManagePage({
   const matchedUsers =
     studentOrFilters.length > 0
       ? await prisma.user.findMany({
-          where: { role: "STUDENT", isTestAccount: false, OR: studentOrFilters },
+          where: {
+            role: "STUDENT",
+            isTestAccount: false,
+            deletedAt: null,
+            OR: studentOrFilters,
+          },
           select: {
             id: true,
             username: true,
@@ -189,7 +198,7 @@ export default async function AdminFeedbackManagePage({
           where: {
             studentId: { in: directUserIds },
             approvalStatus: "APPROVED",
-            student: { isTestAccount: false },
+            student: { isTestAccount: false, deletedAt: null },
           },
           select: { studentId: true, classId: true },
         })
@@ -257,7 +266,9 @@ export default async function AdminFeedbackManagePage({
           username: fallbackMatchedStudent.username,
           fullName: fallbackMatchedStudent.fullName,
           status: fallbackMatchedStudent.status,
-          alreadyInClass: alreadyInOrderClasses(null, fallbackMatchedStudent),
+          // Đồng bộ 100% với getActionablePendingOrderCondSql & /teacher/classes:
+          // chỉ coi là đã vào lớp theo mã sinh viên/tài khoản gắn trực tiếp để số đếm đơn chờ duyệt khớp tuyệt đối
+          alreadyInClass: alreadyInOrderClasses(null, matchedByCode),
         }
       : null;
 
@@ -330,8 +341,13 @@ export default async function AdminFeedbackManagePage({
     exam: r.exam,
   }));
 
+  const bellSyncSummary = workCounts
+    ? buildLiveBellSummaryFromWorkCounts("ADMIN", workCounts)
+    : null;
+
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
+      <BellSummarySync summary={bellSyncSummary} />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-8 pb-28 sm:px-6 sm:pb-24 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold text-slate-900">
