@@ -128,11 +128,6 @@ export default async function StudentReviewPage({
     return agg;
   };
 
-  // Luôn đưa các lớp học sinh đang theo học vào danh sách lớp để không bị thiếu
-  for (const enr of enrolledRows) {
-    ensureClassAgg(enr.class);
-  }
-
   for (const card of allMetaCards) {
     totalCardsCount += 1;
     const isWrong = card.lastResultCorrect === false;
@@ -142,6 +137,9 @@ export default async function StudentReviewPage({
     if (isWrong) globalWrongCount += 1;
     if (isUnsure) globalUnsureCount += 1;
     if (isDue) globalDueCount += 1;
+
+    // Bỏ qua thẻ đã thuộc và chưa đến hạn (không cần ôn tập lại)
+    if (!isWrong && !isUnsure && !isDue) continue;
 
     const assignedClasses = card.exam.allowedClasses.map((ac) => ac.class);
     const enrolledMatched = assignedClasses.filter((c) =>
@@ -189,23 +187,35 @@ export default async function StudentReviewPage({
     }
   }
 
+  // Chỉ hiển thị các lớp và các bài thực sự có câu hỏi cần ôn tập lại (sai / chưa chắc / đến hạn)
   const classGroups: ReviewClassGroup[] = Array.from(classMap.values())
-    .filter((agg) => agg.cardIds.size > 0 || enrolledClassIdSet.has(agg.classId))
-    .map((agg) => ({
-      classId: agg.classId,
-      classCode: agg.classCode,
-      className: agg.className,
-      totalCards: agg.cardIds.size,
-      wrongCount: agg.wrongIds.size,
-      unsureCount: agg.unsureIds.size,
-      dueCount: agg.dueIds.size,
-      exams: Array.from(agg.exams.values()).sort(
-        (a, b) =>
-          b.wrongCount - a.wrongCount ||
-          b.dueCount - a.dueCount ||
-          a.title.localeCompare(b.title, "vi")
-      ),
-    }))
+    .map((agg) => {
+      const needReviewExams = Array.from(agg.exams.values())
+        .filter(
+          (ex) => ex.wrongCount > 0 || ex.unsureCount > 0 || ex.dueCount > 0
+        )
+        .sort(
+          (a, b) =>
+            b.wrongCount - a.wrongCount ||
+            b.dueCount - a.dueCount ||
+            a.title.localeCompare(b.title, "vi")
+        );
+      return {
+        classId: agg.classId,
+        classCode: agg.classCode,
+        className: agg.className,
+        totalCards: agg.cardIds.size,
+        wrongCount: agg.wrongIds.size,
+        unsureCount: agg.unsureIds.size,
+        dueCount: agg.dueIds.size,
+        exams: needReviewExams,
+      };
+    })
+    .filter(
+      (cg) =>
+        cg.exams.length > 0 &&
+        (cg.wrongCount > 0 || cg.unsureCount > 0 || cg.dueCount > 0)
+    )
     .sort((a, b) => {
       if (a.classId === OTHER_CLASS_BUCKET_ID) return 1;
       if (b.classId === OTHER_CLASS_BUCKET_ID) return -1;
@@ -329,7 +339,7 @@ export default async function StudentReviewPage({
   return (
     <>
       <div data-protected-print="true" className="flex-1 flex flex-col bg-slate-50">
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 pt-6 pb-24 sm:px-6 sm:py-8 space-y-6">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-24 sm:px-6 sm:py-8 space-y-6">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">
               Ôn câu sai &amp; Ôn tập theo lớp

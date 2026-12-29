@@ -128,6 +128,11 @@ export function StudentReviewClient(props: {
   const [classGroups, setClassGroups] = useState<ReviewClassGroup[]>(
     props.classGroups
   );
+  const [globalCounts, setGlobalCounts] = useState({
+    wrong: props.initialWrongCount ?? 0,
+    unsure: props.initialUnsureCount ?? 0,
+    due: props.initialDueCount ?? 0,
+  });
   const [selectedClassId, setSelectedClassId] = useState<string>(
     props.initialClassId || ""
   );
@@ -157,9 +162,29 @@ export function StudentReviewClient(props: {
   const correctStreakRef = useRef(0);
   const lastBlockToastAtRef = useRef(0);
 
+  const visibleClassGroups = useMemo(
+    () =>
+      classGroups
+        .map((cg) => ({
+          ...cg,
+          exams: cg.exams.filter(
+            (ex) => ex.wrongCount > 0 || ex.unsureCount > 0 || ex.dueCount > 0
+          ),
+        }))
+        .filter(
+          (cg) =>
+            cg.exams.length > 0 &&
+            (cg.wrongCount > 0 || cg.unsureCount > 0 || cg.dueCount > 0)
+        ),
+    [classGroups]
+  );
+
   const selectedClass = useMemo(
-    () => classGroups.find((c) => c.classId === selectedClassId) ?? null,
-    [classGroups, selectedClassId]
+    () =>
+      visibleClassGroups.find((c) => c.classId === selectedClassId) ??
+      classGroups.find((c) => c.classId === selectedClassId) ??
+      null,
+    [visibleClassGroups, classGroups, selectedClassId]
   );
 
   const selectedExam = useMemo(() => {
@@ -415,6 +440,12 @@ export function StudentReviewClient(props: {
         const deltaUnsure = effectiveRemembered && data.wasUnsure ? -1 : 0;
         const deltaDue = data.wasDue ? -1 : 0;
 
+        setGlobalCounts((prev) => ({
+          wrong: Math.max(0, prev.wrong + deltaWrong),
+          unsure: Math.max(0, prev.unsure + deltaUnsure),
+          due: Math.max(0, prev.due + deltaDue),
+        }));
+
         setClassGroups((prev) =>
           prev.map((cg) => {
             const hasExam = cg.exams.some((ex) => ex.examId === targetExamId);
@@ -546,40 +577,48 @@ export function StudentReviewClient(props: {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
             <div className="space-y-1">
               <h2 className="text-sm font-bold text-slate-900">
-                Bước 1 · Chọn lớp học phần cần ôn ({classGroups.length} lớp)
+                Bước 1 · Chọn lớp học phần cần ôn ({visibleClassGroups.length} lớp)
               </h2>
               <p className="text-xs text-slate-600">
                 Tổng kho cá nhân: <strong>{props.totalCardsCount}</strong> thẻ ·
-                Bấm vào lớp để xem danh sách bài và số câu sai từng bài.
+                Chỉ hiển thị các học phần còn câu cần ôn tập lại.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <CountStatPill
                 label="Câu sai"
-                count={classGroups.reduce((s, c) => s + c.wrongCount, 0)}
+                count={globalCounts.wrong}
                 tone="rose"
               />
               <CountStatPill
                 label="Chưa chắc"
-                count={classGroups.reduce((s, c) => s + c.unsureCount, 0)}
+                count={globalCounts.unsure}
                 tone="amber"
               />
               <CountStatPill
                 label="Đến hạn"
-                count={classGroups.reduce((s, c) => s + c.dueCount, 0)}
+                count={globalCounts.due}
                 tone="blue"
               />
             </div>
           </div>
 
-          {classGroups.length === 0 ? (
+          {visibleClassGroups.length === 0 ? (
             <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-xs space-y-3">
-              <BookOpenCheck className="mx-auto h-9 w-9 text-blue-600" />
+              {props.totalCardsCount > 0 ? (
+                <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-500" />
+              ) : (
+                <BookOpenCheck className="mx-auto h-9 w-9 text-blue-600" />
+              )}
               <h3 className="text-base font-bold text-slate-900">
-                Chưa có lớp hoặc thẻ ôn tập nào
+                {props.totalCardsCount > 0
+                  ? "Tuyệt vời! Bạn không còn câu hỏi nào cần ôn tập lại"
+                  : "Chưa có câu hỏi nào cần ôn tập"}
               </h3>
               <p className="mx-auto max-w-md text-xs leading-relaxed text-slate-600">
-                Hãy hoàn thành ít nhất 1 bài kiểm tra trong lớp học phần để hệ thống tự động tổng hợp câu sai, câu chưa chắc và thẻ đến hạn cho bạn.
+                {props.totalCardsCount > 0
+                  ? "Các lớp chưa có câu sai, câu chưa chắc hay thẻ đến hạn sẽ tự động ẩn đi cho gọn."
+                  : "Hãy hoàn thành ít nhất 1 bài kiểm tra trong lớp học phần để hệ thống tự động tổng hợp câu sai, câu chưa chắc và thẻ đến hạn cho bạn."}
               </p>
               <Link
                 href="/student"
@@ -589,8 +628,8 @@ export function StudentReviewClient(props: {
               </Link>
             </div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {classGroups.map((cls) => (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {visibleClassGroups.map((cls) => (
                 <button
                   key={cls.classId}
                   type="button"
@@ -611,7 +650,7 @@ export function StudentReviewClient(props: {
                           {cls.className}
                         </div>
                         <div className="mt-0.5 text-[11px] text-slate-500">
-                          {cls.exams.length} bài có thẻ ôn · {cls.totalCards} thẻ
+                          {cls.exams.length} bài cần ôn · {cls.totalCards} câu cần ôn
                         </div>
                       </div>
                     </div>
@@ -709,7 +748,7 @@ export function StudentReviewClient(props: {
               </p>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {selectedClass.exams.map((ex) => (
                 <button
                   key={ex.examId}
@@ -717,23 +756,26 @@ export function StudentReviewClient(props: {
                   data-testid={`review-exam-card-${ex.shareCode}`}
                   disabled={loadingBatch}
                   onClick={() => handleSelectExam(ex)}
-                  className="group flex w-full flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-xs transition hover:border-blue-300 hover:shadow-md active:scale-[0.995] disabled:opacity-60 sm:flex-row sm:items-center sm:justify-between"
+                  className="group flex h-full w-full flex-col justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-xs transition hover:border-blue-300 hover:shadow-md active:scale-[0.995] disabled:opacity-60"
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                      <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono font-semibold text-slate-700">
-                        {ex.shareCode}
-                      </span>
-                      <span>{ex.subject}</span>
-                      <span>·</span>
-                      <span>{ex.totalCards} thẻ</span>
+                  <div className="min-w-0 space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
+                        <span className="rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono font-semibold text-slate-700">
+                          {ex.shareCode}
+                        </span>
+                        <span>{ex.subject}</span>
+                        <span>·</span>
+                        <span>{ex.totalCards} câu cần ôn</span>
+                      </div>
+                      <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600" />
                     </div>
                     <div className="text-sm font-bold leading-snug text-slate-900 break-words group-hover:text-blue-700">
                       {ex.title}
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
                     <CountStatPill
                       label="Câu sai"
                       count={ex.wrongCount}
@@ -749,7 +791,6 @@ export function StudentReviewClient(props: {
                       count={ex.dueCount}
                       tone="blue"
                     />
-                    <ChevronRight className="hidden h-4 w-4 shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:text-blue-600 sm:block" />
                   </div>
                 </button>
               ))}
