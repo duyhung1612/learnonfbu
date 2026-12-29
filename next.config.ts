@@ -9,7 +9,7 @@ const PRISMA_UNUSED_TRACE_EXCLUDES = [
   "./scripts/**",
   "./security-audit/**",
   "./.uploads/**",
-  "./tmp/**",
+  "./backups/**",
   "./node_modules/@prisma/client/runtime/query_engine_bg.*",
   "./node_modules/@prisma/client/runtime/query_compiler_bg.*",
   "./node_modules/@prisma/client/runtime/binary.*",

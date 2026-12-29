@@ -11,10 +11,8 @@ import {
 } from "@/lib/storage";
 import {
   bindResolvedSlideImageAssets,
-  convertPptxBufferToDeck,
   type ExtractedSlideImage,
 } from "@/lib/learning-resources/pptx-converter";
-import { convertXlsxBufferToWorkbook } from "@/lib/learning-resources/xlsx-converter";
 import {
   MAX_LEARNING_RESOURCE_SIZE_BYTES,
   validateLearningResourceFilename,
@@ -341,6 +339,9 @@ export async function POST(request: Request) {
     let warnings: string[] = [];
 
     if (kind === "PPTX_LECTURE") {
+      const { convertPptxBufferToDeck } = await import(
+        "@/lib/learning-resources/pptx-converter"
+      );
       const converted = await convertPptxBufferToDeck(buffer);
       if (!converted.ok) {
         return NextResponse.json(
@@ -354,6 +355,9 @@ export async function POST(request: Request) {
       warnings = [...converted.deck.warnings];
       renderedContent = pptxDeck as unknown as Prisma.InputJsonValue;
     } else {
+      const { convertXlsxBufferToWorkbook } = await import(
+        "@/lib/learning-resources/xlsx-converter"
+      );
       const converted = await convertXlsxBufferToWorkbook(buffer);
       if (!converted.ok) {
         return NextResponse.json(
