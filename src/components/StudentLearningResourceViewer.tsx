@@ -876,6 +876,12 @@ export function StudentLearningResourceViewer({
                     }
 
                     if (blk.type === "image") {
+                      const imgSrc = blk.assetId
+                        ? `/api/learning-resources/${encodeURIComponent(
+                            resource.id
+                          )}/media/${encodeURIComponent(blk.assetId)}`
+                        : blk.dataUrl || "";
+                      if (!imgSrc) return null;
                       return (
                         <div
                           key={bIdx}
@@ -883,10 +889,11 @@ export function StudentLearningResourceViewer({
                         >
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={blk.dataUrl}
+                            src={imgSrc}
                             alt={blk.alt}
+                            loading="eager"
                             draggable={false}
-                            className="pointer-events-none max-h-[320px] w-auto rounded-lg object-contain"
+                            className="pointer-events-none max-h-[360px] w-auto rounded-lg object-contain"
                           />
                         </div>
                       );

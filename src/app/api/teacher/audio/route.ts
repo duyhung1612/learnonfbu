@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { guardApi } from "@/lib/auth/api-guard";
+import { prisma } from "@/lib/db/prisma";
+import { canUserManageClass } from "@/lib/class-service";
 import {
   hasValidAudioSignature,
   validateAudioMetadata,
@@ -9,6 +11,7 @@ import {
   hasStorageObjectPrefix,
   parseAndValidateStorageKey,
   saveUploadedAudioFile,
+  StorageUploadError,
 } from "@/lib/storage";
 import {
   burstRateLimitResponse,
@@ -34,6 +37,7 @@ export async function POST(request: Request) {
   try {
     const formData = await request.formData();
     const file = formData.get("file");
+    const rawClassId = String(formData.get("classId") || "").trim();
 
     if (!(file instanceof File)) {
       return NextResponse.json(
@@ -60,8 +64,25 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    let resolvedClassId: string | null = null;
+    let resolvedClassCode: string | null = null;
+    if (rawClassId) {
+      const cls = await prisma.class.findUnique({
+        where: { id: rawClassId },
+        select: { id: true, code: true, teacherId: true },
+      });
+      if (cls && canUserManageClass(guard.user, cls)) {
+        resolvedClassId = cls.id;
+        resolvedClassCode = cls.code;
+      }
+    }
+
     const audioFileKey = await saveUploadedAudioFile({
       scopeId: guard.user.id,
+      uploaderName: `${guard.user.username} (${guard.user.fullName})`,
+      classId: resolvedClassId,
+      classCode: resolvedClassCode,
       originalName: metaCheck.safeFileName,
       buffer,
       contentType: metaCheck.mime,
@@ -76,8 +97,20 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     console.error("Audio upload error:", err);
+    if (err instanceof StorageUploadError) {
+      return NextResponse.json(
+        { error: err.message, errorCode: err.code },
+        { status: err.statusCode && err.statusCode >= 400 ? err.statusCode : 502 }
+      );
+    }
+    const detail =
+      err instanceof Error && err.message ? err.message.slice(0, 180) : "";
     return NextResponse.json(
-      { error: "Không thể tải file nghe lên lúc này." },
+      {
+        error: detail
+          ? `Không thể tải file nghe lên Google Drive: ${detail}`
+          : "Không thể tải file nghe lên Google Drive lúc này.",
+      },
       { status: 500 }
     );
   }
@@ -88,7 +121,8 @@ export async function DELETE(request: Request) {
   if (!guard.ok) return guard.response;
 
   const body = await request.json().catch(() => null);
-  const key = typeof body?.audioFileKey === "string" ? body.audioFileKey.trim() : "";
+  const key =
+    typeof body?.audioFileKey === "string" ? body.audioFileKey.trim() : "";
   if (!key) {
     return NextResponse.json(
       { error: "Thiếu khóa file nghe cần xóa." },
@@ -102,20 +136,18 @@ export async function DELETE(request: Request) {
     );
   }
 
-  const { prisma } = await import("@/lib/db/prisma");
   const usedCount = await prisma.question.count({
     where: { audioFileKey: key },
   });
   if (usedCount > 0) {
     return NextResponse.json(
       {
-        error: `File nghe đang được gắn cho ${usedCount} câu hỏi trong hệ thống. Vui lòng gỡ khỏi câu hỏi hoặc xóa bài kiểm tra trước khi xóa file.`,
+        error: `File nghe đang được gắn cho ${usedCount} câu hỏi trong hệ thống. Vui lòng gỡ khỏi câu hỏi hoặc xóa bài kiểm tra trước khi gỡ file.`,
       },
       { status: 400 }
     );
   }
 
-  // Cho phép giảng viên xóa file draft của chính mình; file đã gắn vào DB có thể cập nhật trong đề
   if (
     guard.user.role !== "ADMIN" &&
     !hasStorageObjectPrefix(key, "audio", `${guard.user.id}/`)
@@ -129,7 +161,7 @@ export async function DELETE(request: Request) {
     });
     if (!ownedQuestion) {
       return NextResponse.json(
-        { error: "Bạn không có quyền xóa file nghe này." },
+        { error: "Bạn không có quyền gỡ file nghe này." },
         { status: 403 }
       );
     }

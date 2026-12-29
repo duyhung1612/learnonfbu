@@ -27,6 +27,7 @@ export function buildContentSecurityPolicy(options?: {
     "'self'",
     "blob:",
     "https://challenges.cloudflare.com",
+    "https://www.googleapis.com",
     ...(supabaseOrigin ? [supabaseOrigin] : []),
   ].join(" ");
 

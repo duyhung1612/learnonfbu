@@ -25,7 +25,10 @@ export type RenderedSlideBlock =
     }
   | {
       type: "image";
-      dataUrl: string;
+      /** ID bản ghi ảnh nội bộ (lưu file ảnh thật trên Google Drive, không nhúng base64 lớn vào DB) */
+      assetId?: string;
+      /** Chỉ dùng cho ảnh rất nhỏ (<= 4 KB) hoặc bản cũ trước khi chuyển sang Drive */
+      dataUrl?: string;
       alt: string;
     }
   | {
@@ -98,8 +101,11 @@ export const MAX_PPTX_SLIDES = 150;
 export const MAX_XLSX_SHEETS = 30;
 export const MAX_XLSX_ROWS_PER_SHEET = 500;
 export const MAX_XLSX_COLS_PER_SHEET = 40;
-export const MAX_INLINE_IMAGE_BYTES = 350 * 1024; // 350 KB mỗi ảnh
-export const MAX_TOTAL_INLINE_IMAGES_BYTES = 2.5 * 1024 * 1024; // 2.5 MB tổng ảnh inline
+export const MAX_INLINE_IMAGE_BYTES = 4 * 1024; // Chỉ giữ inline cho icon siêu nhỏ <= 4 KB
+export const MAX_TOTAL_INLINE_IMAGES_BYTES = 32 * 1024; // Trần tổng inline <= 32 KB/bài để không phình Database
+export const MAX_EXTERNAL_SLIDE_IMAGE_BYTES = 2 * 1024 * 1024; // Ảnh slide lưu trên Google Drive tối đa 2 MB/ảnh
+export const MAX_EXTERNAL_SLIDE_IMAGES_PER_DECK = 30; // Tối đa 30 ảnh duy nhất sau khử trùng SHA-256
+export const MAX_TOTAL_EXTERNAL_SLIDE_IMAGES_BYTES = 15 * 1024 * 1024; // Tổng dung lượng ảnh slide tối đa 15 MB/bài
 
 export function getLearningResourceKindLabel(kind: LearningResourceKindValue): string {
   return kind === "PPTX_LECTURE" ? "Bài giảng PowerPoint" : "Bài thực hành Excel";

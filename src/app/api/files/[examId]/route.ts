@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageExam } from "@/lib/exam-access";
-import { readUploadedSourceFile } from "@/lib/storage";
+import { readUploadedSourceFile, StorageUploadError } from "@/lib/storage";
 
 export async function GET(
   _request: Request,
@@ -51,6 +51,12 @@ export async function GET(
     });
   } catch (err) {
     console.error("Download source file error:", err);
+    if (err instanceof StorageUploadError) {
+      return NextResponse.json(
+        { error: err.message, errorCode: err.code },
+        { status: err.statusCode && err.statusCode >= 400 ? err.statusCode : 502 }
+      );
+    }
     return NextResponse.json(
       { error: "Không thể đọc lại file tài liệu gốc." },
       { status: 404 }

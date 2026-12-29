@@ -291,6 +291,7 @@ model User {
   createdLearningResources LearningResource[]      @relation("LearningResourceCreator")
   learningResourceViews    LearningResourceView[]
   examUploadDrafts         ExamUploadDraft[]       @relation("TeacherExamUploadDrafts")
+  uploadedDriveFiles       DriveFileRecord[]       @relation("DriveFileUploader")
 
   @@index([role, status, isTestAccount])
   @@index([role, status, lastActiveAt])
@@ -331,6 +332,7 @@ model Class {
   supportMessages    SupportMessage[]
   targetAnnouncements Announcement[]      @relation("AnnouncementTargetClass")
   learningResources  LearningResource[]
+  driveFiles         DriveFileRecord[]
 
   @@index([teacherId])
 }
@@ -1336,4 +1338,40 @@ model ExamUploadDraft {
 
   @@index([teacherId, updatedAt])
   @@index([publishedExamId])
+}
+
+model DriveFileRecord {
+  id               String   @id @default(cuid())
+  fileName         String
+  fileCategory     String
+  mimeType         String?
+  fileSize         Int
+  classId          String?
+  classCode        String?
+  uploadedById     String?
+  uploadedByName   String?
+  uploadedAt       DateTime @default(now())
+  storageProvider  String   @default("GOOGLE_DRIVE")
+  driveFileId      String   @unique
+  driveFolderId    String?
+  driveFolderPath  String
+  storageKey       String   @unique
+  partition        String
+  ownerScope       String?
+  contentSha256    String?
+  processingStatus String   @default("READY")
+  processingError  String?
+  entityType       String?
+  entityId         String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  class      Class? @relation(fields: [classId], references: [id], onDelete: SetNull)
+  uploadedBy User?  @relation("DriveFileUploader", fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([classId, fileCategory])
+  @@index([uploadedById, uploadedAt])
+  @@index([entityType, entityId])
+  @@index([contentSha256, uploadedById, fileCategory])
+  @@index([partition, ownerScope])
 }

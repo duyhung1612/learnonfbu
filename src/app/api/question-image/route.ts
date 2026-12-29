@@ -8,6 +8,7 @@ import {
   hasStorageObjectPrefix,
   parseAndValidateStorageKey,
   readUploadedSourceFile,
+  StorageUploadError,
 } from "@/lib/storage";
 
 function guessImageContentType(
@@ -328,6 +329,12 @@ export async function GET(request: Request) {
     });
   } catch (err) {
     console.error("Stream question image error:", err);
+    if (err instanceof StorageUploadError) {
+      return NextResponse.json(
+        { error: err.message, errorCode: err.code },
+        { status: err.statusCode && err.statusCode >= 400 ? err.statusCode : 502 }
+      );
+    }
     return NextResponse.json(
       { error: "Không thể đọc dữ liệu ảnh câu hỏi." },
       { status: 404 }

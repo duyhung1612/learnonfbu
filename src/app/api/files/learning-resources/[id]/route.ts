@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { guardApi } from "@/lib/auth/api-guard";
 import { canTeacherManageLearningResource } from "@/lib/learning-resources/access";
-import { readUploadedSourceFile } from "@/lib/storage";
+import { readUploadedSourceFile, StorageUploadError } from "@/lib/storage";
 
 export async function GET(
   _request: Request,
@@ -39,6 +39,12 @@ export async function GET(
     });
   } catch (err) {
     console.error("Download learning resource error:", err);
+    if (err instanceof StorageUploadError) {
+      return NextResponse.json(
+        { error: err.message, errorCode: err.code },
+        { status: err.statusCode && err.statusCode >= 400 ? err.statusCode : 502 }
+      );
+    }
     return NextResponse.json(
       { error: "Không thể đọc lại file gốc trên kho lưu trữ." },
       { status: 404 }

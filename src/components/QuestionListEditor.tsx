@@ -686,8 +686,13 @@ export function QuestionListEditor(props: {
         body: JSON.stringify({ fileName: file.name, fileSize: file.size }),
       });
       const initData = await parseJsonSafely<{
-        mode?: "supabase-signed" | "server";
+        mode?: "google-drive-resumable" | "supabase-signed" | "server";
+        uploadUrl?: string;
         signedUrl?: string;
+        driveFolderId?: string;
+        driveFolderPath?: string;
+        classId?: string | null;
+        classCode?: string | null;
         audioFileKey?: string;
         audioFileName?: string;
         audioMimeType?: string;
@@ -697,6 +702,51 @@ export function QuestionListEditor(props: {
       if (!initRes.ok) {
         showToast(initData?.error || fallbackError, "err");
         return null;
+      }
+
+      if (initData?.mode === "google-drive-resumable" && initData.uploadUrl) {
+        const putRes = await fetch(initData.uploadUrl, {
+          method: "PUT",
+          headers: {
+            "Content-Type": initData.audioMimeType || "audio/mpeg",
+          },
+          body: file,
+        });
+        const putData = await parseJsonSafely<{ id?: string; error?: { message?: string } }>(
+          putRes
+        );
+        if (!putRes.ok || !putData?.id) {
+          const detail = putData?.error?.message
+            ? ` (${putData.error.message})`
+            : ` (HTTP ${putRes.status})`;
+          showToast(
+            `Không thể đẩy file nghe lớn lên Google Drive${detail}. Vui lòng thử lại.`,
+            "err"
+          );
+          return null;
+        }
+
+        const confirmRes = await fetch("/api/teacher/audio/signed", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            driveFileId: putData.id,
+            driveFolderId: initData.driveFolderId || null,
+            driveFolderPath: initData.driveFolderPath || null,
+            classId: initData.classId || null,
+            classCode: initData.classCode || null,
+            fileName: file.name,
+          }),
+        });
+        const confirmData = await parseJsonSafely<
+          ListeningAudioRef & { error?: string }
+        >(confirmRes);
+        if (!confirmRes.ok || !confirmData?.audioFileKey) {
+          showToast(confirmData?.error || fallbackError, "err");
+          return null;
+        }
+        sessionUploadedAudioKeysRef.current.add(confirmData.audioFileKey);
+        return confirmData;
       }
 
       if (initData?.mode === "supabase-signed" && initData.signedUrl && initData.audioFileKey) {

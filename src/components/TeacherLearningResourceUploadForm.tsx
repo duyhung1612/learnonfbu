@@ -162,7 +162,15 @@ export function TeacherLearningResourceUploadForm({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const msg = data?.error || "Không thể tải lên và chuyển đổi file.";
+        const msg =
+          data?.error ||
+          (res.status === 413
+            ? "Dung lượng file vượt quá giới hạn truyền tải một lượt của máy chủ (HTTP 413). Vui lòng giảm dung lượng ảnh trong file hoặc tách thành phần nhỏ hơn."
+            : res.status === 403
+            ? "Bạn không có quyền đăng tải tài liệu vào lớp học phần này (HTTP 403)."
+            : res.status === 401
+            ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại (HTTP 401)."
+            : `Lỗi máy chủ khi xử lý file (HTTP ${res.status}). Vui lòng thử lại hoặc báo quản trị viên.`);
         setSubmitError(msg);
         showToast(msg, "err", "Tải lên thất bại");
         return;

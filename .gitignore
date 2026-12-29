@@ -21,6 +21,7 @@
 # local uploads & temp data
 /.uploads/
 /tmp/
+/backups/
 
 # misc
 .DS_Store

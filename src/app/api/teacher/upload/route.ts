@@ -1,6 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { guardApi } from "@/lib/auth/api-guard";
 import { prisma } from "@/lib/db/prisma";
+import { canUserManageClass } from "@/lib/class-service";
 import { getAppSettings, getStartOfTodayVietnamUtc } from "@/lib/app-settings";
 import {
   detectSupportedExtension,
@@ -9,7 +10,8 @@ import {
   validateExamFileMagicBytes,
 } from "@/lib/parsers";
 import {
-  computeSourceObjectKeyCandidates,
+  computeBufferSha256,
+  findReusableDriveSourceRecord,
   saveUploadedSourceFile,
   StorageUploadError,
 } from "@/lib/storage";
@@ -63,11 +65,19 @@ export async function POST(request: Request) {
     const formData = await request.formData();
     const file = formData.get("file");
     const rawMode = formData.get("mode");
+    const rawClassId = String(formData.get("classId") || "").trim();
     const mode = rawMode === "extract" ? "extract" : "full";
 
     if (!(file instanceof File)) {
       return NextResponse.json(
         { error: "Vui lòng chọn file đề kiểm tra để tải lên." },
+        { status: 400 }
+      );
+    }
+
+    if (file.size === 0) {
+      return NextResponse.json(
+        { error: "File đề kiểm tra bị rỗng (0 byte)." },
         { status: 400 }
       );
     }
@@ -157,6 +167,30 @@ export async function POST(request: Request) {
       }
     }
 
+    // Xác định lớp để phân loại ngay vào Learn on FBU/Word/[Mã lớp] hoặc Learn on FBU/PDF/[Mã lớp]
+    let resolvedClassId: string | null = null;
+    let resolvedClassCode: string | null = null;
+    if (rawClassId) {
+      const cls = await prisma.class.findUnique({
+        where: { id: rawClassId },
+        select: { id: true, code: true, teacherId: true },
+      });
+      if (cls && canUserManageClass(guard.user, cls)) {
+        resolvedClassId = cls.id;
+        resolvedClassCode = cls.code;
+      }
+    } else if (guard.user.role === "TEACHER") {
+      const ownedClasses = await prisma.class.findMany({
+        where: { teacherId: guard.user.id },
+        select: { id: true, code: true },
+        take: 2,
+      });
+      if (ownedClasses.length === 1) {
+        resolvedClassId = ownedClasses[0].id;
+        resolvedClassCode = ownedClasses[0].code;
+      }
+    }
+
     const parseResult = await parseUploadedExamFile({
       filename: file.name,
       buffer,
@@ -176,25 +210,25 @@ export async function POST(request: Request) {
 
     let sourceFileKey: string | null = null;
     let storageWarning: string | null = null;
-    const candidates = computeSourceObjectKeyCandidates({
-      ownerId: guard.user.id,
-      ext,
-      buffer,
-    });
-    const existingSource = await prisma.exam.findFirst({
-      where: {
-        creatorId: guard.user.id,
-        sourceFileKey: { in: candidates.candidateKeys },
-      },
-      select: { sourceFileKey: true },
-    });
+    const fileCategory = ext === "pdf" ? "PDF" : "Word";
+    const sha256 = computeBufferSha256(buffer);
 
-    if (existingSource?.sourceFileKey) {
-      sourceFileKey = existingSource.sourceFileKey;
+    const existingDriveRecord = await findReusableDriveSourceRecord({
+      uploadedById: guard.user.id,
+      contentSha256: sha256,
+      fileCategory,
+      classCode: resolvedClassCode,
+    }).catch(() => null);
+
+    if (existingDriveRecord?.storageKey) {
+      sourceFileKey = existingDriveRecord.storageKey;
     } else {
       try {
         const saved = await saveUploadedSourceFile({
           ownerId: guard.user.id,
+          ownerName: `${guard.user.username} (${guard.user.fullName})`,
+          classId: resolvedClassId,
+          classCode: resolvedClassCode,
           originalName: file.name,
           ext,
           buffer,
@@ -205,20 +239,16 @@ export async function POST(request: Request) {
           await sweepExpiredDraftFilesThrottled().catch(() => {});
         });
       } catch (storageErr) {
-        const statusCode =
-          storageErr instanceof StorageUploadError
-            ? storageErr.statusCode
-            : undefined;
-        const errText =
-          storageErr instanceof Error ? storageErr.message : "";
-        console.error("Teacher upload storage error:", storageErr);
-        const isStorageQuota = /exceed_storage_size_quota/i.test(errText);
-        storageWarning =
-          statusCode === 402
-            ? isStorageQuota
-              ? "Đã đọc câu hỏi thành công, nhưng Supabase Storage đang báo vượt hạn mức dung lượng (HTTP 402 — exceed_storage_size_quota). Bạn vẫn có thể duyệt, chuẩn hóa AI và xuất bản bài kiểm tra; riêng file gốc tạm chưa lưu được để tải lại sau này."
-              : "Đã đọc câu hỏi thành công, nhưng kho lưu trữ file gốc (Supabase Storage) đang tạm bị giới hạn HTTP 402 (cần quản trị viên kiểm tra hạn mức/gói Supabase). Bạn vẫn có thể duyệt, chuẩn hóa AI và xuất bản bài kiểm tra; riêng nút tải lại file gốc sẽ tạm không khả dụng."
-            : "Đã đọc câu hỏi thành công, nhưng tạm thời chưa lưu được bản sao file gốc lên Cloud Storage. Bạn vẫn có thể duyệt, chuẩn hóa AI và xuất bản bài kiểm tra; riêng nút tải lại file gốc sẽ tạm không khả dụng.";
+        console.error("Teacher upload Drive storage error:", storageErr);
+        if (storageErr instanceof StorageUploadError) {
+          storageWarning = `Đã đọc câu hỏi thành công, nhưng chưa lưu được file gốc lên Google Drive: ${storageErr.message} Bạn vẫn có thể tiếp tục chuẩn hóa và xuất bản bài kiểm tra.`;
+        } else {
+          const detail =
+            storageErr instanceof Error && storageErr.message
+              ? storageErr.message.slice(0, 180)
+              : "Không rõ nguyên nhân";
+          storageWarning = `Đã đọc câu hỏi thành công, nhưng lỗi khi lưu file gốc lên Google Drive: ${detail}. Bạn vẫn có thể duyệt và xuất bản bài kiểm tra.`;
+        }
       }
     }
 
@@ -247,8 +277,12 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     console.error("Teacher upload parse error:", err);
+    const detail =
+      err instanceof Error && err.message
+        ? err.message.slice(0, 180)
+        : "Không rõ chi tiết lỗi";
     return NextResponse.json(
-      { error: "Đã xảy ra lỗi khi đọc file tài liệu. Vui lòng thử lại." },
+      { error: `Lỗi khi đọc và xử lý file tài liệu: ${detail}` },
       { status: 500 }
     );
   }

@@ -12,6 +12,7 @@ import { buildQuestionCreateData, questionInputSchema, resolveValidatedSections,
 import { ChoiceLabel, MAX_QUESTIONS_PER_FILE, validateParsedQuestion } from "@/lib/parsers/types";
 import { sanitizeExamCoverInput } from "@/lib/exam-cover";
 import { verifyTeacherExamAssetKeys } from "@/lib/exam-assets";
+import { assignDriveAssetsToClass } from "@/lib/storage";
 import { resolveDefaultExamModes } from "@/lib/exam-meta";
 
 const createExamSchema = z
@@ -463,6 +464,19 @@ export async function POST(request: Request) {
         },
       });
     }, { maxWait: 10_000, timeout: 20_000 });
+
+    if (targetClasses.length > 0) {
+      await assignDriveAssetsToClass({
+        storageKeys: [
+          d.sourceFileKey,
+          ...d.questions.map((q) => q.audioFileKey),
+          ...d.questions.map((q) => q.imageFileKey),
+        ],
+        classId: targetClasses[0].id,
+        classCode: targetClasses[0].code,
+        entityId: exam.id,
+      }).catch((err) => console.error("Assign exam Drive assets error:", err));
+    }
 
   if (d.status !== "DRAFT") {
     revalidateCacheTagsNow(

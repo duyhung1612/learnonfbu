@@ -1,10 +1,14 @@
+import crypto from "crypto";
 import path from "path";
 import { XMLParser } from "fast-xml-parser";
 import { validateZipBufferSafety } from "@/lib/parsers/zip-safety";
 import { isZipMagicBytes } from "@/lib/parsers/file-signatures";
 import {
+  MAX_EXTERNAL_SLIDE_IMAGE_BYTES,
+  MAX_EXTERNAL_SLIDE_IMAGES_PER_DECK,
   MAX_INLINE_IMAGE_BYTES,
   MAX_PPTX_SLIDES,
+  MAX_TOTAL_EXTERNAL_SLIDE_IMAGES_BYTES,
   MAX_TOTAL_INLINE_IMAGES_BYTES,
   type RenderedSlide,
   type RenderedSlideBlock,
@@ -51,16 +55,20 @@ function resolveZipTargetPath(baseDir: string, target: string): string {
   return path.posix.normalize(`${baseDir}/${cleanTarget}`);
 }
 
-function getMimeTypeForMedia(filePath: string): string | null {
+function getMediaInfo(filePath: string): { mime: string; ext: string } | null {
   const lower = filePath.toLowerCase();
-  if (lower.endsWith(".png")) return "image/png";
-  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
-  if (lower.endsWith(".gif")) return "image/gif";
-  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".png")) return { mime: "image/png", ext: "png" };
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+    return { mime: "image/jpeg", ext: "jpg" };
+  }
+  if (lower.endsWith(".gif")) return { mime: "image/gif", ext: "gif" };
+  if (lower.endsWith(".webp")) return { mime: "image/webp", ext: "webp" };
   return null;
 }
 
-function parseRelsMap(relsXml: string | null | undefined): Map<string, { type: string; target: string }> {
+function parseRelsMap(
+  relsXml: string | null | undefined
+): Map<string, { type: string; target: string }> {
   const map = new Map<string, { type: string; target: string }>();
   if (!relsXml) return map;
   try {
@@ -101,7 +109,13 @@ function parseParagraphsFromTxBody(
         : undefined;
     const algnRaw = String(pPr?.["@_algn"] || "");
     const align: "l" | "c" | "r" | undefined =
-      algnRaw === "ctr" ? "c" : algnRaw === "r" ? "r" : algnRaw === "l" ? "l" : undefined;
+      algnRaw === "ctr"
+        ? "c"
+        : algnRaw === "r"
+        ? "r"
+        : algnRaw === "l"
+        ? "l"
+        : undefined;
 
     const runs: SlideTextRun[] = [];
     for (const rRaw of toArray(p["a:r"])) {
@@ -160,6 +174,17 @@ function extractSlideBgHex(sld: Record<string, unknown>): string | null {
   return normalizeSafeHexColor(srgb?.["@_val"]);
 }
 
+export interface ExtractedSlideImage {
+  placeholderId: string;
+  sha256: string;
+  buffer: Buffer;
+  mimeType: string;
+  ext: string;
+  firstSlideNumber: number;
+  imageIndex: number;
+  alt: string;
+}
+
 interface PositionedBlock {
   x: number;
   y: number;
@@ -169,12 +194,19 @@ interface PositionedBlock {
 
 async function collectSlideVisualBlocks(params: {
   node: unknown;
+  slideNumber: number;
   out: PositionedBlock[];
   counter: { idx: number };
   slideRels: Map<string, { type: string; target: string }>;
   slideBaseDir: string;
   readZipBuffer: (zipPath: string) => Promise<Buffer | null>;
-  imageBudget: { usedBytes: number; skippedCount: number };
+  imageBudget: {
+    inlineUsedBytes: number;
+    externalUsedBytes: number;
+    skippedCount: number;
+    externalBySha: Map<string, ExtractedSlideImage>;
+    extractedImages: ExtractedSlideImage[];
+  };
 }) {
   if (!params.node || typeof params.node !== "object") return;
   const obj = params.node as Record<string, unknown>;
@@ -187,7 +219,6 @@ async function collectSlideVisualBlocks(params: {
     const ph = nvPr?.["p:ph"] as Record<string, unknown> | undefined;
     const phType = String(ph?.["@_type"] || "");
 
-    // Bỏ qua placeholder số trang / chân trang tự động nhỏ lẻ
     if (phType === "sldNum" || phType === "dt") continue;
 
     const spPr = sp["p:spPr"] as Record<string, unknown> | undefined;
@@ -233,7 +264,9 @@ async function collectSlideVisualBlocks(params: {
       const cells: string[] = [];
       for (const tcRaw of toArray((trRaw as Record<string, unknown>)["a:tc"])) {
         if (!tcRaw || typeof tcRaw !== "object") continue;
-        cells.push(extractPlainTextFromTxBody((tcRaw as Record<string, unknown>)["a:txBody"]));
+        cells.push(
+          extractPlainTextFromTxBody((tcRaw as Record<string, unknown>)["a:txBody"])
+        );
       }
       if (cells.length > 0) rows.push(cells);
     }
@@ -264,8 +297,8 @@ async function collectSlideVisualBlocks(params: {
     const rel = params.slideRels.get(embedId);
     if (!rel) continue;
     const mediaPath = resolveZipTargetPath(params.slideBaseDir, rel.target);
-    const mime = getMimeTypeForMedia(mediaPath);
-    if (!mime) {
+    const mediaInfo = getMediaInfo(mediaPath);
+    if (!mediaInfo) {
       params.imageBudget.skippedCount += 1;
       continue;
     }
@@ -273,9 +306,55 @@ async function collectSlideVisualBlocks(params: {
     const mediaBuf = await params.readZipBuffer(mediaPath);
     if (!mediaBuf || mediaBuf.length === 0) continue;
 
+    const nvPicPr = pic["p:nvPicPr"] as Record<string, unknown> | undefined;
+    const cNvPr = nvPicPr?.["p:cNvPr"] as Record<string, unknown> | undefined;
+    const alt = String(
+      cNvPr?.["@_descr"] || cNvPr?.["@_name"] || "Hình minh họa slide"
+    ).slice(0, 120);
+
+    // Chỉ giữ inline base64 cho icon cực nhỏ <= 4 KB (tổng <= 32 KB/bài) để không làm phình Database
     if (
-      mediaBuf.length > MAX_INLINE_IMAGE_BYTES ||
-      params.imageBudget.usedBytes + mediaBuf.length > MAX_TOTAL_INLINE_IMAGES_BYTES
+      mediaBuf.length <= MAX_INLINE_IMAGE_BYTES &&
+      params.imageBudget.inlineUsedBytes + mediaBuf.length <=
+        MAX_TOTAL_INLINE_IMAGES_BYTES
+    ) {
+      params.imageBudget.inlineUsedBytes += mediaBuf.length;
+      params.out.push({
+        x,
+        y,
+        order: params.counter.idx++,
+        block: {
+          type: "image",
+          dataUrl: `data:${mediaInfo.mime};base64,${mediaBuf.toString("base64")}`,
+          alt,
+        },
+      });
+      continue;
+    }
+
+    // Mọi ảnh > 4 KB tách riêng ra lưu lên Google Drive (Learn on FBU/Ảnh/[Mã lớp]/), khử trùng SHA-256
+    const sha256 = crypto.createHash("sha256").update(mediaBuf).digest("hex");
+    const existing = params.imageBudget.externalBySha.get(sha256);
+    if (existing) {
+      params.out.push({
+        x,
+        y,
+        order: params.counter.idx++,
+        block: {
+          type: "image",
+          assetId: existing.placeholderId,
+          alt,
+        },
+      });
+      continue;
+    }
+
+    if (
+      mediaBuf.length > MAX_EXTERNAL_SLIDE_IMAGE_BYTES ||
+      params.imageBudget.extractedImages.length >=
+        MAX_EXTERNAL_SLIDE_IMAGES_PER_DECK ||
+      params.imageBudget.externalUsedBytes + mediaBuf.length >
+        MAX_TOTAL_EXTERNAL_SLIDE_IMAGES_BYTES
     ) {
       params.imageBudget.skippedCount += 1;
       params.out.push({
@@ -284,25 +363,37 @@ async function collectSlideVisualBlocks(params: {
         order: params.counter.idx++,
         block: {
           type: "notice",
-          message: "Hình minh họa dung lượng lớn đã được lược bỏ để slide tải nhanh trên web.",
+          message:
+            "Hình minh họa dung lượng rất lớn (> 2 MB) đã được lược bỏ để slide tải nhanh trên web.",
         },
       });
       continue;
     }
 
-    const nvPicPr = pic["p:nvPicPr"] as Record<string, unknown> | undefined;
-    const cNvPr = nvPicPr?.["p:cNvPr"] as Record<string, unknown> | undefined;
-    const alt = String(cNvPr?.["@_descr"] || cNvPr?.["@_name"] || "Hình minh họa slide");
+    const imageIndex = params.imageBudget.extractedImages.length + 1;
+    const placeholderId = `__pending_slide_img_${imageIndex}__`;
+    const extracted: ExtractedSlideImage = {
+      placeholderId,
+      sha256,
+      buffer: mediaBuf,
+      mimeType: mediaInfo.mime,
+      ext: mediaInfo.ext,
+      firstSlideNumber: params.slideNumber,
+      imageIndex,
+      alt,
+    };
+    params.imageBudget.externalBySha.set(sha256, extracted);
+    params.imageBudget.extractedImages.push(extracted);
+    params.imageBudget.externalUsedBytes += mediaBuf.length;
 
-    params.imageBudget.usedBytes += mediaBuf.length;
     params.out.push({
       x,
       y,
       order: params.counter.idx++,
       block: {
         type: "image",
-        dataUrl: `data:${mime};base64,${mediaBuf.toString("base64")}`,
-        alt: alt.slice(0, 120),
+        assetId: placeholderId,
+        alt,
       },
     });
   }
@@ -315,14 +406,54 @@ async function collectSlideVisualBlocks(params: {
   }
 }
 
+/**
+ * Thay thế các `placeholderId` ảnh slide bằng `assetId` thật sau khi đã tải ảnh lên Google Drive.
+ * Nếu ảnh nào tải thất bại (không có trong `resolvedMap`), tự chuyển sang thông báo nhẹ thay vì vỡ ảnh.
+ */
+export function bindResolvedSlideImageAssets(
+  deck: RenderedSlideDeck,
+  resolvedMap: ReadonlyMap<string, string>
+): RenderedSlideDeck {
+  return {
+    ...deck,
+    slides: deck.slides.map((slide) => ({
+      ...slide,
+      blocks: slide.blocks.map((blk) => {
+        if (blk.type !== "image" || !blk.assetId) return blk;
+        if (!blk.assetId.startsWith("__pending_slide_img_")) return blk;
+        const realAssetId = resolvedMap.get(blk.assetId);
+        if (realAssetId) {
+          return {
+            type: "image" as const,
+            assetId: realAssetId,
+            alt: blk.alt,
+          };
+        }
+        return {
+          type: "notice" as const,
+          message:
+            "Hình minh họa slide tạm chưa hiển thị được (giảng viên vẫn tải được file gốc đầy đủ).",
+        };
+      }),
+    })),
+  };
+}
+
 export async function convertPptxBufferToDeck(
   buffer: Buffer
-): Promise<{ ok: true; deck: RenderedSlideDeck } | { ok: false; error: string }> {
+): Promise<
+  | {
+      ok: true;
+      deck: RenderedSlideDeck;
+      extractedImages: ExtractedSlideImage[];
+    }
+  | { ok: false; error: string }
+> {
   if (!isZipMagicBytes(buffer)) {
     return {
       ok: false,
       error:
-        'Nội dung tệp không phải file PowerPoint (.pptx) hợp lệ. Nếu là file .ppt cũ, vui lòng lưu lại thành .pptx.',
+        "Nội dung tệp không phải file PowerPoint (.pptx) hợp lệ. Nếu là file .ppt cũ, vui lòng mở bằng PowerPoint và lưu lại thành .pptx.",
     };
   }
 
@@ -355,7 +486,9 @@ export async function convertPptxBufferToDeck(
       aspectRatio = "4:3";
     }
 
-    const presRelsXml = await zip.file("ppt/_rels/presentation.xml.rels")?.async("string");
+    const presRelsXml = await zip
+      .file("ppt/_rels/presentation.xml.rels")
+      ?.async("string");
     const presRels = parseRelsMap(presRelsXml);
     const sldIdLst = pres?.["p:sldIdLst"] as Record<string, unknown> | undefined;
     for (const item of toArray(sldIdLst?.["p:sldId"])) {
@@ -397,7 +530,13 @@ export async function convertPptxBufferToDeck(
     };
   }
 
-  const imageBudget = { usedBytes: 0, skippedCount: 0 };
+  const imageBudget = {
+    inlineUsedBytes: 0,
+    externalUsedBytes: 0,
+    skippedCount: 0,
+    externalBySha: new Map<string, ExtractedSlideImage>(),
+    extractedImages: [] as ExtractedSlideImage[],
+  };
   const slides: RenderedSlide[] = [];
 
   for (let i = 0; i < orderedSlidePaths.length; i++) {
@@ -424,6 +563,7 @@ export async function convertPptxBufferToDeck(
     const positioned: PositionedBlock[] = [];
     await collectSlideVisualBlocks({
       node: spTree,
+      slideNumber: i + 1,
       out: positioned,
       counter: { idx: 0 },
       slideRels,
@@ -457,18 +597,18 @@ export async function convertPptxBufferToDeck(
     if (!title) {
       const firstText = blocks.find((b) => b.type === "text");
       if (firstText && firstText.type === "text") {
-        title = firstText.paragraphs[0]?.runs
-          .map((r) => r.text)
-          .join("")
-          .trim()
-          .slice(0, 90) || "";
+        title =
+          firstText.paragraphs[0]?.runs
+            .map((r) => r.text)
+            .join("")
+            .trim()
+            .slice(0, 90) || "";
       }
     }
     if (!title) {
       title = `Slide ${i + 1}`;
     }
 
-    // Speaker notes (tùy chọn)
     let notes: string | null = null;
     for (const rel of slideRels.values()) {
       if (rel.type.endsWith("/notesSlide")) {
@@ -476,15 +616,25 @@ export async function convertPptxBufferToDeck(
         const notesXml = await zip.file(notesPath)?.async("string");
         if (notesXml) {
           const notesDoc = xmlParser.parse(notesXml) as Record<string, unknown>;
-          const notesRoot = notesDoc["p:notes"] as Record<string, unknown> | undefined;
-          const notesCsld = notesRoot?.["p:cSld"] as Record<string, unknown> | undefined;
-          const notesSpTree = notesCsld?.["p:spTree"] as Record<string, unknown> | undefined;
+          const notesRoot = notesDoc["p:notes"] as
+            | Record<string, unknown>
+            | undefined;
+          const notesCsld = notesRoot?.["p:cSld"] as
+            | Record<string, unknown>
+            | undefined;
+          const notesSpTree = notesCsld?.["p:spTree"] as
+            | Record<string, unknown>
+            | undefined;
           const noteParts: string[] = [];
           for (const nSp of toArray(notesSpTree?.["p:sp"])) {
             if (!nSp || typeof nSp !== "object") continue;
             const nObj = nSp as Record<string, unknown>;
-            const nvSpPr = nObj["p:nvSpPr"] as Record<string, unknown> | undefined;
-            const nvPr = nvSpPr?.["p:nvPr"] as Record<string, unknown> | undefined;
+            const nvSpPr = nObj["p:nvSpPr"] as
+              | Record<string, unknown>
+              | undefined;
+            const nvPr = nvSpPr?.["p:nvPr"] as
+              | Record<string, unknown>
+              | undefined;
             const ph = nvPr?.["p:ph"] as Record<string, unknown> | undefined;
             if (ph?.["@_type"] === "sldNum") continue;
             const txt = extractPlainTextFromTxBody(nObj["p:txBody"]);
@@ -511,7 +661,7 @@ export async function convertPptxBufferToDeck(
   const warnings: string[] = [];
   if (imageBudget.skippedCount > 0) {
     warnings.push(
-      `Có ${imageBudget.skippedCount} hình ảnh dung lượng lớn hoặc định dạng vector chưa hiển thị trực tiếp (đã giữ nhẹ bản xem trên web).`
+      `Có ${imageBudget.skippedCount} hình ảnh quá lớn (> 2 MB) hoặc định dạng vector chưa hiển thị trực tiếp (đã giữ nhẹ bản xem trên web).`
     );
   }
 
@@ -525,5 +675,6 @@ export async function convertPptxBufferToDeck(
       slides,
       warnings,
     },
+    extractedImages: imageBudget.extractedImages,
   };
 }

@@ -17,6 +17,7 @@ import {
 import { ChoiceLabel, MAX_QUESTIONS_PER_FILE, validateParsedQuestion } from "@/lib/parsers/types";
 import { sanitizeExamCoverInput } from "@/lib/exam-cover";
 import { verifyTeacherExamAssetKeys } from "@/lib/exam-assets";
+import { assignDriveAssetsToClass } from "@/lib/storage";
 
 const updateExamSchema = z.object({
   title: z.string().trim().min(2).optional(),
@@ -622,6 +623,31 @@ export async function PATCH(
       audioKeys: oldKeys.filter((k) => !nextKeySet.has(k)),
       imageKeys: oldImageKeys.filter((k) => !nextImageKeySet.has(k)),
     });
+  }
+
+  if (nextClasses.length > 0 && (d.allowedClassIds || d.questions)) {
+    const primaryClass = await prisma.class.findUnique({
+      where: { id: nextClasses[0] },
+      select: { id: true, code: true },
+    });
+    if (primaryClass) {
+      await assignDriveAssetsToClass({
+        storageKeys: [
+          existing.sourceFileKey,
+          ...(d.questions
+            ? d.questions.map((q) => q.audioFileKey)
+            : existing.questions.map((q) => q.audioFileKey)),
+          ...(d.questions
+            ? d.questions.map((q) => q.imageFileKey)
+            : existing.questions.map((q) => q.imageFileKey)),
+        ],
+        classId: primaryClass.id,
+        classCode: primaryClass.code,
+        entityId: id,
+      }).catch((err) =>
+        console.error("Assign updated exam Drive assets error:", err)
+      );
+    }
   }
 
   if (existing.status !== "DRAFT" || updated.status !== "DRAFT") {

@@ -3,10 +3,53 @@ import fs from "fs/promises";
 import path from "path";
 import zlib from "zlib";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  createGoogleDriveResumableUploadSession,
+  downloadGoogleDriveFileBuffer,
+  DRIVE_ROOT_FOLDER_NAME,
+  getGoogleDriveConfig,
+  getMissingGoogleDriveEnvNames,
+  isGoogleDriveConfigured,
+  sanitizeDriveClassFolderName,
+  sanitizeDriveDisplayFileName,
+  StorageUploadError,
+  streamGoogleDriveFileResponse,
+  uploadBufferToGoogleDrive,
+  type DriveFileCategory,
+} from "./google-drive";
+import {
+  computeBufferSha256,
+  markDriveFileRecordArchived,
+  recordDriveFileMetadata,
+  type DriveFileEntityType,
+  type DriveFileProcessingStatus,
+} from "./drive-records";
+
+export {
+  getGoogleDriveFileMetadata,
+  getMissingGoogleDriveEnvNames,
+  isGoogleDriveConfigured,
+  sanitizeDriveClassFolderName,
+  StorageUploadError,
+  type DriveFileCategory,
+  type StorageErrorCode,
+} from "./google-drive";
+export {
+  assignDriveAssetsToClass,
+  computeBufferSha256,
+  findReusableDriveSourceRecord,
+  recordDriveFileMetadata,
+  type DriveFileEntityType,
+  type DriveFileProcessingStatus,
+} from "./drive-records";
 
 const LOCAL_UPLOAD_DIR = path.join(process.cwd(), ".uploads");
 
-let cachedSupabaseClient: { url: string; key: string; client: SupabaseClient } | null = null;
+let cachedSupabaseClient: {
+  url: string;
+  key: string;
+  client: SupabaseClient;
+} | null = null;
 
 function getSupabaseConfig() {
   const url = process.env.SUPABASE_URL?.trim();
@@ -19,7 +62,11 @@ function getSupabaseConfig() {
 }
 
 function getSupabaseClient(url: string, key: string): SupabaseClient {
-  if (cachedSupabaseClient && cachedSupabaseClient.url === url && cachedSupabaseClient.key === key) {
+  if (
+    cachedSupabaseClient &&
+    cachedSupabaseClient.url === url &&
+    cachedSupabaseClient.key === key
+  ) {
     return cachedSupabaseClient.client;
   }
   const client = createClient(url, key, {
@@ -35,20 +82,25 @@ export const STORAGE_PARTITIONS = [
   "question-images",
   "order-bills",
   "learning-resources",
+  "slide-images",
 ] as const;
 
 export type StoragePartition = (typeof STORAGE_PARTITIONS)[number];
 
 export interface ParsedStorageKey {
-  scheme: "supabase" | "local";
+  scheme: "gdrive" | "supabase" | "local";
   bucket?: string;
+  driveFileId?: string;
   objectKey: string;
   partition: StoragePartition;
 }
 
 /**
- * Kiểm tra và phân tách khóa lưu trữ chuẩn (`supabase://<bucket>/<partition>/...` hoặc `local://<partition>/...`),
- * chặn path traversal (`..`, `\`, ký tự điều khiển, encode `%2e`/`%2f`) và kiểm tra phân vùng cho phép.
+ * Kiểm tra và phân tách khóa lưu trữ chuẩn:
+ * - `gdrive://<partition>/<scope>/<driveFileId>`
+ * - `supabase://<bucket>/<partition>/...` (giữ tương thích đọc file cũ)
+ * - `local://<partition>/...` (dev/test cục bộ)
+ * Chặn path traversal (`..`, `\`, ký tự điều khiển, encode `%2e`/`%2f`) và kiểm tra phân vùng cho phép.
  */
 export function parseAndValidateStorageKey(
   fileKey: string,
@@ -60,11 +112,15 @@ export function parseAndValidateStorageKey(
     return null;
   }
 
-  let scheme: "supabase" | "local";
+  let scheme: "gdrive" | "supabase" | "local";
   let bucket: string | undefined;
+  let driveFileId: string | undefined;
   let objectKey: string;
 
-  if (fileKey.startsWith("supabase://")) {
+  if (fileKey.startsWith("gdrive://")) {
+    scheme = "gdrive";
+    objectKey = fileKey.slice("gdrive://".length);
+  } else if (fileKey.startsWith("supabase://")) {
     scheme = "supabase";
     const withoutScheme = fileKey.slice("supabase://".length);
     const firstSlash = withoutScheme.indexOf("/");
@@ -101,7 +157,16 @@ export function parseAndValidateStorageKey(
     return null;
   }
 
-  return { scheme, bucket, objectKey, partition };
+  if (scheme === "gdrive") {
+    if (segments.length < 3) return null;
+    const candidateId = segments[segments.length - 1];
+    if (!/^[a-zA-Z0-9_-]{8,128}$/.test(candidateId)) {
+      return null;
+    }
+    driveFileId = candidateId;
+  }
+
+  return { scheme, bucket, driveFileId, objectKey, partition };
 }
 
 /**
@@ -120,8 +185,8 @@ export function hasStorageObjectPrefix(
 
 /**
  * Kiểm tra khóa tệp nguồn draft/tài khoản thuộc quyền sở hữu của giảng viên:
- * - Định dạng cũ: `exams/draft-<userId>-.../<file>`
- * - Định dạng chống trùng mới: `exams/u-<userId>/<sha256>.<ext>[.gz]`
+ * - Định dạng Google Drive mới: `gdrive://exams/u-<userId>/<driveFileId>`
+ * - Định dạng cũ: `exams/draft-<userId>-.../<file>` hoặc `exams/u-<userId>/<sha256>.<ext>[.gz]`
  */
 export function isOwnedDraftSourceKey(
   fileKey: string,
@@ -140,7 +205,7 @@ export function isOwnedDraftSourceKey(
   );
 }
 
-function sanitizeOwnerSegment(ownerId: string): string {
+export function sanitizeOwnerSegment(ownerId: string): string {
   return ownerId.replace(/[^a-zA-Z0-9_-]/g, "_");
 }
 
@@ -153,9 +218,18 @@ function sanitizeFilename(filename: string): string {
   return filename.replace(/[^a-zA-Z0-9._-]/g, "_");
 }
 
+export function buildGdriveStorageKey(
+  partition: StoragePartition,
+  scopeSegment: string,
+  driveFileId: string
+): string {
+  const safeScope = sanitizeOwnerSegment(scopeSegment || "shared");
+  return `gdrive://${partition}/${safeScope}/${driveFileId}`;
+}
+
 const SOURCE_GZIP_MIN_BYTES = 512;
-const SOURCE_GZIP_MAX_RATIO = 0.9; // Chỉ lưu bản nén .gz khi giảm ít nhất 10% dung lượng
-const MAX_GUNZIP_SOURCE_BYTES = 5 * 1024 * 1024; // 5 MB (cao hơn MAX_FILE_SIZE_BYTES 4 MB)
+const SOURCE_GZIP_MAX_RATIO = 0.9;
+const MAX_GUNZIP_SOURCE_BYTES = 5 * 1024 * 1024;
 
 export function maybeCompressSourceBuffer(buffer: Buffer): {
   storedBuffer: Buffer;
@@ -173,7 +247,7 @@ export function maybeCompressSourceBuffer(buffer: Buffer): {
 
 export function buildCanonicalSourceStorageKey(objectKey: string): string {
   const sb = getSupabaseConfig();
-  if (sb) {
+  if (sb && !isGoogleDriveConfigured()) {
     return `supabase://${sb.bucket}/${objectKey}`;
   }
   return `local://${objectKey}`;
@@ -195,140 +269,247 @@ export function computeSourceObjectKeyCandidates(params: {
   const safeExt = sanitizeExtensionSegment(params.ext);
   const plainObjectKey = `exams/${folder}/${hash}.${safeExt}`;
   const gzipObjectKey = `${plainObjectKey}.gz`;
+  const sb = getSupabaseConfig();
+  const keys = [`local://${plainObjectKey}`, `local://${gzipObjectKey}`];
+  if (sb) {
+    keys.unshift(`supabase://${sb.bucket}/${gzipObjectKey}`);
+    keys.unshift(`supabase://${sb.bucket}/${plainObjectKey}`);
+  }
   return {
     hash,
     folder,
     plainObjectKey,
     gzipObjectKey,
-    candidateKeys: [
-      buildCanonicalSourceStorageKey(plainObjectKey),
-      buildCanonicalSourceStorageKey(gzipObjectKey),
-    ],
+    candidateKeys: keys,
   };
 }
 
-export class StorageUploadError extends Error {
-  statusCode?: number;
-  constructor(message: string, statusCode?: number) {
-    super(message);
-    this.name = "StorageUploadError";
-    this.statusCode = statusCode;
-  }
-}
-
-function extractStorageErrorStatus(err: unknown): number | undefined {
-  if (!err || typeof err !== "object") return undefined;
-  const obj = err as { statusCode?: unknown; status?: unknown };
-  for (const raw of [obj.statusCode, obj.status]) {
-    if (typeof raw === "number" && Number.isFinite(raw)) return raw;
-    if (typeof raw === "string" && /^\d{3}$/.test(raw.trim())) {
-      return Number(raw.trim());
-    }
-  }
-  return undefined;
-}
-
-async function saveUploadedObjectFile(params: {
-  objectKey: string;
-  buffer: Buffer;
-  contentType: string;
-  cloudErrorPrefix: string;
-  vercelMissingConfigMessage: string;
-}): Promise<string> {
+async function saveToLocalFallback(
+  objectKey: string,
+  buffer: Buffer
+): Promise<string> {
   if (
-    !params.objectKey ||
-    params.objectKey.includes("..") ||
-    path.posix.normalize(params.objectKey) !== params.objectKey
+    !objectKey ||
+    objectKey.includes("..") ||
+    path.posix.normalize(objectKey) !== objectKey
   ) {
-    throw new Error("Khóa lưu trữ tệp không hợp lệ.");
+    throw new StorageUploadError(
+      "Khóa lưu trữ tệp cục bộ không hợp lệ.",
+      400,
+      "STORAGE_UPLOAD_FAILED"
+    );
   }
-  const sb = getSupabaseConfig();
-
-  if (sb) {
-    const client = getSupabaseClient(sb.url, sb.key);
-    const { error } = await client.storage
-      .from(sb.bucket)
-      .upload(params.objectKey, params.buffer, {
-        contentType: params.contentType,
-        upsert: true,
-      });
-
-    if (error) {
-      const statusCode = extractStorageErrorStatus(error);
-      throw new StorageUploadError(
-        `${params.cloudErrorPrefix}${
-          statusCode ? ` (HTTP ${statusCode})` : ""
-        }: ${error.message}`,
-        statusCode
-      );
-    }
-    return `supabase://${sb.bucket}/${params.objectKey}`;
-  }
-
-  if (process.env.VERCEL) {
-    throw new Error(params.vercelMissingConfigMessage);
-  }
-
-  const targetPath = path.resolve(LOCAL_UPLOAD_DIR, params.objectKey);
+  const targetPath = path.resolve(LOCAL_UPLOAD_DIR, objectKey);
   const rootResolved = path.resolve(LOCAL_UPLOAD_DIR);
   if (!targetPath.startsWith(rootResolved + path.sep)) {
-    throw new Error("Đường dẫn lưu trữ tệp không hợp lệ.");
+    throw new StorageUploadError(
+      "Đường dẫn lưu trữ tệp không hợp lệ.",
+      400,
+      "STORAGE_UPLOAD_FAILED"
+    );
   }
   await fs.mkdir(path.dirname(targetPath), { recursive: true });
-  await fs.writeFile(targetPath, params.buffer);
-  return `local://${params.objectKey}`;
+  await fs.writeFile(targetPath, buffer);
+  return `local://${objectKey}`;
+}
+
+function assertCloudStorageReadyOnVercel(featureLabel: string) {
+  if (process.env.VERCEL && !isGoogleDriveConfigured()) {
+    const missing = getMissingGoogleDriveEnvNames();
+    throw new StorageUploadError(
+      `Chưa cấu hình khóa kết nối Google Drive để ${featureLabel} (thiếu biến môi trường: ${missing.join(
+        ", "
+      )}). Vui lòng báo quản trị viên cấu hình trên Vercel.`,
+      500,
+      "DRIVE_NOT_CONFIGURED"
+    );
+  }
+}
+
+export interface SaveDriveBackedResult {
+  fileKey: string;
+  recordId: string | null;
+  driveFileId: string | null;
+  driveFolderPath: string;
+  storedBytes: number;
+  originalBytes: number;
+  storageProvider: "GOOGLE_DRIVE" | "LOCAL";
+}
+
+async function saveToDriveOrLocal(params: {
+  partition: StoragePartition;
+  category: DriveFileCategory;
+  classId?: string | null;
+  classCode?: string | null;
+  scopeSegment: string;
+  localObjectKey: string;
+  originalName: string;
+  buffer: Buffer;
+  contentType: string;
+  uploadedById?: string | null;
+  uploadedByName?: string | null;
+  entityType?: DriveFileEntityType | null;
+  entityId?: string | null;
+  processingStatus?: DriveFileProcessingStatus;
+  featureLabel: string;
+  description?: string;
+}): Promise<SaveDriveBackedResult> {
+  const sha256 = computeBufferSha256(params.buffer);
+  const safeClassFolder = sanitizeDriveClassFolderName(params.classCode);
+  const displayName = sanitizeDriveDisplayFileName(params.originalName);
+
+  if (isGoogleDriveConfigured()) {
+    const uploaded = await uploadBufferToGoogleDrive({
+      category: params.category,
+      classCode: safeClassFolder,
+      fileName: displayName,
+      buffer: params.buffer,
+      mimeType: params.contentType,
+      description: params.description,
+    });
+    const fileKey = buildGdriveStorageKey(
+      params.partition,
+      params.scopeSegment,
+      uploaded.driveFileId
+    );
+    const rec = await recordDriveFileMetadata({
+      fileName: uploaded.fileName,
+      fileCategory: params.category,
+      mimeType: uploaded.mimeType,
+      fileSize: uploaded.fileSize,
+      classId: params.classId ?? null,
+      classCode: uploaded.classFolderName,
+      uploadedById: params.uploadedById ?? null,
+      uploadedByName: params.uploadedByName ?? null,
+      storageProvider: "GOOGLE_DRIVE",
+      driveFileId: uploaded.driveFileId,
+      driveFolderId: uploaded.driveFolderId,
+      driveFolderPath: uploaded.driveFolderPath,
+      storageKey: fileKey,
+      partition: params.partition,
+      ownerScope: params.scopeSegment,
+      contentSha256: sha256,
+      processingStatus: params.processingStatus ?? "READY",
+      entityType: params.entityType ?? null,
+      entityId: params.entityId ?? null,
+    }).catch((err) => {
+      console.error("Record DriveFileRecord metadata error:", err);
+      return null;
+    });
+
+    return {
+      fileKey,
+      recordId: rec?.id ?? null,
+      driveFileId: uploaded.driveFileId,
+      driveFolderPath: uploaded.driveFolderPath,
+      storedBytes: uploaded.fileSize,
+      originalBytes: params.buffer.length,
+      storageProvider: "GOOGLE_DRIVE",
+    };
+  }
+
+  // Trên Vercel bắt buộc phải cấu hình Google Drive, tuyệt đối không rơi về Supabase Storage đã khóa 402
+  assertCloudStorageReadyOnVercel(params.featureLabel);
+
+  const fileKey = await saveToLocalFallback(params.localObjectKey, params.buffer);
+  const localFolderPath = `${DRIVE_ROOT_FOLDER_NAME}/${params.category}/${safeClassFolder}`;
+  const localFileId = `local_${crypto.randomBytes(12).toString("hex")}`;
+  const rec = await recordDriveFileMetadata({
+    fileName: displayName,
+    fileCategory: params.category,
+    mimeType: params.contentType,
+    fileSize: params.buffer.length,
+    classId: params.classId ?? null,
+    classCode: safeClassFolder,
+    uploadedById: params.uploadedById ?? null,
+    uploadedByName: params.uploadedByName ?? null,
+    storageProvider: "LOCAL",
+    driveFileId: localFileId,
+    driveFolderId: null,
+    driveFolderPath: localFolderPath,
+    storageKey: fileKey,
+    partition: params.partition,
+    ownerScope: params.scopeSegment,
+    contentSha256: sha256,
+    processingStatus: params.processingStatus ?? "READY",
+    entityType: params.entityType ?? null,
+    entityId: params.entityId ?? null,
+  }).catch((err) => {
+    console.error("Record local DriveFileRecord metadata error:", err);
+    return null;
+  });
+
+  return {
+    fileKey,
+    recordId: rec?.id ?? null,
+    driveFileId: localFileId,
+    driveFolderPath: localFolderPath,
+    storedBytes: params.buffer.length,
+    originalBytes: params.buffer.length,
+    storageProvider: "LOCAL",
+  };
 }
 
 export async function saveUploadedSourceFile(params: {
   ownerId?: string;
+  ownerName?: string | null;
   examId?: string;
+  classId?: string | null;
+  classCode?: string | null;
   originalName: string;
   ext?: string;
   buffer: Buffer;
   contentType: string;
 }): Promise<{
   fileKey: string;
+  driveFolderPath: string;
   storedBytes: number;
   originalBytes: number;
   gzipped: boolean;
 }> {
-  const extFromName =
+  const extFromName = sanitizeExtensionSegment(
     params.ext ||
-    (params.originalName.lastIndexOf(".") >= 0
-      ? params.originalName.slice(params.originalName.lastIndexOf(".") + 1)
-      : "bin");
-  const { storedBuffer, gzipped } = maybeCompressSourceBuffer(params.buffer);
+      (params.originalName.lastIndexOf(".") >= 0
+        ? params.originalName.slice(params.originalName.lastIndexOf(".") + 1)
+        : "bin")
+  );
+  const category: DriveFileCategory = extFromName === "pdf" ? "PDF" : "Word";
+  const scopeSegment = params.ownerId
+    ? `u-${sanitizeOwnerSegment(params.ownerId)}`
+    : params.examId || "misc";
+  const safeName = sanitizeFilename(params.originalName);
+  const localObjectKey = `exams/${scopeSegment}/${Date.now()}-${safeName}`;
+  const effectiveClassCode = params.classCode?.trim() || "CHUA-GAN-LOP";
 
-  let objectKey: string;
-  if (params.ownerId) {
-    const candidates = computeSourceObjectKeyCandidates({
-      ownerId: params.ownerId,
-      ext: extFromName,
-      buffer: params.buffer,
-    });
-    objectKey = gzipped ? candidates.gzipObjectKey : candidates.plainObjectKey;
-  } else {
-    const safeName = sanitizeFilename(params.originalName);
-    const scope = params.examId || "misc";
-    objectKey = `exams/${scope}/${Date.now()}-${safeName}${
-      gzipped ? ".gz" : ""
-    }`;
-  }
-
-  const fileKey = await saveUploadedObjectFile({
-    objectKey,
-    buffer: storedBuffer,
-    contentType: gzipped ? "application/gzip" : params.contentType,
-    cloudErrorPrefix: "Không thể lưu file lên Cloud Storage",
-    vercelMissingConfigMessage:
-      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu file bền vững trên môi trường deploy.",
+  const saved = await saveToDriveOrLocal({
+    partition: "exams",
+    category,
+    classId: params.classId ?? null,
+    classCode: effectiveClassCode,
+    scopeSegment,
+    localObjectKey,
+    originalName: params.originalName,
+    buffer: params.buffer,
+    contentType:
+      extFromName === "pdf"
+        ? "application/pdf"
+        : extFromName === "docx"
+        ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        : params.contentType,
+    uploadedById: params.ownerId ?? null,
+    uploadedByName: params.ownerName ?? null,
+    entityType: "EXAM",
+    entityId: params.examId ?? null,
+    processingStatus: "READY",
+    featureLabel: `lưu file đề ${category}`,
   });
 
   return {
-    fileKey,
-    storedBytes: storedBuffer.length,
-    originalBytes: params.buffer.length,
-    gzipped,
+    fileKey: saved.fileKey,
+    driveFolderPath: saved.driveFolderPath,
+    storedBytes: saved.storedBytes,
+    originalBytes: saved.originalBytes,
+    gzipped: false,
   };
 }
 
@@ -336,135 +517,246 @@ export function isSupabaseStorageConfigured(): boolean {
   return getSupabaseConfig() !== null;
 }
 
+export function isCloudFileStorageConfigured(): boolean {
+  return isGoogleDriveConfigured();
+}
+
 export async function createSignedAudioUploadUrl(params: {
   scopeId: string;
+  classCode?: string | null;
   originalName: string;
+  fileSize: number;
+  mimeType: string;
+  origin?: string | null;
 }): Promise<{
-  signedUrl: string;
-  token: string;
-  objectKey: string;
-  audioFileKey: string;
+  mode: "google-drive-resumable";
+  uploadUrl: string;
+  driveFolderId: string;
+  driveFolderPath: string;
+  classFolderName: string;
+  fileName: string;
 }> {
-  const sb = getSupabaseConfig();
-  if (!sb) {
-    throw new Error(
-      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để tạo URL tải file nghe."
-    );
-  }
-  const safeName = sanitizeFilename(params.originalName);
-  const objectKey = `audio/${params.scopeId}/${Date.now()}-${safeName}`;
-  if (
-    !objectKey ||
-    objectKey.includes("..") ||
-    path.posix.normalize(objectKey) !== objectKey
-  ) {
-    throw new Error("Khóa lưu trữ tệp không hợp lệ.");
-  }
-
-  const client = getSupabaseClient(sb.url, sb.key);
-  const { data, error } = await client.storage
-    .from(sb.bucket)
-    .createSignedUploadUrl(objectKey, { upsert: true });
-
-  if (error || !data?.signedUrl) {
-    throw new Error(
-      `Không thể khởi tạo phiên tải file nghe lên Cloud Storage: ${
-        error?.message || "Không rõ lỗi"
-      }`
-    );
-  }
-
+  assertCloudStorageReadyOnVercel("tạo phiên tải file nghe lên Google Drive");
+  const session = await createGoogleDriveResumableUploadSession({
+    category: "Audio",
+    classCode: params.classCode || "CHUNG",
+    fileName: params.originalName,
+    fileSize: params.fileSize,
+    mimeType: params.mimeType,
+    origin: params.origin,
+  });
   return {
-    signedUrl: data.signedUrl,
-    token: data.token,
-    objectKey,
-    audioFileKey: `supabase://${sb.bucket}/${objectKey}`,
+    mode: "google-drive-resumable",
+    ...session,
   };
 }
 
 export async function saveUploadedAudioFile(params: {
   scopeId: string;
+  uploaderName?: string | null;
+  classId?: string | null;
+  classCode?: string | null;
   originalName: string;
   buffer: Buffer;
   contentType: string;
 }): Promise<string> {
   const safeName = sanitizeFilename(params.originalName);
-  const objectKey = `audio/${params.scopeId}/${Date.now()}-${safeName}`;
-  return saveUploadedObjectFile({
-    objectKey,
+  const localObjectKey = `audio/${sanitizeOwnerSegment(
+    params.scopeId
+  )}/${Date.now()}-${safeName}`;
+  const saved = await saveToDriveOrLocal({
+    partition: "audio",
+    category: "Audio",
+    classId: params.classId ?? null,
+    classCode: params.classCode?.trim() || "CHUNG",
+    scopeSegment: params.scopeId,
+    localObjectKey,
+    originalName: params.originalName,
     buffer: params.buffer,
     contentType: params.contentType,
-    cloudErrorPrefix: "Không thể lưu file nghe lên Cloud Storage",
-    vercelMissingConfigMessage:
-      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu file nghe trên môi trường deploy.",
+    uploadedById: params.scopeId,
+    uploadedByName: params.uploaderName ?? null,
+    entityType: "QUESTION_AUDIO",
+    processingStatus: "READY",
+    featureLabel: "lưu file âm thanh bài nghe",
   });
+  return saved.fileKey;
 }
 
 export async function saveUploadedQuestionImageFile(params: {
   scopeId: string;
+  uploaderName?: string | null;
+  classId?: string | null;
+  classCode?: string | null;
   originalName: string;
   buffer: Buffer;
   contentType: string;
 }): Promise<string> {
   const safeName = sanitizeFilename(params.originalName);
-  const objectKey = `question-images/${params.scopeId}/${Date.now()}-${safeName}`;
-  return saveUploadedObjectFile({
-    objectKey,
+  const localObjectKey = `question-images/${sanitizeOwnerSegment(
+    params.scopeId
+  )}/${Date.now()}-${safeName}`;
+  const saved = await saveToDriveOrLocal({
+    partition: "question-images",
+    category: "Ảnh",
+    classId: params.classId ?? null,
+    classCode: params.classCode?.trim() || "CHUNG",
+    scopeSegment: params.scopeId,
+    localObjectKey,
+    originalName: params.originalName,
     buffer: params.buffer,
     contentType: params.contentType,
-    cloudErrorPrefix: "Không thể lưu ảnh câu hỏi lên Cloud Storage",
-    vercelMissingConfigMessage:
-      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu ảnh bài nghe trên môi trường deploy.",
+    uploadedById: params.scopeId,
+    uploadedByName: params.uploaderName ?? null,
+    entityType: "QUESTION_IMAGE",
+    processingStatus: "READY",
+    featureLabel: "lưu ảnh câu hỏi",
   });
+  return saved.fileKey;
 }
 
 export async function saveUploadedOrderBillFile(params: {
   orderCode: string;
+  orderId?: string | null;
+  classId?: string | null;
+  classCode?: string | null;
+  uploadedById?: string | null;
+  uploadedByName?: string | null;
   originalName: string;
   buffer: Buffer;
   contentType: string;
 }): Promise<string> {
   const safeCode = params.orderCode.replace(/[^A-Za-z0-9_-]/g, "");
   const safeName = sanitizeFilename(params.originalName || "bill.png");
-  const objectKey = `order-bills/${safeCode}/${Date.now()}-${safeName}`;
-  return saveUploadedObjectFile({
-    objectKey,
+  const localObjectKey = `order-bills/${safeCode}/${Date.now()}-${safeName}`;
+  const saved = await saveToDriveOrLocal({
+    partition: "order-bills",
+    category: "Bill",
+    classId: params.classId ?? null,
+    classCode: params.classCode?.trim() || "CHUNG",
+    scopeSegment: safeCode,
+    localObjectKey,
+    originalName: `${safeCode}-${params.originalName || "bill.png"}`,
     buffer: params.buffer,
     contentType: params.contentType,
-    cloudErrorPrefix: "Không thể lưu ảnh bill chuyển khoản lên Cloud Storage",
-    vercelMissingConfigMessage:
-      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu ảnh bill chuyển khoản.",
+    uploadedById: params.uploadedById ?? null,
+    uploadedByName: params.uploadedByName ?? null,
+    entityType: "ORDER_BILL",
+    entityId: params.orderId ?? null,
+    processingStatus: "READY",
+    featureLabel: "lưu ảnh bill chuyển khoản",
   });
+  return saved.fileKey;
 }
 
 export async function saveUploadedLearningResourceFile(params: {
   classId: string;
+  classCode: string;
+  kind: "PPTX_LECTURE" | "XLSX_PRACTICE";
+  uploadedById: string;
+  uploadedByName?: string | null;
+  resourceId?: string | null;
   originalName: string;
   buffer: Buffer;
   contentType: string;
-}): Promise<string> {
+}): Promise<SaveDriveBackedResult> {
   const safeClassId = params.classId.replace(/[^A-Za-z0-9_-]/g, "");
   const safeName = sanitizeFilename(params.originalName || "resource");
-  const objectKey = `learning-resources/${safeClassId}/${Date.now()}-${safeName}`;
-  return saveUploadedObjectFile({
-    objectKey,
+  const localObjectKey = `learning-resources/${safeClassId}/${Date.now()}-${safeName}`;
+  const category: DriveFileCategory =
+    params.kind === "PPTX_LECTURE" ? "PowerPoint" : "Excel";
+
+  return saveToDriveOrLocal({
+    partition: "learning-resources",
+    category,
+    classId: params.classId,
+    classCode: params.classCode,
+    scopeSegment: safeClassId,
+    localObjectKey,
+    originalName: params.originalName,
     buffer: params.buffer,
     contentType: params.contentType,
-    cloudErrorPrefix: "Không thể lưu file bài giảng/thực hành lên Cloud Storage",
-    vercelMissingConfigMessage:
-      "Chưa cấu hình SUPABASE_URL và SUPABASE_SERVICE_ROLE_KEY để lưu file bài giảng/thực hành trên môi trường deploy.",
+    uploadedById: params.uploadedById,
+    uploadedByName: params.uploadedByName ?? null,
+    entityType: "LEARNING_RESOURCE",
+    entityId: params.resourceId ?? null,
+    processingStatus: "CONVERTED",
+    featureLabel:
+      params.kind === "PPTX_LECTURE"
+        ? "lưu bài giảng PowerPoint"
+        : "lưu bài thực hành Excel",
   });
 }
 
+export async function saveUploadedSlideImageFile(params: {
+  classId: string;
+  classCode: string;
+  resourceId: string;
+  uploadedById: string;
+  uploadedByName?: string | null;
+  slideNumber: number;
+  imageIndex: number;
+  ext: string;
+  buffer: Buffer;
+  contentType: string;
+}): Promise<{ assetId: string; fileKey: string; driveFolderPath: string }> {
+  const safeClassId = params.classId.replace(/[^A-Za-z0-9_-]/g, "");
+  const safeExt = sanitizeExtensionSegment(params.ext);
+  const displayName = `slide-${params.resourceId.slice(-8)}-s${
+    params.slideNumber
+  }-img${params.imageIndex}.${safeExt}`;
+  const localObjectKey = `slide-images/${safeClassId}/${Date.now()}-${displayName}`;
+
+  const saved = await saveToDriveOrLocal({
+    partition: "slide-images",
+    category: "Ảnh",
+    classId: params.classId,
+    classCode: params.classCode,
+    scopeSegment: safeClassId,
+    localObjectKey,
+    originalName: displayName,
+    buffer: params.buffer,
+    contentType: params.contentType,
+    uploadedById: params.uploadedById,
+    uploadedByName: params.uploadedByName ?? null,
+    entityType: "SLIDE_IMAGE",
+    entityId: params.resourceId,
+    processingStatus: "READY",
+    featureLabel: "lưu ảnh minh họa slide PowerPoint",
+  });
+
+  if (!saved.recordId) {
+    throw new StorageUploadError(
+      "Không thể lưu thông tin ảnh minh họa slide vào Database.",
+      500,
+      "STORAGE_UPLOAD_FAILED"
+    );
+  }
+
+  return {
+    assetId: saved.recordId,
+    fileKey: saved.fileKey,
+    driveFolderPath: saved.driveFolderPath,
+  };
+}
+
+/**
+ * Bảo vệ tuyệt đối file Drive & file Supabase Storage cũ:
+ * - Với `gdrive://`: KHÔNG tự xóa file trên Google Drive (chỉ đánh dấu ARCHIVED trong DB).
+ * - Với `supabase://`: Giữ nguyên file cũ trên Supabase Storage cho tới khi chủ web chủ động dọn.
+ * - Với `local://`: Xóa file tạm cục bộ trên ổ đĩa dev.
+ */
 export async function deleteUploadedStorageFile(fileKey: string): Promise<void> {
   const parsed = parseAndValidateStorageKey(fileKey);
   if (!parsed) return;
 
+  if (parsed.scheme === "gdrive") {
+    await markDriveFileRecordArchived(fileKey);
+    return;
+  }
+
   if (parsed.scheme === "supabase") {
-    const sb = getSupabaseConfig();
-    if (!sb || parsed.bucket !== sb.bucket) return;
-    const client = getSupabaseClient(sb.url, sb.key);
-    await client.storage.from(sb.bucket).remove([parsed.objectKey]).catch(() => {});
+    // Giữ nguyên file cũ ở Supabase Storage theo yêu cầu an toàn dữ liệu
     return;
   }
 
@@ -472,44 +764,16 @@ export async function deleteUploadedStorageFile(fileKey: string): Promise<void> 
   const rootResolved = path.resolve(LOCAL_UPLOAD_DIR);
   if (!resolved.startsWith(rootResolved + path.sep)) return;
   await fs.unlink(resolved).catch(() => {});
+  await markDriveFileRecordArchived(fileKey);
 }
 
 export async function listDraftStorageEntries(options?: {
   excludeFolders?: ReadonlySet<string>;
   excludeKeys?: ReadonlySet<string>;
 }): Promise<Array<{ fileKey: string; updatedAtMs: number }>> {
-  const sb = getSupabaseConfig();
-  if (sb) {
-    const client = getSupabaseClient(sb.url, sb.key);
-    const { data: folders, error } = await client.storage
-      .from(sb.bucket)
-      .list("exams", { limit: 200 });
-    if (error || !folders) return [];
-
-    const out: Array<{ fileKey: string; updatedAtMs: number }> = [];
-    for (const folder of folders) {
-      const isLegacyDraft = folder.name.startsWith("draft-");
-      const isPerUserDedup = folder.name.startsWith("u-");
-      if (!isLegacyDraft && !isPerUserDedup) continue;
-      if (isLegacyDraft && options?.excludeFolders?.has(folder.name)) continue;
-      const { data: files } = await client.storage
-        .from(sb.bucket)
-        .list(`exams/${folder.name}`, { limit: 200 });
-      for (const f of files || []) {
-        if (!f.name || f.id === null) continue;
-        const fileKey = `supabase://${sb.bucket}/exams/${folder.name}/${f.name}`;
-        if (options?.excludeKeys?.has(fileKey)) continue;
-        const tsFromName = Number(f.name.split("-")[0]);
-        const updatedAtMs =
-          f.updated_at && !Number.isNaN(Date.parse(f.updated_at))
-            ? Date.parse(f.updated_at)
-            : Number.isFinite(tsFromName) && tsFromName > 1_000_000_000_000
-            ? tsFromName
-            : Date.now();
-        out.push({ fileKey, updatedAtMs });
-      }
-    }
-    return out;
+  // Không bao giờ tự quét/xóa file trên Google Drive hoặc Supabase Storage cũ
+  if (isGoogleDriveConfigured() || process.env.VERCEL) {
+    return [];
   }
 
   const examsDir = path.join(LOCAL_UPLOAD_DIR, "exams");
@@ -555,22 +819,56 @@ function maybeDecompressSourceBuffer(
 export async function readUploadedSourceFile(fileKey: string): Promise<Buffer> {
   const parsed = parseAndValidateStorageKey(fileKey);
   if (!parsed) {
-    throw new Error("Đường dẫn file lưu trữ không hợp lệ.");
+    throw new StorageUploadError(
+      "Đường dẫn file lưu trữ không hợp lệ.",
+      400,
+      "DRIVE_NOT_FOUND"
+    );
+  }
+
+  if (parsed.scheme === "gdrive" && parsed.driveFileId) {
+    if (!getGoogleDriveConfig()) {
+      const missing = getMissingGoogleDriveEnvNames();
+      throw new StorageUploadError(
+        `Thiếu cấu hình Google Drive để đọc file gốc (${missing.join(", ")}).`,
+        500,
+        "DRIVE_NOT_CONFIGURED"
+      );
+    }
+    return downloadGoogleDriveFileBuffer(parsed.driveFileId);
   }
 
   if (parsed.scheme === "supabase") {
     const sb = getSupabaseConfig();
     if (!sb) {
-      throw new Error("Thiếu cấu hình Supabase Storage để tải file gốc.");
+      throw new StorageUploadError(
+        "File cũ này được lưu trên Supabase Storage nhưng máy chủ chưa cấu hình kết nối Supabase Storage.",
+        404,
+        "STORAGE_CONFIG_MISSING"
+      );
     }
     if (parsed.bucket !== sb.bucket) {
-      throw new Error("Bucket lưu trữ file không hợp lệ.");
+      throw new StorageUploadError(
+        "Bucket lưu trữ file không hợp lệ.",
+        400,
+        "DRIVE_NOT_FOUND"
+      );
     }
 
     const client = getSupabaseClient(sb.url, sb.key);
-    const { data, error } = await client.storage.from(sb.bucket).download(parsed.objectKey);
+    const { data, error } = await client.storage
+      .from(sb.bucket)
+      .download(parsed.objectKey);
     if (error || !data) {
-      throw new Error(`Không thể tải file từ Cloud Storage: ${error?.message ?? "Không rõ lỗi"}`);
+      const msg = error?.message || "Không rõ lỗi";
+      const isQuota = /exceed_egress_quota|402|quota/i.test(msg);
+      throw new StorageUploadError(
+        isQuota
+          ? "File cũ này đang nằm ở Supabase Storage và kho Supabase hiện bị khóa hạn mức băng thông (HTTP 402). Các file tải lên mới từ nay sẽ lưu trực tiếp trên Google Drive."
+          : `Không thể tải file cũ từ Supabase Storage: ${msg}`,
+        isQuota ? 402 : 404,
+        isQuota ? "STORAGE_QUOTA_EXCEEDED" : "DRIVE_DOWNLOAD_FAILED"
+      );
     }
     const arrayBuffer = await data.arrayBuffer();
     return maybeDecompressSourceBuffer(parsed, Buffer.from(arrayBuffer));
@@ -579,15 +877,32 @@ export async function readUploadedSourceFile(fileKey: string): Promise<Buffer> {
   const resolved = path.resolve(LOCAL_UPLOAD_DIR, parsed.objectKey);
   const rootResolved = path.resolve(LOCAL_UPLOAD_DIR);
   if (!resolved.startsWith(rootResolved + path.sep)) {
-    throw new Error("Đường dẫn file không hợp lệ.");
+    throw new StorageUploadError(
+      "Đường dẫn file không hợp lệ.",
+      400,
+      "DRIVE_NOT_FOUND"
+    );
   }
   const raw = await fs.readFile(resolved);
   return maybeDecompressSourceBuffer(parsed, raw);
 }
 
 /**
- * Tạo URL đọc ngắn hạn (chỉ dùng phía server để stream proxy Range trực tiếp từ Supabase Storage,
- * không tải toàn bộ file audio nhiều MB vào RAM Node trên mỗi lần seek).
+ * Stream file trực tiếp từ Google Drive (hỗ trợ HTTP Range cho file nghe để tránh nạp cả file vào RAM).
+ */
+export async function streamDriveAudioFile(
+  fileKey: string,
+  rangeHeader?: string | null
+): Promise<Response | null> {
+  const parsed = parseAndValidateStorageKey(fileKey);
+  if (!parsed || parsed.scheme !== "gdrive" || !parsed.driveFileId) {
+    return null;
+  }
+  return streamGoogleDriveFileResponse(parsed.driveFileId, rangeHeader);
+}
+
+/**
+ * Tạo URL đọc ngắn hạn (chỉ dùng phía server cho file cũ `supabase://` để stream proxy Range).
  */
 export async function createSignedStorageReadUrl(
   fileKey: string,

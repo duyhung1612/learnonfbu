@@ -13,6 +13,7 @@ import {
   deleteUploadedStorageFile,
   readUploadedSourceFile,
   saveUploadedOrderBillFile,
+  StorageUploadError,
 } from "@/lib/storage";
 import { extractClientIp, recordAccessLogAsync } from "@/lib/access-log";
 import {
@@ -106,6 +107,12 @@ export async function GET(request: Request) {
     });
   } catch (err) {
     console.error("Read order bill error:", err);
+    if (err instanceof StorageUploadError) {
+      return NextResponse.json(
+        { error: err.message, errorCode: err.code },
+        { status: err.statusCode && err.statusCode >= 400 ? err.statusCode : 502 }
+      );
+    }
     return NextResponse.json(
       { error: "Không thể đọc ảnh bill từ kho lưu trữ." },
       { status: 404 }
@@ -165,7 +172,7 @@ export async function POST(request: Request) {
           userId: true,
           buyerContact: true,
           billFileKey: true,
-          class: { select: { code: true } },
+          class: { select: { id: true, code: true } },
         },
       }),
     ]);
@@ -206,6 +213,13 @@ export async function POST(request: Request) {
 
     const savedKey = await saveUploadedOrderBillFile({
       orderCode: existing.orderCode,
+      orderId: existing.id,
+      classId: existing.class.id,
+      classCode: existing.class.code,
+      uploadedById: existing.userId ?? sessionUser?.id ?? null,
+      uploadedByName: studentCodeRaw
+        ? normalizeUsername(studentCodeRaw)
+        : buyerName || "GUEST",
       originalName: validated.fileName,
       buffer: validated.buffer,
       contentType: validated.mimeType,
@@ -277,8 +291,20 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     console.error("Upload order bill error:", err);
+    if (err instanceof StorageUploadError) {
+      return NextResponse.json(
+        { error: err.message, errorCode: err.code },
+        { status: err.statusCode && err.statusCode >= 400 ? err.statusCode : 502 }
+      );
+    }
+    const detail =
+      err instanceof Error && err.message ? err.message.slice(0, 180) : "";
     return NextResponse.json(
-      { error: "Không thể tải ảnh bill chuyển khoản lên lúc này." },
+      {
+        error: detail
+          ? `Không thể tải ảnh bill chuyển khoản lên Google Drive: ${detail}`
+          : "Không thể tải ảnh bill chuyển khoản lên Google Drive lúc này.",
+      },
       { status: 500 }
     );
   }

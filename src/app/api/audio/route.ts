@@ -8,6 +8,8 @@ import {
   hasStorageObjectPrefix,
   parseAndValidateStorageKey,
   readUploadedSourceFile,
+  StorageUploadError,
+  streamDriveAudioFile,
 } from "@/lib/storage";
 
 const SAFE_AUDIO_MIME_TYPES = new Set([
@@ -207,7 +209,40 @@ export async function GET(request: Request) {
         ? "private, no-store, no-cache, must-revalidate"
         : "private, max-age=300";
 
-    // Với Supabase Storage, stream proxy trực tiếp qua Signed URL kèm Range header
+    // Với Google Drive, stream proxy trực tiếp kèm Range header (giới hạn 2 MB/chunk)
+    // để không nạp cả file audio nhiều MB vào RAM Node và không lộ link/mã Drive
+    if (fileKey.startsWith("gdrive://")) {
+      const upstream = await streamDriveAudioFile(fileKey, rangeHeader);
+      if (upstream) {
+        if (upstream.status === 200 || upstream.status === 206) {
+          const resHeaders: Record<string, string> = {
+            "Content-Type": contentType,
+            "Content-Disposition": "inline",
+            "Accept-Ranges": "bytes",
+            "Cache-Control": cacheHeader,
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'",
+          };
+          const contentRange = upstream.headers.get("content-range");
+          const contentLength = upstream.headers.get("content-length");
+          if (contentRange) resHeaders["Content-Range"] = contentRange;
+          if (contentLength) resHeaders["Content-Length"] = contentLength;
+          return new NextResponse(upstream.body, {
+            status: upstream.status,
+            headers: resHeaders,
+          });
+        }
+        if (upstream.status === 416) {
+          const contentRange = upstream.headers.get("content-range");
+          return new NextResponse(null, {
+            status: 416,
+            headers: contentRange ? { "Content-Range": contentRange } : undefined,
+          });
+        }
+      }
+    }
+
+    // Với Supabase Storage cũ, stream proxy trực tiếp qua Signed URL kèm Range header
     // thay vì tải toàn bộ file audio vào RAM Node trên từng chunk 2MB
     if (fileKey.startsWith("supabase://")) {
       const signedUrl = await createSignedStorageReadUrl(fileKey, 60);
@@ -329,6 +364,12 @@ export async function GET(request: Request) {
     });
   } catch (err) {
     console.error("Stream audio error:", err);
+    if (err instanceof StorageUploadError) {
+      return NextResponse.json(
+        { error: err.message, errorCode: err.code },
+        { status: err.statusCode && err.statusCode >= 400 ? err.statusCode : 502 }
+      );
+    }
     return NextResponse.json(
       { error: "Không thể đọc dữ liệu âm thanh." },
       { status: 404 }

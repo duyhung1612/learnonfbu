@@ -133,9 +133,12 @@ const nextConfig: NextConfig = {
         ],
       },
       // Giữ no-store cho toàn bộ API dữ liệu riêng tư, tệp bài kiểm tra (/api/files, /api/audio, /api/question-image), bill và auth.
-      // Chỉ loại trừ /api/public/exam-cover/ và /api/public/leaderboard (không đọc cookie) để Vercel CDN tự cache công khai.
+      // Chỉ loại trừ /api/public/exam-cover/, /api/public/leaderboard (CDN cache công khai)
+      // và /api/learning-resources/[id]/media/[assetId] (Route Handler tự gắn Cache-Control: private, max-age=300
+      // để sinh viên lật qua lại các slide không gọi lặp API/Fluid CPU).
       {
-        source: "/api/((?!public/exam-cover/|public/leaderboard$).*)",
+        source:
+          "/api/((?!public/exam-cover/|public/leaderboard$|learning-resources/[^/]+/media/).*)",
         headers: [
           {
             key: "Cache-Control",
