@@ -33,7 +33,6 @@ import {
   type RenderedSlideDeck,
   type RenderedSpreadsheetWorkbook,
 } from "@/lib/learning-resources/types";
-import { persistRevokedNoticeToStorage } from "@/components/SessionRevocationListener";
 
 interface ViewerResourceMeta {
   id: string;
@@ -255,7 +254,6 @@ export function StudentLearningResourceViewer({
                 : errData?.code === "ACCOUNT_LOCKED"
                 ? "account_locked"
                 : "session_revoked");
-            persistRevokedNoticeToStorage(revoked, errData);
             window.location.replace(
               `/login?reason=${encodeURIComponent(revoked)}`
             );
@@ -307,7 +305,6 @@ export function StudentLearningResourceViewer({
                 : data?.code === "ACCOUNT_LOCKED"
                 ? "account_locked"
                 : "session_revoked");
-            persistRevokedNoticeToStorage(revoked, data);
             window.location.replace(
               `/login?reason=${encodeURIComponent(revoked)}`
             );
