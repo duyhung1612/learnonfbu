@@ -3144,7 +3144,7 @@ export function TeacherClassesClient(props: {
                     {(managingClass.materialOrders ?? []).filter(
                       isOrderPendingApproval
                     ).length > 0 && (
-                      <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      <span className="fbu-count-badge rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums">
                         {
                           (managingClass.materialOrders ?? []).filter(
                             isOrderPendingApproval
@@ -3313,7 +3313,7 @@ export function TeacherClassesClient(props: {
                           <input
                             type="number"
                             min={1}
-                            max={managingClass.maxCapacity}
+                            max={99999}
                             value={addStudentOrder}
                             onChange={(e) => setAddStudentOrder(e.target.value)}
                             placeholder="STT (tùy chọn)"

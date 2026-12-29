@@ -28,6 +28,7 @@ import {
   Megaphone,
   MessageSquare,
   Pin,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
@@ -44,9 +45,11 @@ import {
   type UserAnnouncementItem,
 } from "@/lib/announcements";
 import {
+  computeUnifiedNavBadges,
   filterBellUserNotifications,
   type BellActionItem,
   type BellUserNotificationItem,
+  type UnifiedNavBadgeSummary,
 } from "@/lib/bell-notifications";
 import { shouldHidePrimaryNavbar } from "./NavbarClient";
 import { useScrollLock } from "@/lib/scroll-lock";
@@ -57,19 +60,32 @@ interface AnnouncementContextValue {
   actionItems: BellActionItem[];
   userNotifications: BellUserNotificationItem[];
   unreadCount: number;
+  unreadAnnouncementCount: number;
   unreadFeedbackReplyCount: number;
   needsProfileCheck: boolean;
   userRole: string | null;
+  badges: UnifiedNavBadgeSummary;
   bellOpen: boolean;
   setBellOpen: (open: boolean) => void;
   openAnnouncement: (item: UserAnnouncementItem) => void;
   markAsRead: (id: string, ack?: boolean) => Promise<void>;
   dismissUserNotification: (id: string) => Promise<void>;
+  dismissAllUserNotifications: () => Promise<void>;
   dismissSessionItem: (id: string) => void;
   dismissedSessionIds: Set<string>;
 }
 
 const AnnouncementContext = createContext<AnnouncementContextValue | null>(null);
+
+export function useAnnouncementBadges(): UnifiedNavBadgeSummary | null {
+  const ctx = useContext(AnnouncementContext);
+  return ctx?.badges ?? null;
+}
+
+export function useAnnouncementBellOpen(): boolean {
+  const ctx = useContext(AnnouncementContext);
+  return ctx?.bellOpen ?? false;
+}
 
 function readCookieValue(name: string): string {
   if (typeof document === "undefined") return "default";
@@ -220,6 +236,13 @@ export function AnnouncementProvider({
     },
     [pathname]
   );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(
+      new CustomEvent("fbu-bell-open-changed", { detail: { open: bellOpen } })
+    );
+  }, [bellOpen]);
 
   // Đồng bộ prop từ SSR khi đổi tài khoản hoặc tải lại trang (không dùng setState trong effect)
   if (syncedFeedbackProp !== initialUnreadFeedbackCount) {
@@ -401,6 +424,28 @@ export function AnnouncementProvider({
     [userId]
   );
 
+  const dismissAllUserNotifications = useCallback(async () => {
+    if (!userId || userNotifications.length === 0) return;
+    const targets = [...userNotifications];
+    setUserNotifications([]);
+    if (typeof window !== "undefined") {
+      for (const n of targets) {
+        window.dispatchEvent(
+          new CustomEvent("fbu-notification-dismissed", { detail: { id: n.id } })
+        );
+      }
+    }
+    await Promise.allSettled(
+      targets.map((n) =>
+        fetch(`/api/notifications/${encodeURIComponent(n.id)}/dismiss`, {
+          method: "PATCH",
+          credentials: "same-origin",
+          keepalive: true,
+        })
+      )
+    );
+  }, [userId, userNotifications]);
+
   const markAsRead = useCallback(
     async (id: string, ack = false) => {
       if (!userId) return;
@@ -518,12 +563,33 @@ export function AnnouncementProvider({
     void markAsRead(autoModalCandidate.id, false);
   }, [autoModalCandidate, markAsRead]);
 
+  const unreadAnnouncementCount = useMemo(() => {
+    return items.filter((i) => i.isUnread).length;
+  }, [items]);
+
   const unreadCount = useMemo(() => {
-    return (
-      items.filter((i) => i.isUnread).length +
-      (effectiveNeedsProfileCheck ? 1 : 0)
-    );
-  }, [items, effectiveNeedsProfileCheck]);
+    return unreadAnnouncementCount + (effectiveNeedsProfileCheck ? 1 : 0);
+  }, [unreadAnnouncementCount, effectiveNeedsProfileCheck]);
+
+  const badges = useMemo<UnifiedNavBadgeSummary>(
+    () =>
+      computeUnifiedNavBadges({
+        role: userRole,
+        actionItems,
+        unreadAnnouncementCount,
+        userNotificationCount: userNotifications.length,
+        unreadFeedbackReplyCount: unreadFeedbackCount,
+        needsProfileCheck: effectiveNeedsProfileCheck,
+      }),
+    [
+      userRole,
+      actionItems,
+      unreadAnnouncementCount,
+      userNotifications.length,
+      unreadFeedbackCount,
+      effectiveNeedsProfileCheck,
+    ]
+  );
 
   const closeModal = useCallback(() => {
     if (!activeModalItem) return;
@@ -575,14 +641,17 @@ export function AnnouncementProvider({
       actionItems,
       userNotifications,
       unreadCount,
+      unreadAnnouncementCount,
       unreadFeedbackReplyCount: unreadFeedbackCount,
       needsProfileCheck: effectiveNeedsProfileCheck,
       userRole,
+      badges,
       bellOpen,
       setBellOpen,
       openAnnouncement,
       markAsRead,
       dismissUserNotification,
+      dismissAllUserNotifications,
       dismissSessionItem,
       dismissedSessionIds,
     }),
@@ -592,14 +661,17 @@ export function AnnouncementProvider({
       actionItems,
       userNotifications,
       unreadCount,
+      unreadAnnouncementCount,
       unreadFeedbackCount,
       effectiveNeedsProfileCheck,
       userRole,
+      badges,
       bellOpen,
       setBellOpen,
       openAnnouncement,
       markAsRead,
       dismissUserNotification,
+      dismissAllUserNotifications,
       dismissSessionItem,
       dismissedSessionIds,
     ]
@@ -861,7 +933,7 @@ export function AnnouncementBannerStrip({
                 : topBanner.content}
             </span>
             {banners.length > 1 && (
-              <span className="ml-1.5 inline-flex rounded-full bg-black/5 px-1.5 py-0.5 text-[10px] font-bold">
+              <span className="fbu-count-badge ml-1.5 inline-flex rounded-full px-1.5 py-0.5 text-[10px] font-bold">
                 +{banners.length - 1} thông báo
               </span>
             )}
@@ -967,19 +1039,22 @@ export function NotificationBellButton() {
     };
   }, [ctx]);
 
+  const totalBadge = ctx?.badges.bellTotal ?? 0;
+  const prevTotalRef = useRef(totalBadge);
+  const [bellShakeTick, setBellShakeTick] = useState(0);
+
+  useEffect(() => {
+    const prev = prevTotalRef.current;
+    prevTotalRef.current = totalBadge;
+    if (totalBadge > prev) {
+      queueMicrotask(() => setBellShakeTick((t) => t + 1));
+    }
+  }, [totalBadge]);
+
   if (!ctx || !ctx.userId || shouldHidePrimaryNavbar(pathname)) {
     return null;
   }
 
-  const actionItemsTotal = ctx.actionItems.reduce(
-    (sum, item) => sum + item.count,
-    0
-  );
-  const totalBadge =
-    ctx.unreadCount +
-    ctx.unreadFeedbackReplyCount +
-    actionItemsTotal +
-    ctx.userNotifications.length;
   const badgeText = totalBadge > 99 ? "99+" : String(totalBadge);
 
   const renderActionIcon = (kind: BellActionItem["kind"]) => {
@@ -999,6 +1074,8 @@ export function NotificationBellButton() {
         return <KeyRound className="h-4 w-4" />;
       case "TOEIC_ISSUES":
         return <Clock className="h-4 w-4" />;
+      case "DUE_REVIEW":
+        return <RotateCcw className="h-4 w-4" />;
     }
   };
 
@@ -1116,16 +1193,24 @@ export function NotificationBellButton() {
           ctx.bellOpen
             ? "border-blue-300 bg-blue-50 text-blue-700 shadow-2xs"
             : totalBadge > 0
-            ? "border-amber-300 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70"
+            ? "border-blue-200/90 bg-blue-50/70 text-blue-800 hover:bg-blue-100/70"
             : "border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:bg-slate-50"
         }`}
       >
-        <Bell className="h-4.5 w-4.5" />
+        <Bell
+          key={bellShakeTick > 0 ? `bell-shake-${bellShakeTick}` : "bell-idle"}
+          className={`h-4.5 w-4.5 ${bellShakeTick > 0 ? "fbu-bell-shake" : ""}`}
+        />
         {totalBadge > 0 && (
           <span
             data-testid="notification-bell-badge"
-            className={`pointer-events-none select-none absolute -top-1.5 -right-1.5 inline-flex h-[18px] items-center justify-center rounded-full bg-red-600 text-[10px] font-extrabold leading-none text-white tabular-nums ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-xs ${
-              badgeText.length >= 2 ? "min-w-[20px] px-1" : "w-[18px]"
+            data-badge-total={totalBadge}
+            className={`fbu-count-badge fbu-count-badge-corner pointer-events-none select-none absolute -top-1.5 -right-1.5 inline-flex h-[19px] items-center justify-center rounded-full text-[10px] font-bold leading-none tabular-nums ${
+              badgeText.length >= 3
+                ? "min-w-[24px] px-1.5"
+                : badgeText.length === 2
+                ? "min-w-[20px] px-1"
+                : "w-[19px]"
             }`}
           >
             {badgeText}
@@ -1148,19 +1233,30 @@ export function NotificationBellButton() {
                 Thông báo
               </span>
               {totalBadge > 0 && (
-                <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200">
-                  {totalBadge} chưa đọc
+                <span className="fbu-count-badge inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums">
+                  {totalBadge} mục
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => ctx.setBellOpen(false)}
-              aria-label="Đóng danh sách thông báo"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex shrink-0 items-center gap-1">
+              {ctx.userNotifications.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => void ctx.dismissAllUserNotifications()}
+                  className="rounded-lg px-2 py-1 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-50"
+                >
+                  Đọc hết tin
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => ctx.setBellOpen(false)}
+                aria-label="Đóng danh sách thông báo"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           <div className="max-h-[calc(min(75dvh,32rem)-3.5rem)] overflow-y-auto divide-y divide-slate-100">
@@ -1225,7 +1321,9 @@ export function NotificationBellButton() {
                     <span className="text-xs font-bold text-slate-900">
                       Kiểm tra thông tin cá nhân
                     </span>
-                    <span className="h-2 w-2 shrink-0 rounded-full bg-red-600" />
+                    <span className="fbu-count-badge rounded-full px-2 py-0.5 text-[10.5px] font-bold leading-none tabular-nums">
+                      1
+                    </span>
                   </div>
                   <p className="text-[11.5px] leading-relaxed text-slate-600">
                     Vui lòng vào trang cá nhân để xác nhận họ tên, Gmail, ngành
@@ -1249,7 +1347,14 @@ export function NotificationBellButton() {
                     <span className="text-xs font-bold text-slate-900">
                       Có {ctx.unreadFeedbackReplyCount} phản hồi góp ý mới
                     </span>
-                    <ChevronRight className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <div className="flex shrink-0 items-center gap-1 pt-0.5">
+                      <span className="fbu-count-badge rounded-full px-2 py-0.5 text-[10.5px] font-bold leading-none tabular-nums">
+                        {ctx.unreadFeedbackReplyCount > 99
+                          ? "99+"
+                          : ctx.unreadFeedbackReplyCount}
+                      </span>
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    </div>
                   </div>
                   <p className="text-[11.5px] leading-relaxed text-slate-600">
                     Bấm để xem trả lời từ Giáo viên / Quản trị viên.
@@ -1279,7 +1384,7 @@ export function NotificationBellButton() {
                       <span className="text-xs font-bold leading-snug text-slate-900 break-words">
                         {notif.title}
                       </span>
-                      <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-red-600" />
+                      <span className="fbu-count-badge-dot mt-1 h-2 w-2 shrink-0 rounded-full" />
                     </div>
                     <p className="line-clamp-2 text-[11.5px] leading-relaxed text-slate-600 break-words">
                       {notif.message}
@@ -1382,7 +1487,7 @@ export function NotificationBellButton() {
                       {item.isUnread && (
                         <span
                           aria-label="Chưa đọc"
-                          className="mt-1 h-2 w-2 shrink-0 rounded-full bg-red-600"
+                          className="fbu-count-badge-dot mt-1 h-2 w-2 shrink-0 rounded-full"
                         />
                       )}
                     </div>

@@ -505,11 +505,7 @@ export function StudentClassesClient({
 
             {activeClass.studentOrder !== null && (
               <div
-                title={
-                  activeClass.studentOrder > activeClass.totalActiveStudents
-                    ? `Đây là mã vị trí đã đăng ký (#${activeClass.studentOrder}/${activeClass.maxCapacity}), không phải thứ hạng trong ${activeClass.totalActiveStudents} sinh viên đang hoạt động.`
-                    : `Số thứ tự của bạn trong lớp ${activeClass.code}`
-                }
+                title={`Số thứ tự bạn đã nhập trong lớp ${activeClass.code}`}
                 className="flex h-full items-center gap-3 rounded-xl border border-slate-200/80 bg-slate-50/80 px-3.5 py-3"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-200/80 bg-indigo-100 text-indigo-700">
@@ -517,19 +513,12 @@ export function StudentClassesClient({
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="text-[11px] font-medium leading-tight text-slate-500">
-                    {activeClass.studentOrder > activeClass.totalActiveStudents
-                      ? "Vị trí đăng ký"
-                      : "STT của bạn"}
+                    STT của bạn
                   </div>
                   <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-snug">
                     <span className="text-[13px] font-extrabold text-indigo-700 tabular-nums">
                       #{activeClass.studentOrder}
                     </span>
-                    {activeClass.studentOrder > activeClass.totalActiveStudents && (
-                      <span className="text-[11px] font-medium text-slate-500 tabular-nums">
-                        (trên sức chứa {activeClass.maxCapacity})
-                      </span>
-                    )}
                   </div>
                 </div>
               </div>

@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { getCachedActiveSaleBatch } from "@/lib/shared-cached-queries";
+import { queryAdminWorkCounts } from "@/lib/layout-request-cache";
 import { AdminClassesClient } from "@/components/AdminClassesClient";
 import { AdminBatchesPanel } from "@/components/AdminBatchesPanel";
 import { ClassCardThemeManager } from "@/components/ClassCardThemeManager";
@@ -22,7 +24,7 @@ export default async function AdminClassesPage() {
   await requireRole(["ADMIN"]);
   const activeBatch = await getCachedActiveSaleBatch();
 
-  const [classes, teachers, allStudents, batchesRaw, testSummary, excludedEnrollmentGroups] = await Promise.all([
+  const [classes, teachers, allStudents, batchesRaw, testSummary, excludedEnrollmentGroups, workCounts] = await Promise.all([
     prisma.class.findMany({
       orderBy: { code: "asc" },
       include: {
@@ -99,6 +101,7 @@ export default async function AdminClassesPage() {
       },
       _count: { _all: true },
     }),
+    queryAdminWorkCounts().catch(() => null),
   ]);
 
   const excludedByClassId = new Map<string, number>();
@@ -152,11 +155,26 @@ export default async function AdminClassesPage() {
   return (
     <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">
       <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 pt-8 pb-28 sm:px-6 sm:pb-24 space-y-8">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Quản lý lớp học &amp; Đợt bán</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Cấu hình đợt ôn thi (20 ngày, bảng giá học phần), xuất Excel &amp; dọn tài khoản sinh viên hết hạn, tạo lớp và xếp học sinh.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Quản lý lớp học &amp; Đợt bán</h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Cấu hình đợt ôn thi (20 ngày, bảng giá học phần), xuất Excel &amp; dọn tài khoản sinh viên hết hạn, tạo lớp và xếp học sinh.
+            </p>
+          </div>
+          {(workCounts?.pendingEnrollments ?? 0) > 0 && (
+            <Link
+              href="/teacher/classes"
+              data-testid="admin-classes-pending-enrollments-link"
+              className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-bold text-indigo-800 shadow-2xs transition hover:bg-indigo-100"
+            >
+              <span>Yêu cầu vào lớp chờ duyệt</span>
+              <span className="fbu-count-badge rounded-full px-2 py-0.5 text-[10.5px] font-bold tabular-nums">
+                {workCounts?.pendingEnrollments}
+              </span>
+              <span>→</span>
+            </Link>
+          )}
         </div>
         <TestAccountExclusionNotice
           summary={testSummary}

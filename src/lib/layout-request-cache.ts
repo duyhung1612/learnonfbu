@@ -202,22 +202,33 @@ export const getReqLayoutUserSummary = cache(
         const row = rows[0];
         if (!row) return EMPTY_LAYOUT_SUMMARY;
         const rawAvg = row.averageScore;
+        const dueReviewCount = Number(row.dueReviewCount) || 0;
         const studentPendingEnrollments = Number(row.studentPendingEnrollments) || 0;
+        const workCounts: LiveWorkCounts = {
+          pendingOrders: 0,
+          pendingEnrollments: 0,
+          newFeedback: 0,
+          newSupport: 0,
+          pendingUsers: 0,
+          pendingPasswordResets: 0,
+          toeicIssues: 0,
+          studentPendingEnrollments,
+          dueReviewCount,
+        };
         return {
           notifications: parseNotificationsJson(row.notificationsJson),
           unreadFeedbackReplyCount: Number(row.unreadFeedbackReplyCount) || 0,
           diligenceSum: Number(row.diligenceSum) || 0,
           hasInProgressAttempt: Boolean(row.hasInProgressAttempt),
-          dueReviewCount: Number(row.dueReviewCount) || 0,
+          dueReviewCount,
           averageScore:
             typeof rawAvg === "number" && Number.isFinite(rawAvg)
               ? Math.round(rawAvg * 100) / 100
               : null,
           adminInboxCount: 0,
           teacherOrderCount: 0,
-          bellActionItems: buildBellActionItems("STUDENT", {
-            studentPendingEnrollments,
-          }),
+          bellActionItems: buildBellActionItems("STUDENT", workCounts),
+          workCounts,
         };
       }
 
@@ -335,6 +346,8 @@ export const getReqLayoutUserSummary = cache(
           pendingUsers,
           pendingPasswordResets,
           toeicIssues,
+          studentPendingEnrollments: 0,
+          dueReviewCount: 0,
         };
         return {
           notifications: parseNotificationsJson(row.notificationsJson),
@@ -343,7 +356,7 @@ export const getReqLayoutUserSummary = cache(
           hasInProgressAttempt: false,
           dueReviewCount: 0,
           averageScore: null,
-          adminInboxCount: pendingOrders + newSupport + newFeedback,
+          adminInboxCount: pendingOrders + newSupport + newFeedback + toeicIssues,
           teacherOrderCount: 0,
           bellActionItems: buildBellActionItems("ADMIN", workCounts),
           workCounts,
@@ -455,6 +468,17 @@ export const getReqLayoutUserSummary = cache(
       const pendingEnrollments = Number(row.pendingEnrollments) || 0;
       const pendingUsers = Number(row.pendingUsers) || 0;
       const newFeedback = Number(row.newFeedback) || 0;
+      const workCounts: LiveWorkCounts = {
+        pendingOrders: teacherOrderCount,
+        pendingEnrollments,
+        newFeedback,
+        newSupport: 0,
+        pendingUsers,
+        pendingPasswordResets: 0,
+        toeicIssues: 0,
+        studentPendingEnrollments: 0,
+        dueReviewCount: 0,
+      };
       return {
         notifications: parseNotificationsJson(row.notificationsJson),
         unreadFeedbackReplyCount: Number(row.unreadFeedbackReplyCount) || 0,
@@ -463,22 +487,9 @@ export const getReqLayoutUserSummary = cache(
         dueReviewCount: 0,
         averageScore: null,
         adminInboxCount: 0,
-        teacherOrderCount,
-        bellActionItems: buildBellActionItems("TEACHER", {
-          pendingOrders: teacherOrderCount,
-          pendingEnrollments,
-          pendingUsers,
-          newFeedback,
-        }),
-        workCounts: {
-          pendingOrders: teacherOrderCount,
-          pendingEnrollments,
-          newFeedback,
-          newSupport: 0,
-          pendingUsers,
-          pendingPasswordResets: 0,
-          toeicIssues: 0,
-        },
+        teacherOrderCount: teacherOrderCount + pendingEnrollments,
+        bellActionItems: buildBellActionItems("TEACHER", workCounts),
+        workCounts,
       };
     } catch {
       return EMPTY_LAYOUT_SUMMARY;
@@ -576,6 +587,8 @@ export async function queryAdminWorkCounts(): Promise<LiveWorkCounts> {
     pendingUsers: Number(row?.pendingUsers) || 0,
     pendingPasswordResets: Number(row?.pendingPasswordResets) || 0,
     toeicIssues: Number(row?.toeicIssues) || 0,
+    studentPendingEnrollments: 0,
+    dueReviewCount: 0,
   };
 }
 
@@ -603,7 +616,8 @@ export async function getLiveBellWorkSummary(
         adminInboxCount:
           workCounts.pendingOrders +
           workCounts.newSupport +
-          workCounts.newFeedback,
+          workCounts.newFeedback +
+          workCounts.toeicIssues,
         bellActionItems: buildBellActionItems("ADMIN", workCounts),
         workCounts,
         ...dismissedPatch,
@@ -678,10 +692,65 @@ export async function getLiveBellWorkSummary(
         pendingUsers,
         pendingPasswordResets: 0,
         toeicIssues: 0,
+        studentPendingEnrollments: 0,
+        dueReviewCount: 0,
       };
       return {
-        teacherOrderCount,
+        teacherOrderCount: teacherOrderCount + pendingEnrollments,
         bellActionItems: buildBellActionItems("TEACHER", workCounts),
+        workCounts,
+        ...dismissedPatch,
+      };
+    }
+
+    if (role === "STUDENT") {
+      const now = new Date();
+      const rows = await prisma.$queryRaw<
+        Array<{
+          dueReviewCount: number;
+          studentPendingEnrollments: number;
+        }>
+      >(Prisma.sql`
+        SELECT
+          (
+            SELECT COUNT(*)::int
+            FROM "ReviewCard" rc
+            INNER JOIN "Exam" e ON e."id" = rc."examId"
+            WHERE rc."userId" = ${userId}
+              AND rc."nextReviewAt" <= ${now}
+              AND e."deletedAt" IS NULL
+              AND e."status" IN ('PUBLISHED', 'CLOSED')
+              AND (
+                e."revealMode" <> 'EXAM_AFTER_CLOSE'
+                OR e."closeAt" IS NULL
+                OR e."closeAt" <= ${now}
+              )
+          ) AS "dueReviewCount",
+          (
+            SELECT COUNT(*)::int
+            FROM "ClassEnrollment" ce
+            WHERE ce."studentId" = ${userId}
+              AND ${getStudentActivePendingEnrollmentCondSql()}
+          ) AS "studentPendingEnrollments"
+      `);
+      const row = rows[0];
+      const dueReviewCount = Number(row?.dueReviewCount) || 0;
+      const studentPendingEnrollments =
+        Number(row?.studentPendingEnrollments) || 0;
+      const workCounts: LiveWorkCounts = {
+        pendingOrders: 0,
+        pendingEnrollments: 0,
+        newFeedback: 0,
+        newSupport: 0,
+        pendingUsers: 0,
+        pendingPasswordResets: 0,
+        toeicIssues: 0,
+        studentPendingEnrollments,
+        dueReviewCount,
+      };
+      return {
+        dueReviewCount,
+        bellActionItems: buildBellActionItems("STUDENT", workCounts),
         workCounts,
         ...dismissedPatch,
       };

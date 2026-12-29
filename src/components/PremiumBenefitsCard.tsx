@@ -161,8 +161,8 @@ export function PremiumBenefitsCard({
                 • Ôn riêng câu sai (10/20/30 câu), biệt danh màu/hiệu ứng, pet đội vương miện, khung mùa &amp; tặng{" "}
                 <strong className="text-slate-900">
                   {PREMIUM_WELCOME_BONUS_COINS.toLocaleString("vi-VN")} Xu Chăm
-                </strong>
-                .
+                </strong>{" "}
+                (khi lên Premium vĩnh viễn).
               </li>
             </ul>
           ) : (
@@ -182,7 +182,7 @@ export function PremiumBenefitsCard({
               </li>
               <li>
                 • <strong>Tặng ngay {PREMIUM_WELCOME_BONUS_COINS.toLocaleString("vi-VN")} Xu Chăm</strong> khi lên
-                Premium (1 lần) để đổi phụ kiện{" "}
+                Premium vĩnh viễn (1 lần; gói theo ngày không kèm Xu) để đổi phụ kiện{" "}
                 <strong className="text-amber-900">Chỉ Premium</strong> (không
                 cộng Điểm Chăm hay điểm thi).
               </li>

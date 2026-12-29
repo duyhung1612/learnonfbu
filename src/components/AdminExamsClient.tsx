@@ -36,6 +36,14 @@ interface TeacherOption {
   username: string;
 }
 
+interface ClassOption {
+  id: string;
+  code: string;
+  name: string;
+}
+
+const UNASSIGNED_CLASS_FILTER = "__unassigned__";
+
 function renderExamStatusBadge(status: AdminExamRow["status"]) {
   if (status === "PUBLISHED") {
     return (
@@ -61,18 +69,21 @@ function renderExamStatusBadge(status: AdminExamRow["status"]) {
 export function AdminExamsClient(props: {
   initialExams: AdminExamRow[];
   teachers: TeacherOption[];
+  classes: ClassOption[];
   page: number;
   totalPages: number;
   totalCount: number;
   pageSize: number;
   initialSearch?: string;
   initialStatus?: string;
+  initialClassId?: string;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [exams, setExams] = useState<AdminExamRow[]>(props.initialExams);
   const [searchInput, setSearchInput] = useState(props.initialSearch || "");
   const [statusInput, setStatusInput] = useState(props.initialStatus || "");
+  const [classInput, setClassInput] = useState(props.initialClassId || "");
   const [activeExam, setActiveExam] = useState<AdminExamRow | null>(null);
   const [publishTarget, setPublishTarget] = useState<AdminExamRow | null>(null);
   const [publishing, setPublishing] = useState(false);
@@ -182,23 +193,36 @@ export function AdminExamsClient(props: {
     setActiveExam((prev) => (prev && prev.id === examId ? strip(prev) : prev));
   }
 
-  function buildExamsUrl(nextPage: number, q: string, status: string) {
+  function buildExamsUrl(
+    nextPage: number,
+    q: string,
+    status: string,
+    classId: string
+  ) {
     const sp = new URLSearchParams();
     const trimmedQ = q.trim();
     const trimmedStatus = status.trim();
+    const trimmedClassId = classId.trim();
     if (trimmedQ) sp.set("q", trimmedQ);
     if (trimmedStatus) sp.set("status", trimmedStatus);
+    if (trimmedClassId) sp.set("classId", trimmedClassId);
     if (nextPage > 1) sp.set("page", String(nextPage));
     const qs = sp.toString();
     return qs ? `/admin/exams?${qs}` : "/admin/exams";
   }
 
-  function applyExamFilters(nextQ: string, nextStatus: string) {
-    router.push(buildExamsUrl(1, nextQ, nextStatus));
+  function applyExamFilters(
+    nextQ: string,
+    nextStatus: string,
+    nextClassId: string
+  ) {
+    router.push(buildExamsUrl(1, nextQ, nextStatus, nextClassId));
   }
 
   const hasActiveFilter = Boolean(
-    (props.initialSearch || "").trim() || (props.initialStatus || "").trim()
+    (props.initialSearch || "").trim() ||
+      (props.initialStatus || "").trim() ||
+      (props.initialClassId || "").trim()
   );
 
   return (
@@ -206,7 +230,7 @@ export function AdminExamsClient(props: {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          applyExamFilters(searchInput, statusInput);
+          applyExamFilters(searchInput, statusInput, classInput);
         }}
         className="flex flex-wrap items-center gap-2.5"
       >
@@ -222,12 +246,30 @@ export function AdminExamsClient(props: {
           />
         </div>
         <AnimatedSelect
+          ariaLabel="Lọc theo lớp học phần"
+          size="md"
+          value={classInput}
+          onChange={(nextClassId) => {
+            setClassInput(nextClassId);
+            applyExamFilters(searchInput, statusInput, nextClassId);
+          }}
+          className="w-full sm:w-auto sm:min-w-[205px]"
+          options={[
+            { value: "", label: "Tất cả lớp" },
+            { value: UNASSIGNED_CLASS_FILTER, label: "Chưa gán lớp" },
+            ...props.classes.map((c) => ({
+              value: c.id,
+              label: `${c.code} — ${c.name}`,
+            })),
+          ]}
+        />
+        <AnimatedSelect
           ariaLabel="Lọc theo trạng thái bài kiểm tra"
           size="md"
           value={statusInput}
           onChange={(nextStatus) => {
             setStatusInput(nextStatus);
-            applyExamFilters(searchInput, nextStatus);
+            applyExamFilters(searchInput, nextStatus, classInput);
           }}
           className="w-full sm:w-auto sm:min-w-[170px]"
           options={[
@@ -250,6 +292,7 @@ export function AdminExamsClient(props: {
             onClick={() => {
               setSearchInput("");
               setStatusInput("");
+              setClassInput("");
               router.push("/admin/exams");
             }}
             className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -576,7 +619,8 @@ export function AdminExamsClient(props: {
             buildExamsUrl(
               nextPage,
               props.initialSearch || "",
-              props.initialStatus || ""
+              props.initialStatus || "",
+              props.initialClassId || ""
             )
           )
         }

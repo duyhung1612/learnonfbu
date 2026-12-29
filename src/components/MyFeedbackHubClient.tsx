@@ -134,7 +134,7 @@ export function MyFeedbackHubClient({
             <span
               data-testid="feedback-tab-mine-badge"
               aria-label={`${unreadCount} phản hồi chưa đọc`}
-              className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10.5px] font-extrabold leading-none text-white tabular-nums shadow-xs ring-2 ring-white"
+              className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10.5px] font-bold leading-none tabular-nums"
             >
               {badgeText}
             </span>

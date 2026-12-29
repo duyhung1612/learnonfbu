@@ -3745,6 +3745,7 @@ export async function sendPremiumGrantedEmail(params: {
   grantedAt: Date;
   expiresAt?: Date | null;
   durationDays?: number | null;
+  bonusCoinsAwarded?: number;
 }): Promise<{ delivered: boolean; status: string; error?: string }> {
   const cleanEmail = normalizeOptionalEmail(params.email);
   if (!cleanEmail) return { delivered: false, status: "NO_EMAIL" };
@@ -3752,6 +3753,11 @@ export async function sendPremiumGrantedEmail(params: {
   const baseUrl = getAppBaseUrl();
   const support = await getSupportContactLine();
   const grantedAtText = formatVietnamDateTime(params.grantedAt);
+  const bonusCoins =
+    typeof params.bonusCoinsAwarded === "number" && params.bonusCoinsAwarded > 0
+      ? params.bonusCoinsAwarded
+      : 0;
+  const formattedBonus = bonusCoins > 0 ? bonusCoins.toLocaleString("vi-VN") : "";
   const durationText = params.expiresAt
     ? params.durationDays
       ? `${params.durationDays} ngày`
@@ -3761,21 +3767,33 @@ export async function sendPremiumGrantedEmail(params: {
     ? `${formatVietnamDateTime(params.expiresAt)} (giờ Việt Nam)`
     : "Không hết hạn (Vĩnh viễn)";
 
+  const paragraphs = [
+    `Quản trị viên Learn on FBU vừa tặng gói Premium cho tài khoản ${params.username}.`,
+    params.expiresAt
+      ? "Gói Premium theo ngày không kèm Xu Chăm. Khi hết hạn Premium, tài khoản sẽ tự động chuyển về gói thường (dữ liệu và điểm số vẫn giữ nguyên)."
+      : bonusCoins > 0
+      ? `Tài khoản của bạn được kích hoạt Premium vĩnh viễn và tặng kèm +${formattedBonus} Xu Chăm để đổi phụ kiện trong Cửa hàng nhân vật.`
+      : "Tài khoản của bạn được kích hoạt Premium vĩnh viễn.",
+  ];
+
+  const details: Array<{ label: string; value: string }> = [
+    { label: "Tài khoản (MSV)", value: params.username },
+    { label: "Ngày nhận Premium", value: `${grantedAtText} (giờ Việt Nam)` },
+    { label: "Thời hạn", value: durationText },
+    { label: "Ngày hết hạn", value: expiresText },
+  ];
+  if (bonusCoins > 0) {
+    details.push({ label: "Quà tặng kèm", value: `+${formattedBonus} Xu Chăm` });
+  }
+
   const built = buildSupportEmailPair({
-    subject: `Chúc mừng bạn nhận Premium trên Learn on FBU (${params.username})`,
+    subject:
+      bonusCoins > 0
+        ? `Chúc mừng bạn nhận Premium vĩnh viễn (+${formattedBonus} Xu Chăm) — ${params.username}`
+        : `Chúc mừng bạn nhận Premium trên Learn on FBU (${params.username})`,
     greeting: `Chào bạn ${params.fullName},`,
-    paragraphs: [
-      `Quản trị viên Learn on FBU vừa tặng gói Premium cho tài khoản ${params.username}.`,
-      params.expiresAt
-        ? "Khi hết hạn Premium, tài khoản sẽ tự động chuyển về gói thường (dữ liệu và điểm số vẫn giữ nguyên)."
-        : "Tài khoản của bạn được kích hoạt Premium vĩnh viễn.",
-    ],
-    details: [
-      { label: "Tài khoản (MSV)", value: params.username },
-      { label: "Ngày nhận Premium", value: `${grantedAtText} (giờ Việt Nam)` },
-      { label: "Thời hạn", value: durationText },
-      { label: "Ngày hết hạn", value: expiresText },
-    ],
+    paragraphs,
+    details,
     linkLabel: "Truy cập Learn on FBU",
     linkUrl: `${baseUrl}/student`,
     supportZaloPhone: support.zaloPhone,

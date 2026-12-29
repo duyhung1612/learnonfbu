@@ -69,7 +69,7 @@ export async function getClassWithEnrollmentCount(
 }
 
 export async function validateAndCheckStudentOrder(
-  tx: Prisma.TransactionClient,
+  _tx: Prisma.TransactionClient,
   params: {
     classId: string;
     classCode: string;
@@ -84,36 +84,16 @@ export async function validateAndCheckStudentOrder(
     return null;
   }
 
+  // Giữ nguyên số STT người dùng nhập: chỉ kiểm tra là số nguyên dương hợp lệ,
+  // không giới hạn theo sĩ số lớp và không chặn trùng STT.
   if (
     !Number.isInteger(studentOrder) ||
     studentOrder < 1 ||
-    studentOrder > params.maxCapacity
+    studentOrder > 99999
   ) {
     return {
       status: 400,
-      error: `Số thứ tự (STT) phải là số nguyên từ 1 đến ${params.maxCapacity} theo sĩ số tối đa của lớp ${params.classCode}.`,
-    };
-  }
-
-  const conflict = await tx.classEnrollment.findFirst({
-    where: {
-      classId: params.classId,
-      studentOrder,
-      ...(params.excludeStudentId
-        ? { studentId: { not: params.excludeStudentId } }
-        : {}),
-    },
-    include: {
-      student: { select: { fullName: true, username: true } },
-    },
-  });
-
-  if (conflict) {
-    return {
-      status: 409,
-      error: params.includeStudentIdentity
-        ? `Số thứ tự (STT) ${studentOrder} trong lớp ${params.classCode} đã thuộc về ${conflict.student.fullName} (${conflict.student.username}).`
-        : `Số thứ tự (STT) ${studentOrder} trong lớp ${params.classCode} đã có sinh viên khác đăng ký. Vui lòng kiểm tra lại STT của bạn.`,
+      error: "Số thứ tự (STT) phải là số nguyên dương (từ 1 đến 99999).",
     };
   }
 

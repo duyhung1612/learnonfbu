@@ -4,6 +4,12 @@ import { buildContentSecurityPolicy } from "./src/lib/security-csp";
 const cspDirectives = buildContentSecurityPolicy();
 
 const PRISMA_UNUSED_TRACE_EXCLUDES = [
+  "./.agents/**",
+  "./word/**",
+  "./scripts/**",
+  "./security-audit/**",
+  "./.uploads/**",
+  "./tmp/**",
   "./node_modules/@prisma/client/runtime/query_engine_bg.*",
   "./node_modules/@prisma/client/runtime/query_compiler_bg.*",
   "./node_modules/@prisma/client/runtime/binary.*",
@@ -32,7 +38,7 @@ const nextConfig: NextConfig = {
   compiler: {
     removeConsole:
       process.env.NODE_ENV === "production"
-        ? { exclude: ["error", "warn"] }
+        ? { exclude: ["error"] }
         : false,
   },
   images: {

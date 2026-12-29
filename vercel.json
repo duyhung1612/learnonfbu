@@ -15,7 +15,7 @@
       "requestMethod": "POST"
     },
     "warmup": {
-      "schedule": "*/5 0-16 * * *",
+      "schedule": "*/10 0-16 * * *",
       "path": "/api/cron/warmup",
       "requestMethod": "POST"
     }

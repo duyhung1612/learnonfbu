@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -10,6 +11,7 @@ import {
   CheckCircle2,
   Coins,
   Crown,
+  EyeOff,
   Gift,
   KeyRound,
   Lock,
@@ -40,6 +42,7 @@ export interface ActiveGiftNotification {
 const MIN_FOCUS_REFETCH_GAP_MS = 300_000; // Tối thiểu 5 phút giữa các lần làm mới khi chuyển tab/focus (không polling nền)
 const AUTO_DISMISS_MS = 6000;
 const MAX_SESSION_HIDDEN_IDS = 100;
+const MAX_VISIBLE_FLOATING = 3;
 
 const PERSISTENT_NOTIFICATION_TYPES = new Set([
   "ADMIN_ANTI_CHEAT_LOCK",
@@ -123,36 +126,36 @@ function getNotificationTone(type: string) {
 
   if (isFeedbackReply || isAlertTone) {
     return {
-      border: "border-rose-200",
+      border: "border-rose-200/90",
       bar: "bg-rose-500",
       title: "text-rose-900",
-      icon: "text-rose-600",
+      iconBox: "bg-rose-50 text-rose-600 border-rose-200/70",
       link: "text-rose-700",
     };
   }
   if (isGoldTone) {
     return {
-      border: "border-amber-200",
-      bar: "bg-amber-400",
+      border: "border-amber-200/90",
+      bar: "bg-amber-500",
       title: "text-amber-950",
-      icon: "text-amber-600",
+      iconBox: "bg-amber-50 text-amber-600 border-amber-200/70",
       link: "text-amber-800",
     };
   }
   if (isSuccessTone) {
     return {
-      border: "border-emerald-200",
+      border: "border-emerald-200/90",
       bar: "bg-emerald-500",
       title: "text-emerald-900",
-      icon: "text-emerald-600",
+      iconBox: "bg-emerald-50 text-emerald-600 border-emerald-200/70",
       link: "text-emerald-700",
     };
   }
   return {
-    border: "border-blue-200",
+    border: "border-blue-200/90",
     bar: "bg-blue-600",
     title: "text-slate-900",
-    icon: "text-blue-700",
+    iconBox: "bg-blue-50 text-blue-700 border-blue-200/70",
     link: "text-blue-700",
   };
 }
@@ -246,9 +249,10 @@ function FloatingNotificationCard({
         isFeedbackReply ? "feedback-reply-notification" : "admin-gift-notification"
       }
       data-notification-type={item.type}
+      data-notification-important={isPersistent ? "true" : "false"}
       data-ref-id={item.refId || undefined}
       layout
-      role="alert"
+      role={isPersistent ? "alert" : "status"}
       drag={isFeedbackReply ? false : "x"}
       dragConstraints={isFeedbackReply ? undefined : { left: 0, right: 0 }}
       dragElastic={isFeedbackReply ? undefined : 0.65}
@@ -265,11 +269,11 @@ function FloatingNotificationCard({
       }
       onMouseEnter={isPersistent ? undefined : () => setPaused(true)}
       onMouseLeave={isPersistent ? undefined : () => setPaused(false)}
-      initial={{ opacity: 0, y: 18, scale: 0.96 }}
+      initial={{ opacity: 0, y: -14, scale: 0.96 }}
       animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
       exit={{
         opacity: 0,
-        x: exitDir * 300,
+        x: exitDir * 240,
         scale: 0.95,
         transition: { duration: 0.18, ease: "easeIn" },
       }}
@@ -278,21 +282,26 @@ function FloatingNotificationCard({
         ease: UX_SPRING,
         opacity: { duration: 0.18, ease: UX_EASE },
       }}
-      className={`pointer-events-auto relative w-full overflow-hidden rounded-2xl border bg-white shadow-lg ${
+      className={`fbu-floating-notice pointer-events-auto relative w-full overflow-hidden rounded-2xl border bg-white/95 shadow-[0_12px_30px_-10px_rgba(15,23,42,0.16)] backdrop-blur-md ${
         isFeedbackReply
           ? "cursor-default select-text"
           : "cursor-grab select-none touch-pan-y active:cursor-grabbing"
       } ${tone.border}`}
     >
-      <div className="flex items-start gap-2.5 px-3.5 pt-2.5 pb-3">
-        {renderNotificationIcon(
-          item.type,
-          `mt-0.5 h-4.5 w-4.5 shrink-0 ${tone.icon}`
-        )}
+      <div className="flex items-start gap-2 px-3 py-2 sm:gap-2.5 sm:px-3.5 sm:py-2.5">
+        <span
+          className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border ${tone.iconBox}`}
+        >
+          {renderNotificationIcon(item.type, "h-4 w-4 shrink-0")}
+        </span>
 
         <div className="min-w-0 flex-1">
-          <div className={`text-xs font-bold leading-snug line-clamp-1 break-words ${tone.title}`}>
-            {item.title}
+          <div className="flex items-center gap-1.5">
+            <div
+              className={`min-w-0 flex-1 text-xs font-bold leading-snug line-clamp-1 break-words ${tone.title}`}
+            >
+              {item.title}
+            </div>
           </div>
           <p className="mt-0.5 text-[11.5px] leading-snug text-slate-600 line-clamp-2 break-words">
             {item.message}
@@ -301,7 +310,7 @@ function FloatingNotificationCard({
           {item.note && (
             <div
               data-testid="notification-reply-content"
-              className="mt-1.5 max-h-20 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700 whitespace-pre-line break-words"
+              className="mt-1.5 max-h-16 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700 whitespace-pre-line break-words"
             >
               {item.note}
             </div>
@@ -350,19 +359,23 @@ function FloatingNotificationCard({
           onClick={() => onDismiss(item.id, 1)}
           aria-label="Đóng thông báo"
           title="Đóng thông báo"
-          className="shrink-0 rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
         >
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      <div className="h-1 w-full bg-slate-100">
-        <div
-          ref={barRef}
-          className={`h-full w-full origin-left will-change-transform ${tone.bar}`}
-          style={{ transform: "scaleX(1)" }}
-        />
-      </div>
+      {!isPersistent ? (
+        <div className="h-[3px] w-full bg-slate-100">
+          <div
+            ref={barRef}
+            className={`h-full w-full origin-left will-change-transform ${tone.bar}`}
+            style={{ transform: "scaleX(1)" }}
+          />
+        </div>
+      ) : (
+        <div className={`h-[3px] w-full opacity-75 ${tone.bar}`} />
+      )}
     </motion.div>
   );
 }
@@ -376,6 +389,21 @@ export function GiftNotificationCenter({
 }) {
   const pathname = usePathname() || "";
   const router = useRouter();
+  const [bellOpen, setBellOpen] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onBellToggle = (event: Event) => {
+      const open = Boolean(
+        (event as CustomEvent<{ open?: boolean }>)?.detail?.open
+      );
+      setBellOpen(open);
+    };
+    window.addEventListener("fbu-bell-open-changed", onBellToggle);
+    return () => {
+      window.removeEventListener("fbu-bell-open-changed", onBellToggle);
+    };
+  }, []);
 
   const [syncedUserId, setSyncedUserId] = useState<string | null>(userId);
   const [syncedInitial, setSyncedInitial] =
@@ -387,7 +415,7 @@ export function GiftNotificationCenter({
   const [sessionHiddenIds, setSessionHiddenIds] = useState<Set<string>>(
     () => new Set()
   );
-  const [isCompactViewport, setIsCompactViewport] = useState(false);
+  const [portalSlot, setPortalSlot] = useState<HTMLElement | null>(null);
 
   const itemsRef = useRef<ActiveGiftNotification[]>(items);
   const dismissedIdsRef = useRef<Set<string>>(new Set());
@@ -422,17 +450,20 @@ export function GiftNotificationCenter({
     itemsRef.current = items;
   }, [items]);
 
-  // Theo dõi viewport nhỏ để chỉ hiện 1 thẻ gọn trên điện thoại, 2 thẻ trên laptop
+  // Gắn vào khay nổi dùng chung góc trên bên phải (laptop) / trên cùng dưới header (điện thoại)
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mql = window.matchMedia("(max-width: 639px)");
-    const sync = () => setIsCompactViewport(mql.matches);
-    sync();
-    mql.addEventListener?.("change", sync);
-    return () => mql.removeEventListener?.("change", sync);
+    if (typeof document === "undefined") return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setPortalSlot(document.getElementById("fbu-floating-notif-slot"));
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Nạp danh sách thông báo thông thường đã tự ẩn trong phiên (giữ nguyên trong Chuông, 0 API)
+  // Nạp danh sách thông báo đã ẩn tạm trong phiên (giữ nguyên trong Chuông, 0 API)
   useEffect(() => {
     let cancelled = false;
     queueMicrotask(() => {
@@ -509,6 +540,7 @@ export function GiftNotificationCenter({
           unreadFeedbackReplyCount?: number;
           adminInboxCount?: number;
           teacherOrderCount?: number;
+          dueReviewCount?: number;
           bellActionItems?: unknown[];
           workCounts?: Record<string, number>;
           announcements?: unknown[];
@@ -518,6 +550,7 @@ export function GiftNotificationCenter({
           (typeof data.unreadFeedbackReplyCount === "number" ||
             typeof data.adminInboxCount === "number" ||
             typeof data.teacherOrderCount === "number" ||
+            typeof data.dueReviewCount === "number" ||
             Array.isArray(data.bellActionItems) ||
             Boolean(data.workCounts) ||
             Array.isArray(data.notifications) ||
@@ -529,6 +562,7 @@ export function GiftNotificationCenter({
                 unreadFeedbackReplyCount: data.unreadFeedbackReplyCount,
                 adminInboxCount: data.adminInboxCount,
                 teacherOrderCount: data.teacherOrderCount,
+                dueReviewCount: data.dueReviewCount,
                 ...(Array.isArray(data.bellActionItems)
                   ? { bellActionItems: data.bellActionItems }
                   : {}),
@@ -623,13 +657,11 @@ export function GiftNotificationCenter({
     [userId]
   );
 
-  const handleHideAllRoutine = useCallback(() => {
+  const handleTemporaryHideStack = useCallback(() => {
     setSessionHiddenIds((prev) => {
       const next = new Set(prev);
       for (const item of itemsRef.current) {
-        if (!isPersistentFloatingNotification(item.type)) {
-          next.add(item.id);
-        }
+        next.add(item.id);
       }
       writeSessionHiddenIds(userId, next);
       return next;
@@ -711,10 +743,7 @@ export function GiftNotificationCenter({
 
   const visibleItems = useMemo(() => {
     return items
-      .filter(
-        (n) =>
-          isPersistentFloatingNotification(n.type) || !sessionHiddenIds.has(n.id)
-      )
+      .filter((n) => !sessionHiddenIds.has(n.id))
       .sort((a, b) => {
         const ap = isPersistentFloatingNotification(a.type) ? 1 : 0;
         const bp = isPersistentFloatingNotification(b.type) ? 1 : 0;
@@ -723,53 +752,17 @@ export function GiftNotificationCenter({
       });
   }, [items, sessionHiddenIds]);
 
-  const maxVisible = isCompactViewport ? 1 : 2;
-  const shownItems = visibleItems.slice(0, maxVisible);
+  const shownItems = visibleItems.slice(0, MAX_VISIBLE_FLOATING);
   const hiddenCount = Math.max(0, visibleItems.length - shownItems.length);
-  const hasRoutineVisible = visibleItems.some(
-    (item) => !isPersistentFloatingNotification(item.type)
-  );
 
   const isExamAttemptRoute = isActiveExamAttemptPath(pathname);
-  if (!userId || visibleItems.length === 0 || isExamAttemptRoute) return null;
+  if (!userId || visibleItems.length === 0 || isExamAttemptRoute || bellOpen) return null;
 
-  return (
+  const stackBody = (
     <div
-      aria-live="polite"
       data-testid="gift-notification-center"
-      className="no-print pointer-events-none fixed left-1/2 bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] z-[80] flex w-[calc(100vw-1.5rem)] max-w-[20.5rem] -translate-x-1/2 flex-col gap-2 sm:left-auto sm:right-4 sm:bottom-[4.75rem] sm:w-[20.5rem] sm:translate-x-0"
+      className="pointer-events-none flex w-full flex-col gap-2"
     >
-      {hiddenCount > 0 && (
-        <div
-          data-testid="floating-notif-overflow-pill"
-          className="pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-1.5 text-[11px] shadow-md backdrop-blur-xs"
-        >
-          <button
-            type="button"
-            data-testid="floating-notif-open-bell-btn"
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent("fbu-open-notification-bell"));
-            }}
-            className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-blue-700 hover:underline"
-          >
-            <Bell className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">
-              +{hiddenCount} thông báo khác · Mở chuông
-            </span>
-          </button>
-          {hasRoutineVisible && (
-            <button
-              type="button"
-              data-testid="floating-notif-hide-all-btn"
-              onClick={handleHideAllRoutine}
-              className="shrink-0 rounded-md px-1.5 py-0.5 font-semibold text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800"
-            >
-              Ẩn tạm
-            </button>
-          )}
-        </div>
-      )}
-
       <AnimatePresence initial={false}>
         {shownItems.map((item) => (
           <FloatingNotificationCard
@@ -783,6 +776,60 @@ export function GiftNotificationCenter({
           />
         ))}
       </AnimatePresence>
+
+      <div
+        data-testid="floating-notif-overflow-pill"
+        className="fbu-floating-notice pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-1.5 text-[11px] shadow-md backdrop-blur-md"
+      >
+        {hiddenCount > 0 ? (
+          <button
+            type="button"
+            data-testid="floating-notif-open-bell-btn"
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent("fbu-open-notification-bell"));
+            }}
+            className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-blue-700 hover:underline"
+          >
+            <Bell className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">+{hiddenCount} thông báo khác</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            data-testid="floating-notif-open-bell-btn"
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent("fbu-open-notification-bell"));
+            }}
+            className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-slate-600 hover:text-blue-700"
+          >
+            <Bell className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Mở hộp thông báo</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          data-testid="floating-notif-hide-all-btn"
+          onClick={handleTemporaryHideStack}
+          className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+        >
+          <EyeOff className="h-3 w-3 shrink-0" />
+          <span>Ẩn tạm</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  if (portalSlot) {
+    return createPortal(stackBody, portalSlot);
+  }
+
+  return (
+    <div
+      aria-live="polite"
+      className="no-print pointer-events-none fixed top-[calc(4.15rem+env(safe-area-inset-top,0px))] left-1/2 z-[105] flex w-[calc(100vw-1.5rem)] max-w-[22rem] -translate-x-1/2 flex-col gap-2 sm:top-[4.5rem] sm:left-auto sm:right-4 sm:w-[22rem] sm:translate-x-0"
+    >
+      {stackBody}
     </div>
   );
 }

@@ -7,7 +7,7 @@ export function InlineStudentOrderCell(props: {
   classId: string;
   studentId: string;
   studentOrder: number | null;
-  displayOrder: number;
+  displayOrder: number | null;
   maxCapacity: number;
   canEdit: boolean;
   onSaved: (newOrder: number | null, message: string) => void;
@@ -21,9 +21,7 @@ export function InlineStudentOrderCell(props: {
 
   function startEdit() {
     setValue(
-      props.studentOrder !== null
-        ? String(props.studentOrder)
-        : String(props.displayOrder)
+      props.studentOrder !== null ? String(props.studentOrder) : ""
     );
     setEditing(true);
   }
@@ -35,12 +33,10 @@ export function InlineStudentOrderCell(props: {
 
     if (
       nextOrder !== null &&
-      (!Number.isInteger(nextOrder) ||
-        nextOrder < 1 ||
-        nextOrder > props.maxCapacity)
+      (!Number.isInteger(nextOrder) || nextOrder < 1 || nextOrder > 99999)
     ) {
       props.onError(
-        `STT phải là số nguyên từ 1 đến ${props.maxCapacity} (hoặc để trống để bỏ gán).`
+        "STT phải là số nguyên dương từ 1 đến 99999 (hoặc để trống)."
       );
       return;
     }
@@ -72,18 +68,22 @@ export function InlineStudentOrderCell(props: {
     }
   }
 
+  const shownOrder = props.studentOrder ?? props.displayOrder;
+
   if (!editing) {
     return (
       <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
         <span
           title={
-            props.studentOrder !== null && props.studentOrder !== props.displayOrder
-              ? `STT hiển thị: ${props.displayOrder} (STT lúc đăng ký: #${props.studentOrder})`
-              : `STT trong lớp: ${props.displayOrder}`
+            shownOrder !== null
+              ? `STT đã nhập: ${shownOrder}`
+              : "Chưa nhập STT"
           }
-          className="font-semibold text-slate-800"
+          className={`font-semibold ${
+            shownOrder !== null ? "text-slate-800" : "text-slate-400"
+          }`}
         >
-          {props.displayOrder}
+          {shownOrder !== null ? shownOrder : "—"}
         </span>
         {props.canEdit && (
           <button
@@ -105,7 +105,7 @@ export function InlineStudentOrderCell(props: {
       <input
         type="number"
         min={1}
-        max={props.maxCapacity}
+        max={99999}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={(e) => {

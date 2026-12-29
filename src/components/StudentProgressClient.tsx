@@ -421,7 +421,7 @@ export function StudentProgressClient(props: ProgressProps) {
                 cx="48"
                 cy="48"
                 r={radius}
-                stroke="#e2e8f0"
+                stroke="var(--fbu-chart-grid)"
                 strokeWidth="10"
                 fill="none"
               />
@@ -429,7 +429,7 @@ export function StudentProgressClient(props: ProgressProps) {
                 cx="48"
                 cy="48"
                 r={radius}
-                stroke="#1d4ed8"
+                stroke="var(--fbu-chart-accent, #1d4ed8)"
                 strokeWidth="10"
                 strokeLinecap="round"
                 fill="none"

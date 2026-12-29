@@ -522,7 +522,7 @@ export function AdminSupportHubClient({
                 className={`inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
                   activeTab === "orders"
                     ? "bg-white/25 text-white"
-                    : "bg-amber-100 text-amber-800"
+                    : "fbu-count-badge"
                 }`}
               >
                 {pendingOrdersCount}
@@ -546,7 +546,7 @@ export function AdminSupportHubClient({
                 className={`inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
                   activeTab === "tickets"
                     ? "bg-white/25 text-white"
-                    : "bg-blue-100 text-blue-800"
+                    : "fbu-count-badge"
                 }`}
               >
                 {newTicketsCount}
@@ -570,7 +570,7 @@ export function AdminSupportHubClient({
                 className={`inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
                   activeTab === "feedback"
                     ? "bg-white/25 text-white"
-                    : "bg-rose-100 text-rose-800"
+                    : "fbu-count-badge"
                 }`}
               >
                 {newReportsCount}

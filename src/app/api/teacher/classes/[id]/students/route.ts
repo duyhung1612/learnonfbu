@@ -287,32 +287,8 @@ export async function POST(
         });
         if (joinError) throw new DomainError(409, joinError);
 
-        const existingTargetOrders = await tx.classEnrollment.findMany({
-          where: { classId: targetClassId, studentOrder: { not: null } },
-          select: { studentOrder: true },
-        });
-        const usedTargetOrders = new Set(
-          existingTargetOrders
-            .map((e) => e.studentOrder)
-            .filter((o): o is number => o !== null)
-        );
-
-        const prevOrder = existingSource.studentOrder;
-        if (
-          prevOrder !== null &&
-          prevOrder >= 1 &&
-          prevOrder <= targetCls.maxCapacity &&
-          !usedTargetOrders.has(prevOrder)
-        ) {
-          assignedOrder = prevOrder;
-        } else if (prevOrder !== null) {
-          for (let candidate = 1; candidate <= targetCls.maxCapacity; candidate++) {
-            if (!usedTargetOrders.has(candidate)) {
-              assignedOrder = candidate;
-              break;
-            }
-          }
-        }
+        // Giữ nguyên STT gốc của học sinh khi chuyển lớp, không tự đổi hay chặn trùng.
+        assignedOrder = existingSource.studentOrder ?? null;
 
         await tx.classEnrollment.create({
           data: {

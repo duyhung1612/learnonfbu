@@ -9,10 +9,13 @@ import {
 } from "@/lib/gamification";
 import { getTodayVietnamDateKey } from "@/lib/dashboard-analytics";
 import { shuffleArray } from "@/lib/grading";
+import { getLiveBellWorkSummary } from "@/lib/layout-request-cache";
 import {
   burstRateLimitResponse,
   consumeLocalMemoryRateLimit,
 } from "@/lib/rate-limit";
+
+const OTHER_CLASS_BUCKET_ID = "__other__";
 
 const reviewSubmitSchema = z.object({
   cardId: z.string().min(1),
@@ -21,7 +24,24 @@ const reviewSubmitSchema = z.object({
   quickPractice: z.boolean().optional(),
 });
 
-const PREMIUM_REVIEW_MODES = new Set(["wrong", "unsure", "mixed"]);
+function buildScopeWhere(params: {
+  classId: string;
+  examId: string;
+  language: string;
+}): Prisma.ReviewCardWhereInput {
+  const scope: Prisma.ReviewCardWhereInput = {};
+  if (params.language) {
+    scope.language = params.language;
+  }
+  if (params.examId) {
+    scope.examId = params.examId;
+  } else if (params.classId === OTHER_CLASS_BUCKET_ID) {
+    scope.exam = { allowedClasses: { none: {} } };
+  } else if (params.classId) {
+    scope.exam = { allowedClasses: { some: { classId: params.classId } } };
+  }
+  return scope;
+}
 
 export async function GET(request: Request) {
   const guard = await guardApi(["STUDENT"]);
@@ -29,56 +49,51 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const language = searchParams.get("language")?.trim() || "";
-  const rawMode = (searchParams.get("mode") || "due").trim().toLowerCase();
-  const examId = searchParams.get("examId")?.trim() || "";
+  const rawMode = (searchParams.get("mode") || "wrong").trim().toLowerCase();
+  const classId = (searchParams.get("classId") || "").trim().slice(0, 64);
+  const examId = (searchParams.get("examId") || "").trim().slice(0, 64);
   const rawQuickRound = Number(searchParams.get("quickRound") || 0);
   const isQuickRound =
     rawQuickRound === 10 || rawQuickRound === 20 || rawQuickRound === 30;
-  const isPremiumMode = PREMIUM_REVIEW_MODES.has(rawMode) || isQuickRound;
-
-  // Bảo vệ quyền Premium ở máy chủ cho chế độ ôn câu sai / chưa chắc / vòng ôn nhanh 10-20-30
-  if (isPremiumMode && !guard.user.isPremium) {
-    return NextResponse.json(
-      { error: "Bạn không có quyền sử dụng tính năng này." },
-      { status: 403 }
-    );
-  }
 
   const now = new Date();
   const visibleWhere = buildVisibleReviewCardWhere(guard.user.id, now);
-  const dueWhere = { ...visibleWhere, nextReviewAt: { lte: now } };
+  const scopeWhere = buildScopeWhere({ classId, examId, language });
+  const scopedBaseWhere: Prisma.ReviewCardWhereInput = {
+    AND: [visibleWhere, scopeWhere],
+  };
 
   let modeWhere: Prisma.ReviewCardWhereInput = {};
-  if (rawMode === "wrong") {
+  if (isQuickRound || rawMode === "mixed") {
+    modeWhere = {
+      OR: [
+        { lastResultCorrect: false },
+        { isUnsure: true },
+        { nextReviewAt: { lte: now } },
+      ],
+    };
+  } else if (rawMode === "wrong") {
     modeWhere = { lastResultCorrect: false };
   } else if (rawMode === "unsure") {
     modeWhere = { isUnsure: true };
-  } else if (rawMode === "mixed") {
-    modeWhere = {
-      OR: [{ lastResultCorrect: false }, { isUnsure: true }],
-    };
-  } else if (isQuickRound) {
-    modeWhere = {
-      OR: [{ lastResultCorrect: false }, { isUnsure: true }],
-    };
   } else {
     modeWhere = { nextReviewAt: { lte: now } };
   }
 
-  const takeLimit = isQuickRound ? 120 : 40;
+  const takeLimit = isQuickRound ? 120 : 50;
 
-  const [cardsRaw, dueCount, wrongCount, unsureCount] = await Promise.all([
+  const [cardsRaw, scopedMetaRows] = await Promise.all([
     prisma.reviewCard.findMany({
       where: {
-        ...visibleWhere,
-        ...modeWhere,
-        ...(language ? { language } : {}),
-        ...(examId ? { examId } : {}),
+        AND: [scopedBaseWhere, modeWhere],
       },
-      orderBy: isPremiumMode ? { updatedAt: "desc" } : { nextReviewAt: "asc" },
+      orderBy:
+        rawMode === "due" && !isQuickRound
+          ? { nextReviewAt: "asc" }
+          : { updatedAt: "desc" },
       take: takeLimit,
       include: {
-        exam: { select: { title: true, language: true } },
+        exam: { select: { id: true, title: true, language: true } },
         question: {
           select: {
             id: true,
@@ -97,33 +112,51 @@ export async function GET(request: Request) {
         },
       },
     }),
-    prisma.reviewCard.count({
-      where: dueWhere,
+    prisma.reviewCard.findMany({
+      where: scopedBaseWhere,
+      select: {
+        lastResultCorrect: true,
+        isUnsure: true,
+        nextReviewAt: true,
+      },
     }),
-    guard.user.isPremium
-      ? prisma.reviewCard.count({
-          where: { ...visibleWhere, lastResultCorrect: false },
-        })
-      : Promise.resolve(0),
-    guard.user.isPremium
-      ? prisma.reviewCard.count({
-          where: { ...visibleWhere, isUnsure: true },
-        })
-      : Promise.resolve(0),
   ]);
 
-  const selectedCards = isQuickRound
-    ? shuffleArray(cardsRaw).slice(0, rawQuickRound)
-    : cardsRaw;
+  let dueCount = 0;
+  let wrongCount = 0;
+  let unsureCount = 0;
+  const nowMs = now.getTime();
+  for (const row of scopedMetaRows) {
+    if (row.lastResultCorrect === false) wrongCount += 1;
+    if (row.isUnsure) unsureCount += 1;
+    if (row.nextReviewAt.getTime() <= nowMs) dueCount += 1;
+  }
+
+  // Với vòng ôn nhanh 10/20/30 câu: ưu tiên câu sai & câu chưa chắc trước, bổ sung câu đến hạn nếu cần
+  let selectedCards = cardsRaw;
+  if (isQuickRound) {
+    const priority = cardsRaw.filter(
+      (c) => c.lastResultCorrect === false || c.isUnsure
+    );
+    const others = cardsRaw.filter(
+      (c) => c.lastResultCorrect !== false && !c.isUnsure
+    );
+    selectedCards = [
+      ...shuffleArray(priority),
+      ...shuffleArray(others),
+    ].slice(0, rawQuickRound);
+  }
 
   const enrichedCards = selectedCards.map((c) => ({
     id: c.id,
+    examId: c.exam.id,
     language: c.language,
     repetition: c.repetition,
     intervalDays: c.intervalDays,
     reviewCount: c.reviewCount,
     lastResultCorrect: c.lastResultCorrect,
     isUnsure: c.isUnsure,
+    isDue: c.nextReviewAt.getTime() <= nowMs,
     examTitle: c.exam.title,
     question: {
       id: c.question.id,
@@ -155,9 +188,12 @@ export async function GET(request: Request) {
   return NextResponse.json({
     cards: enrichedCards,
     dueCount,
-    ...(guard.user.isPremium
-      ? { wrongCount, unsureCount, mode: rawMode, quickRound: isQuickRound ? rawQuickRound : null }
-      : {}),
+    wrongCount,
+    unsureCount,
+    mode: rawMode,
+    classId: classId || null,
+    examId: examId || null,
+    quickRound: isQuickRound ? rawQuickRound : null,
   });
 }
 
@@ -218,12 +254,11 @@ export async function POST(request: Request) {
     );
   }
   const isDue = card.nextReviewAt.getTime() <= now.getTime() + 60_000;
-  const allowPremiumQuickPractice =
-    guard.user.isPremium &&
+  const allowWrongOrUnsurePractice =
     parsed.data.quickPractice === true &&
     (card.lastResultCorrect === false || card.isUnsure);
 
-  if (!isDue && !allowPremiumQuickPractice) {
+  if (!isDue && !allowWrongOrUnsurePractice) {
     return NextResponse.json(
       {
         error:
@@ -313,10 +348,19 @@ export async function POST(request: Request) {
     return { updatedCard, awardedPoints: award.awarded };
   });
 
+  const bellSummary = await getLiveBellWorkSummary(
+    guard.user.id,
+    guard.user.role
+  );
+
   return NextResponse.json({
     card: result.updatedCard,
     remembered: effectiveRemembered,
+    wasDue: isDue,
+    wasWrong: card.lastResultCorrect === false,
+    wasUnsure: card.isUnsure,
     nextIntervalDays,
     awardedPoints: result.awardedPoints,
+    bellSummary,
   });
 }

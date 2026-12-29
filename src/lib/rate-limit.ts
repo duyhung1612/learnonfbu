@@ -8,12 +8,10 @@ interface RateBucket {
 
 const MAX_TRACKED_BUCKETS = 4000;
 const emergencyBuckets = new Map<string, RateBucket>();
-let warnedMissingRedis = false;
 
 const globalRateLimitState = globalThis as unknown as {
   __fbuRedisCooldownUntil?: number;
   __fbuLastRedisCooldownReason?: "quota" | "error" | null;
-  __fbuWarnedDisabledRedis?: boolean;
 };
 
 function pruneExpiredBuckets(now: number, maxWindowMs: number): void {
@@ -126,23 +124,15 @@ function openRedisCooldown(kind: "quota" | "error", detail: string): void {
     now + durationMs
   );
   globalRateLimitState.__fbuLastRedisCooldownReason = kind;
-  if (shouldLog) {
-    console.warn(
-      kind === "quota"
-        ? `[RateLimit] Upstash Redis đã hết hạn mức request (${detail}). Tạm chuyển về bộ nhớ cục bộ trong 60 phút để tránh lỗi/chậm.`
-        : `[RateLimit] Redis tạm lỗi (${detail}). Tạm chuyển về bộ nhớ cục bộ trong 2 phút.`
+  if (shouldLog && kind === "quota") {
+    console.error(
+      `[RateLimit] Upstash Redis đã hết hạn mức request (${detail}). Tạm chuyển về bộ nhớ cục bộ trong 60 phút.`
     );
   }
 }
 
 function getSharedRedisClient(): Redis | null {
   if (isRedisExplicitlyDisabled()) {
-    if (!globalRateLimitState.__fbuWarnedDisabledRedis) {
-      globalRateLimitState.__fbuWarnedDisabledRedis = true;
-      console.warn(
-        "[RateLimit] RATE_LIMIT_DISABLE_REDIS đang bật — dùng bộ đếm cục bộ trong máy, không gọi Redis."
-      );
-    }
     return null;
   }
   if (cachedRedis !== undefined) return cachedRedis;
@@ -155,12 +145,6 @@ function getSharedRedisClient(): Redis | null {
     process.env.KV_REST_API_TOKEN?.trim();
 
   if (!url || !token) {
-    if (!warnedMissingRedis && (process.env.VERCEL === "1" || process.env.NODE_ENV === "production")) {
-      warnedMissingRedis = true;
-      console.warn(
-        "[RateLimit] Chưa cấu hình UPSTASH_REDIS_REST_URL/TOKEN hoặc KV_REST_API_URL/TOKEN — rate limit đang dùng fallback bộ nhớ từng instance."
-      );
-    }
     cachedRedis = null;
     return null;
   }

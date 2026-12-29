@@ -1,18 +1,12 @@
-import type { BellActionItem } from "@/lib/bell-notifications";
+import type { BellActionItem, BellWorkCounts } from "@/lib/bell-notifications";
 
-export interface LiveWorkCounts {
-  pendingOrders: number;
-  pendingEnrollments: number;
-  newFeedback: number;
-  newSupport: number;
-  pendingUsers: number;
-  pendingPasswordResets: number;
-  toeicIssues: number;
-}
+export type LiveWorkCounts = BellWorkCounts;
 
 export interface LiveBellSummaryPayload {
   adminInboxCount?: number;
   teacherOrderCount?: number;
+  dueReviewCount?: number;
+  unreadFeedbackReplyCount?: number;
   bellActionItems?: BellActionItem[];
   workCounts?: Partial<LiveWorkCounts>;
   dismissedNotificationIds?: string[];

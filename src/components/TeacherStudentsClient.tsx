@@ -749,7 +749,7 @@ export function TeacherStudentsClient(props: {
                             </span>
                           )}
                           <span className="text-slate-500">
-                            STT: {st.displayOrder}
+                            STT: {st.studentOrder ?? st.displayOrder ?? "—"}
                           </span>
                           {st.nickname && (
                             <StudentNickname nickname={st.nickname} staffMode compact />
@@ -1057,7 +1057,7 @@ export function TeacherStudentsClient(props: {
                             }}
                           />
                         ) : (
-                          st.displayOrder
+                          st.studentOrder ?? st.displayOrder ?? "—"
                         )}
                       </td>
                       <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-slate-900 whitespace-nowrap">

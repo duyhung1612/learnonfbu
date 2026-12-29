@@ -458,9 +458,12 @@ export async function PATCH(
         select: { id: true },
       });
 
-      // Tặng 1.000 Xu Chăm đúng 1 lần duy nhất khi tài khoản được nâng cấp lên Premium
+      // Chỉ tặng 1.000 Xu Chăm đúng 1 lần duy nhất khi nâng cấp lên Premium VĨNH VIỄN.
+      // Tặng Premium theo số ngày không tặng Xu.
       let grantedBonus = false;
-      if (nextIsPremiumUpdate === true) {
+      const isPermanentPremiumGrant =
+        nextIsPremiumUpdate === true && effectivePremiumExpiresAt === null;
+      if (isPermanentPremiumGrant) {
         const bonusRes = await tx.user.updateMany({
           where: {
             id,
@@ -548,19 +551,14 @@ export async function PATCH(
           if (!effectiveTest && cls.enrollments.length >= cls.maxCapacity) {
             throw new Error(`CLASS_FULL:${cls.code}:${cls.maxCapacity}`);
           }
-          const usedOrders = new Set(
-            cls.enrollments
-              .map((e) => e.studentOrder)
-              .filter((o): o is number => o !== null)
-          );
           const preferred =
             effectiveTest
               ? null
               : oldOrderByClass.get(classId) ?? removedFallbackOrder ?? null;
-          let nextOrder: number | null = null;
-          if (preferred && preferred >= 1 && preferred <= cls.maxCapacity && !usedOrders.has(preferred)) {
-            nextOrder = preferred;
-          }
+          const nextOrder: number | null =
+            preferred && Number.isInteger(preferred) && preferred >= 1 && preferred <= 99999
+              ? preferred
+              : null;
           await tx.classEnrollment.create({
             data: {
               classId,
@@ -827,6 +825,10 @@ export async function PATCH(
     const minuteBucket = Math.floor(nowApprove.getTime() / 60_000);
     if (premiumGrantedNow) {
       const grantedAtText = formatVietnamDateTime(nowApprove);
+      const bonusCoinsAwarded = premiumBonusGranted
+        ? PREMIUM_WELCOME_BONUS_COINS
+        : 0;
+      const formattedBonusCoins = bonusCoinsAwarded.toLocaleString("vi-VN");
       const durationText = effectivePremiumExpiresAt
         ? effectivePremiumDurationDays
           ? `${effectivePremiumDurationDays} ngày (đến ${formatVietnamDateTime(effectivePremiumExpiresAt)})`
@@ -837,10 +839,24 @@ export async function PATCH(
         studentName: updated.fullName,
         studentUsername: updated.username,
         typeForStudent: "PREMIUM_GRANTED",
-        titleForStudent: "Bạn đã được tặng gói Premium!",
-        messageForStudent: `Ngày nhận: ${grantedAtText}. Thời hạn: ${durationText}.`,
+        titleForStudent:
+          bonusCoinsAwarded > 0
+            ? `Bạn được tặng Premium vĩnh viễn (+${formattedBonusCoins} Xu Chăm)!`
+            : effectivePremiumExpiresAt
+            ? "Bạn đã được tặng gói Premium!"
+            : "Bạn đã được tặng gói Premium vĩnh viễn!",
+        messageForStudent:
+          bonusCoinsAwarded > 0
+            ? `Ngày nhận: ${grantedAtText}. Thời hạn: Vĩnh viễn. Tặng kèm +${formattedBonusCoins} Xu Chăm để đổi phụ kiện trong Cửa hàng nhân vật.`
+            : effectivePremiumExpiresAt
+            ? `Ngày nhận: ${grantedAtText}. Thời hạn: ${durationText} (gói theo ngày không tặng kèm Xu).`
+            : `Ngày nhận: ${grantedAtText}. Thời hạn: Vĩnh viễn.`,
+        amountCoinsForStudent: bonusCoinsAwarded > 0 ? bonusCoinsAwarded : null,
         titleForTeacher: `HS được tặng Premium: ${updated.fullName} (${updated.username})`,
-        messageForTeacher: `Tài khoản ${updated.fullName} (${updated.username}) vừa nhận Premium từ ${grantedAtText} (${durationText}).`,
+        messageForTeacher:
+          bonusCoinsAwarded > 0
+            ? `Tài khoản ${updated.fullName} (${updated.username}) vừa nhận Premium Vĩnh viễn (+${formattedBonusCoins} Xu Chăm) từ ${grantedAtText}.`
+            : `Tài khoản ${updated.fullName} (${updated.username}) vừa nhận Premium từ ${grantedAtText} (${durationText}).`,
         actionUrlForStudent: "/student/profile",
         actionUrlForTeacher: "/teacher/students",
         refId: `premium_granted:${updated.id}:${minuteBucket}`,
@@ -856,6 +872,7 @@ export async function PATCH(
           grantedAt: nowApprove,
           expiresAt: effectivePremiumExpiresAt,
           durationDays: effectivePremiumDurationDays,
+          bonusCoinsAwarded,
         }).catch(() => null);
       }
     }
@@ -955,6 +972,7 @@ export async function PATCH(
 
     const shouldRefreshBell =
       Boolean(parsed.data.resetToDefaultPassword) ||
+      Boolean(parsed.data.resetRequestId) ||
       (parsed.data.status !== undefined &&
         (target.status === "PENDING" || parsed.data.status === "PENDING"));
     const bellSummary = shouldRefreshBell

@@ -33,21 +33,6 @@ function buildDetailWithXff(
 
 export async function recordAccessLog(params: AccessLogInput) {
   try {
-    if (params.xffChain) {
-      const hops = params.xffChain
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      if (hops.length > 1) {
-        console.warn("[AccessLog][XFF]", {
-          action: params.action,
-          username: params.username,
-          ipAddress: params.ipAddress ?? null,
-          xffChain: params.xffChain,
-        });
-      }
-    }
-
     await prisma.accessLog.create({
       data: {
         userId: params.userId ?? null,

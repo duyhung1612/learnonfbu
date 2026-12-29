@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
@@ -26,6 +26,7 @@ import { AuthFlipCard, useCardFlipNav } from "./AuthFlipCard";
 import { AnimatedModal, UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { AnimatedSelect } from "./AnimatedSelect";
 import { ThemeModeSwitcher } from "./ColorThemeProvider";
+import { useToast } from "./ToastProvider";
 import {
   IS_TURNSTILE_CLIENT_ENABLED,
   TurnstileWidget,
@@ -204,13 +205,17 @@ export function RegisterForm({
   senderEmail?: string | null;
 }) {
   const { isFlippingOut, exitRotateY, flipNavigate } = useCardFlipNav();
+  const { showToast } = useToast();
   const zaloSupport = resolveZaloChatHref(supportZaloPhone);
+  const inlineAlertRef = useRef<HTMLDivElement | null>(null);
+  const successBoxRef = useRef<HTMLDivElement | null>(null);
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [submittedEmail, setSubmittedEmail] = useState("");
   const [gender, setGender] = useState<"MALE" | "FEMALE">("MALE");
   const [classId, setClassId] = useState("");
+  const [studentOrder, setStudentOrder] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -223,6 +228,18 @@ export function RegisterForm({
   const [showGuide, setShowGuide] = useState(false);
   const [hoveredHint, setHoveredHint] = useState<FieldHintEntry | null>(null);
   const [pinnedHint, setPinnedHint] = useState<FieldHintEntry | null>(null);
+
+  function reportFormError(message: string) {
+    setError(message);
+    setShakeTick((k) => k + 1);
+    showToast(message, "err", "Đăng ký chưa thành công", { important: true });
+    requestAnimationFrame(() => {
+      inlineAlertRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    });
+  }
 
   const activeHint = hoveredHint ?? pinnedHint;
   const activeHintKey = activeHint?.key ?? null;
@@ -274,44 +291,53 @@ export function RegisterForm({
     const cleanUsername = username.trim();
     const mssvValidation = validateStudentCode(cleanUsername);
     if (!mssvValidation.valid) {
-      setError(
+      reportFormError(
         mssvValidation.error ||
           "Mã sinh viên (MSV) không đúng định dạng. Vui lòng nhập 6–20 ký tự viết liền không dấu có chữ số (VD: 23548xxxxx)."
       );
-      setShakeTick((k) => k + 1);
       return;
     }
 
     const cleanEmail = email.trim();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(cleanEmail)) {
-      setError(
+      reportFormError(
         "Vui lòng nhập đúng địa chỉ Gmail để dùng lấy lại mật khẩu khi quên và nhận thông báo hệ thống."
       );
-      setShakeTick((k) => k + 1);
       return;
     }
 
     if (classes.length > 0 && !selectedClass) {
-      setError("Vui lòng chọn lớp học phần trước khi đăng ký.");
-      setShakeTick((k) => k + 1);
+      reportFormError("Vui lòng chọn lớp học phần trước khi đăng ký.");
       return;
     }
 
+    const trimmedOrder = studentOrder.trim();
+    let parsedStudentOrder: number | null = null;
+    if (trimmedOrder !== "") {
+      if (!/^\d+$/.test(trimmedOrder)) {
+        reportFormError("Số thứ tự (STT) chỉ được nhập số nguyên dương (VD: 12).");
+        return;
+      }
+      const orderNum = Number(trimmedOrder);
+      if (!Number.isInteger(orderNum) || orderNum < 1 || orderNum > 99999) {
+        reportFormError("Số thứ tự (STT) phải nằm trong khoảng từ 1 đến 99999.");
+        return;
+      }
+      parsedStudentOrder = orderNum;
+    }
+
     if (!STRONG_PASSWORD_REGEX.test(password)) {
-      setError(STRONG_PASSWORD_MESSAGE);
-      setShakeTick((k) => k + 1);
+      reportFormError(STRONG_PASSWORD_MESSAGE);
       return;
     }
 
     if (password !== confirmPassword) {
-      setError("Mật khẩu xác nhận không khớp.");
-      setShakeTick((k) => k + 1);
+      reportFormError("Mật khẩu xác nhận không khớp.");
       return;
     }
 
     if (IS_TURNSTILE_CLIENT_ENABLED && !turnstileToken) {
-      setError("Vui lòng hoàn tất xác minh bảo mật trước khi đăng ký.");
-      setShakeTick((k) => k + 1);
+      reportFormError("Vui lòng hoàn tất xác minh bảo mật trước khi đăng ký.");
       return;
     }
 
@@ -326,7 +352,7 @@ export function RegisterForm({
           email: cleanEmail,
           gender,
           classId: classId || null,
-          studentOrder: null,
+          studentOrder: parsedStudentOrder,
           password,
           confirmPassword,
           turnstileToken,
@@ -334,9 +360,8 @@ export function RegisterForm({
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Đăng ký không thành công.");
         setTurnstileReset((k) => k + 1);
-        setShakeTick((k) => k + 1);
+        reportFormError(data.error || "Đăng ký không thành công.");
         setLoading(false);
         return;
       }
@@ -346,13 +371,25 @@ export function RegisterForm({
       setFullName("");
       setUsername("");
       setEmail("");
+      setStudentOrder("");
       setPassword("");
       setConfirmPassword("");
       setTurnstileReset((k) => k + 1);
+      showToast(
+        "Đăng ký tài khoản thành công! Yêu cầu của bạn đang chờ Admin/giáo viên duyệt.",
+        "ok",
+        "Đăng ký thành công",
+        { important: true }
+      );
+      requestAnimationFrame(() => {
+        successBoxRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        });
+      });
     } catch {
-      setError("Không thể kết nối máy chủ. Vui lòng thử lại.");
       setTurnstileReset((k) => k + 1);
-      setShakeTick((k) => k + 1);
+      reportFormError("Không thể kết nối máy chủ. Vui lòng thử lại.");
     } finally {
       setLoading(false);
     }
@@ -440,7 +477,7 @@ export function RegisterForm({
             </div>
 
             {successMessage ? (
-              <div className="space-y-4">
+              <div ref={successBoxRef} data-testid="register-success-box" role="status" aria-live="polite" className="space-y-4">
                 <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900">
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                   <div>
@@ -619,10 +656,11 @@ export function RegisterForm({
                       <GraduationCap className="h-3.5 w-3.5 text-blue-700" />
                       <span>2. Lớp học phần &amp; Danh sách lớp</span>
                     </div>
-                    <div className="grid grid-cols-1 gap-3.5">
+                    <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
                       <RegisterFieldRow
                         fieldKey="classId"
                         section={2}
+                        side="left"
                         htmlFor="reg-classId"
                         label="Lớp học phần *"
                         hint="Chọn đúng lớp bạn muốn đăng ký theo học. Các lớp có phí sẽ ghi rõ mức giá ngay cạnh tên lớp; mọi yêu cầu đăng ký qua web đều cần Admin hoặc giáo viên duyệt."
@@ -630,6 +668,7 @@ export function RegisterForm({
                         onOpenHint={openFieldHint}
                         onCloseHint={closeFieldHint}
                         onToggleHint={toggleFieldHint}
+                        className="sm:col-span-8"
                       >
                         <AnimatedSelect
                           id="reg-classId"
@@ -662,6 +701,33 @@ export function RegisterForm({
                               };
                             }),
                           ]}
+                        />
+                      </RegisterFieldRow>
+
+                      <RegisterFieldRow
+                        fieldKey="studentOrder"
+                        section={2}
+                        side="right"
+                        htmlFor="reg-studentOrder"
+                        label="STT trong lớp"
+                        hint="Nhập số thứ tự của bạn theo danh sách lớp (không bắt buộc). Hệ thống giữ nguyên đúng số bạn nhập, không tự sắp xếp lại hay chặn số trùng."
+                        activeHintKey={activeHintKey}
+                        onOpenHint={openFieldHint}
+                        onCloseHint={closeFieldHint}
+                        onToggleHint={toggleFieldHint}
+                        className="sm:col-span-4"
+                      >
+                        <input
+                          id="reg-studentOrder"
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          max={99999}
+                          step={1}
+                          value={studentOrder}
+                          onChange={(e) => setStudentOrder(e.target.value)}
+                          placeholder="VD: 12"
+                          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                         />
                       </RegisterFieldRow>
                     </div>
@@ -870,6 +936,29 @@ export function RegisterForm({
                   resetSignal={turnstileReset}
                   className="pt-0.5"
                 />
+
+                {error && (
+                  <div
+                    ref={inlineAlertRef}
+                    data-testid="register-inline-error"
+                    role="alert"
+                    aria-live="assertive"
+                    className="flex items-start justify-between gap-2.5 rounded-xl border border-red-300 bg-red-50 px-3.5 py-3 text-sm font-medium text-red-900 shadow-xs"
+                  >
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                      <span className="leading-snug">{error}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setError("")}
+                      aria-label="Đóng thông báo lỗi"
+                      className="shrink-0 rounded-md p-0.5 text-red-600 transition hover:bg-red-100"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
 
                 <div className="flex flex-col-reverse gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-1.5 text-center sm:text-left">

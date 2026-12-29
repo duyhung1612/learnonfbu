@@ -21,6 +21,7 @@ interface ToastItem {
   title: string;
   text: string;
   type: ToastType;
+  important: boolean;
 }
 
 interface ToastContextValue {
@@ -28,7 +29,7 @@ interface ToastContextValue {
     text: string,
     type?: ToastType,
     title?: string,
-    options?: { key?: string }
+    options?: { key?: string; important?: boolean }
   ) => void;
   dismissToastByKey: (key: string) => void;
 }
@@ -40,7 +41,9 @@ const DEFAULT_TITLES: Record<ToastType, string> = {
   info: "Thông báo",
 };
 
-const TOAST_DURATION_MS = 5000;
+const ROUTINE_TOAST_DURATION_MS = 5200;
+const ERROR_TOAST_DURATION_MS = 7500;
+const MAX_VISIBLE_TOASTS = 3;
 
 const ToastContext = createContext<ToastContextValue>({
   showToast: () => {},
@@ -58,13 +61,15 @@ function ToastCard({
   toast: ToastItem;
   onDismiss: (id: number) => void;
 }) {
+  const durationMs =
+    toast.type === "err" ? ERROR_TOAST_DURATION_MS : ROUTINE_TOAST_DURATION_MS;
   const [paused, setPaused] = useState(false);
   const barRef = useRef<HTMLDivElement>(null);
-  const remainingRef = useRef(TOAST_DURATION_MS);
+  const remainingRef = useRef(durationMs);
   const dismissedRef = useRef(false);
 
   useEffect(() => {
-    if (paused) return;
+    if (toast.important || paused) return;
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -73,7 +78,7 @@ function ToastCard({
       const delta = now - lastTime;
       lastTime = now;
       remainingRef.current = Math.max(0, remainingRef.current - delta);
-      const ratio = remainingRef.current / TOAST_DURATION_MS;
+      const ratio = remainingRef.current / durationMs;
       if (barRef.current) {
         barRef.current.style.transform = `scaleX(${ratio})`;
       }
@@ -90,28 +95,39 @@ function ToastCard({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [paused, toast.id, onDismiss]);
+  }, [paused, toast.id, toast.important, durationMs, onDismiss]);
 
   const tone =
     toast.type === "ok"
       ? {
-          border: "border-emerald-200",
+          border: "border-emerald-200/90",
           bar: "bg-emerald-500",
           title: "text-emerald-900",
-          icon: <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />,
+          iconBox: "bg-emerald-50 text-emerald-600 border-emerald-200/70",
+          icon: <CheckCircle2 className="h-4 w-4 shrink-0" />,
         }
       : toast.type === "err"
       ? {
-          border: "border-red-200",
-          bar: "bg-red-500",
-          title: "text-red-900",
-          icon: <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />,
+          border: "border-rose-200/90",
+          bar: "bg-rose-500",
+          title: "text-rose-900",
+          iconBox: "bg-rose-50 text-rose-600 border-rose-200/70",
+          icon: <AlertCircle className="h-4 w-4 shrink-0" />,
         }
-      : {
-          border: "border-amber-200",
+      : toast.type === "warn"
+      ? {
+          border: "border-amber-200/90",
           bar: "bg-amber-500",
           title: "text-amber-950",
-          icon: <Info className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />,
+          iconBox: "bg-amber-50 text-amber-600 border-amber-200/70",
+          icon: <Info className="h-4 w-4 shrink-0" />,
+        }
+      : {
+          border: "border-blue-200/90",
+          bar: "bg-blue-600",
+          title: "text-slate-900",
+          iconBox: "bg-blue-50 text-blue-700 border-blue-200/70",
+          icon: <Info className="h-4 w-4 shrink-0" />,
         };
 
   return (
@@ -133,22 +149,28 @@ function ToastCard({
       }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      initial={{ opacity: 0, y: 24, scale: 0.96 }}
+      initial={{ opacity: 0, y: -14, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: 20, scale: 0.96 }}
+      exit={{ opacity: 0, x: 48, scale: 0.95 }}
       transition={{
-        duration: 0.26,
+        duration: 0.24,
         ease: UX_SPRING,
-        opacity: { duration: 0.2, ease: UX_EASE },
+        opacity: { duration: 0.18, ease: UX_EASE },
       }}
       role={toast.type === "err" ? "alert" : "status"}
-      className={`pointer-events-auto relative w-full cursor-grab overflow-hidden rounded-2xl border bg-white shadow-xl active:cursor-grabbing ${tone.border}`}
+      className={`fbu-floating-notice pointer-events-auto relative w-full cursor-grab overflow-hidden rounded-2xl border bg-white/95 shadow-[0_12px_30px_-10px_rgba(15,23,42,0.16)] backdrop-blur-md active:cursor-grabbing ${tone.border}`}
     >
-      <div className="flex items-start gap-3 px-4 pt-3.5 pb-4">
-        {tone.icon}
-        <div className="min-w-0 flex-1 pr-2">
-          <div className={`text-xs font-bold ${tone.title}`}>{toast.title}</div>
-          <p className="mt-0.5 text-xs leading-relaxed text-slate-600 break-words">
+      <div className="flex items-start gap-2.5 px-3.5 pt-3 pb-3">
+        <span
+          className={`mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border ${tone.iconBox}`}
+        >
+          {tone.icon}
+        </span>
+        <div className="min-w-0 flex-1 pr-1">
+          <div className={`text-xs font-bold leading-snug ${tone.title}`}>
+            {toast.title}
+          </div>
+          <p className="mt-0.5 text-[11.5px] leading-relaxed text-slate-600 break-words">
             {toast.text}
           </p>
         </div>
@@ -162,18 +184,23 @@ function ToastCard({
             }
           }}
           aria-label="Đóng thông báo"
-          className="shrink-0 rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+          title="Đóng thông báo"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
         >
-          <X className="h-4 w-4" />
+          <X className="h-3.5 w-3.5" />
         </button>
       </div>
-      <div className="h-1 w-full bg-slate-100">
-        <div
-          ref={barRef}
-          className={`h-full w-full origin-left will-change-transform ${tone.bar}`}
-          style={{ transform: "scaleX(1)" }}
-        />
-      </div>
+      {!toast.important ? (
+        <div className="h-[3px] w-full bg-slate-100">
+          <div
+            ref={barRef}
+            className={`h-full w-full origin-left will-change-transform ${tone.bar}`}
+            style={{ transform: "scaleX(1)" }}
+          />
+        </div>
+      ) : (
+        <div className={`h-[3px] w-full opacity-75 ${tone.bar}`} />
+      )}
     </motion.div>
   );
 }
@@ -190,12 +217,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((prev) => prev.filter((item) => item.key !== key));
   }, []);
 
+  const dismissAllRoutine = useCallback(() => {
+    setToasts((prev) => {
+      const remaining = prev.filter((item) => item.important);
+      return remaining.length === prev.length ? [] : remaining;
+    });
+  }, []);
+
   const showToast = useCallback(
     (
       text: string,
       type: ToastType = "ok",
       title?: string,
-      options?: { key?: string }
+      options?: { key?: string; important?: boolean }
     ) => {
       idRef.current += 1;
       const nextKey = options?.key;
@@ -205,16 +239,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         title: title?.trim() || DEFAULT_TITLES[type],
         text,
         type,
+        important: Boolean(options?.important),
       };
       setToasts((prev) => {
         const filtered = nextKey
           ? prev.filter((item) => item.key !== nextKey)
           : prev;
-        return [next, ...filtered].slice(0, 5);
+        return [next, ...filtered].slice(0, 12);
       });
     },
     []
   );
+
+  const shownToasts = toasts.slice(0, MAX_VISIBLE_TOASTS);
+  const hiddenToastCount = Math.max(0, toasts.length - shownToasts.length);
 
   return (
     <ToastContext.Provider value={{ showToast, dismissToastByKey }}>
@@ -222,13 +260,44 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         data-testid="toast-container"
-        className="pointer-events-none fixed top-[4.5rem] left-1/2 z-[110] flex w-[calc(100vw-2rem)] max-w-sm -translate-x-1/2 flex-col gap-2.5"
+        className="no-print pointer-events-none fixed top-[calc(4.15rem+env(safe-area-inset-top,0px))] left-1/2 z-[110] flex w-[calc(100vw-1.5rem)] max-w-[22rem] -translate-x-1/2 flex-col gap-2 sm:top-[4.5rem] sm:left-auto sm:right-4 sm:w-[22rem] sm:translate-x-0"
       >
-        <AnimatePresence initial={false}>
-          {toasts.map((toast) => (
-            <ToastCard key={toast.id} toast={toast} onDismiss={dismiss} />
-          ))}
-        </AnimatePresence>
+        {shownToasts.length > 0 && (
+          <div className="flex w-full flex-col gap-2">
+            <AnimatePresence initial={false}>
+              {shownToasts.map((toast) => (
+                <ToastCard key={toast.id} toast={toast} onDismiss={dismiss} />
+              ))}
+            </AnimatePresence>
+
+            {(hiddenToastCount > 0 || shownToasts.length >= 2) && (
+              <div
+                data-testid="toast-stack-footer"
+                className="fbu-floating-notice pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-1.5 text-[11px] shadow-md backdrop-blur-md"
+              >
+                <span className="truncate font-semibold text-slate-600">
+                  {hiddenToastCount > 0
+                    ? `+${hiddenToastCount} thông báo khác`
+                    : `${shownToasts.length} thông báo đang hiện`}
+                </span>
+                <button
+                  type="button"
+                  data-testid="toast-hide-temp-btn"
+                  onClick={dismissAllRoutine}
+                  className="shrink-0 rounded-md px-2 py-0.5 font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                >
+                  Ẩn tạm
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Khay xếp dọc dùng chung cho GiftNotificationCenter để không bao giờ đè lên toast */}
+        <div
+          id="fbu-floating-notif-slot"
+          className="flex w-full flex-col gap-2 empty:hidden"
+        />
       </div>
     </ToastContext.Provider>
   );

@@ -64,15 +64,13 @@ export function StudentHomeClient({
         (ex) => ex.language === selectedLang || ex.subject === selectedLang
       );
     }
-    if (classes.length > 1 && selectedClassId !== "ALL") {
-      list = list.filter(
-        (ex) =>
-          ex.assignedClassIds.includes(selectedClassId) ||
-          ex.assignedClassIds.length === 0
+    if (selectedClassId !== "ALL") {
+      list = list.filter((ex) =>
+        ex.assignedClassIds.includes(selectedClassId)
       );
     }
     return list;
-  }, [classes.length, exams, selectedClassId, selectedLang]);
+  }, [exams, selectedClassId, selectedLang]);
 
   const miniTestItems = useMemo(
     () =>
@@ -319,6 +317,13 @@ export function StudentHomeClient({
 
         <StudentExamsCatalogClient
           exams={scopedExams}
+          classes={classOptions}
+          selectedClassId={selectedClassId}
+          onSelectClassId={(cid) => {
+            setSelectedClassId(cid);
+            setSkillFilter(null);
+            setUnitFilter(null);
+          }}
           skillFilter={skillFilter}
           onClearSkillFilter={() => setSkillFilter(null)}
           unitFilter={unitFilter}

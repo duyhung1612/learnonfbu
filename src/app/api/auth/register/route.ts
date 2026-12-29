@@ -318,7 +318,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Mã sinh viên hoặc số thứ tự (STT) trong lớp đã có người đăng ký. Vui lòng kiểm tra lại.",
+            "Mã sinh viên hoặc Gmail đã được đăng ký trước đó. Vui lòng kiểm tra lại.",
         },
         { status: 409 }
       );

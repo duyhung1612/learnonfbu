@@ -24,8 +24,7 @@ export const metadata = buildPageMetadata({
 async function loadHomePublicDataWithRetry() {
   try {
     return await getHomePublicDataWithLivePricing();
-  } catch (err) {
-    console.warn("[HomePage] Lỗi tải dữ liệu trang chủ, thử lại lần 2:", err);
+  } catch {
     await new Promise((resolve) => setTimeout(resolve, 150));
     return getHomePublicDataWithLivePricing();
   }

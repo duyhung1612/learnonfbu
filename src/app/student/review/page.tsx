@@ -2,12 +2,11 @@ import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { shuffleArray } from "@/lib/grading";
-import {
-  buildVisibleReviewCardWhere,
-  getReqDueReviewCount,
-} from "@/lib/gamification";
+import { buildVisibleReviewCardWhere } from "@/lib/gamification";
 import {
   ReviewCardItem,
+  ReviewClassGroup,
+  ReviewExamSummary,
   StudentReviewClient,
 } from "@/components/StudentReviewClient";
 import { MobileScreenPrivacyGuard } from "@/components/MobileScreenPrivacyGuard";
@@ -15,138 +14,345 @@ import { MobileScreenPrivacyGuard } from "@/components/MobileScreenPrivacyGuard"
 export const dynamic = "force-dynamic";
 
 export const metadata = buildPageMetadata({
-  title: "Ôn tập thông minh",
-  description: "Ôn lại các câu hỏi đã sai hoặc cần ghi nhớ theo chu kỳ khoa học.",
+  title: "Ôn câu sai & Ôn tập thông minh",
+  description:
+    "Ôn lại các câu hỏi đã sai, chưa chắc hoặc đến hạn theo từng lớp và từng bài kiểm tra.",
   canonicalPath: "/student/review",
   noIndex: true,
 });
 
+const OTHER_CLASS_BUCKET_ID = "__other__";
+
 export default async function StudentReviewPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mode?: string; examId?: string; quickRound?: string }>;
+  searchParams: Promise<{
+    mode?: string;
+    classId?: string;
+    examId?: string;
+    quickRound?: string;
+  }>;
 }) {
   const [user, sp] = await Promise.all([
     requireRole(["STUDENT"]),
     searchParams,
   ]);
   const now = new Date();
+  const nowMs = now.getTime();
   const isPremium = Boolean(user.isPremium);
-  const rawMode = (sp.mode || "due").trim().toLowerCase();
-  const examId = sp.examId?.trim() || "";
+  const rawMode = (sp.mode || "").trim().toLowerCase();
+  const requestedClassId = (sp.classId || "").trim().slice(0, 64);
+  const requestedExamId = (sp.examId || "").trim().slice(0, 64);
   const rawQuickRound = Number(sp.quickRound || 0);
   const isQuickRound =
-    isPremium && (rawQuickRound === 10 || rawQuickRound === 20 || rawQuickRound === 30);
-  const initialMode: "due" | "wrong" | "unsure" =
-    isPremium && rawMode === "wrong"
-      ? "wrong"
-      : isPremium && rawMode === "unsure"
-      ? "unsure"
-      : "due";
+    rawQuickRound === 10 || rawQuickRound === 20 || rawQuickRound === 30;
 
   const visibleWhere = buildVisibleReviewCardWhere(user.id, now);
-  const dueWhere = { ...visibleWhere, nextReviewAt: { lte: now } };
-  const initialWhere = isQuickRound
-    ? { ...visibleWhere, OR: [{ lastResultCorrect: false }, { isUnsure: true }] }
-    : initialMode === "wrong"
-    ? { ...visibleWhere, lastResultCorrect: false, ...(examId ? { examId } : {}) }
-    : initialMode === "unsure"
-    ? { ...visibleWhere, isUnsure: true, ...(examId ? { examId } : {}) }
-    : dueWhere;
 
-  const [initialCardsRaw, dueCount, totalCount, wrongCount, unsureCount] =
-    await Promise.all([
-      prisma.reviewCard.findMany({
-        where: initialWhere,
-        orderBy:
-          initialMode === "due" && !isQuickRound
-            ? { nextReviewAt: "asc" }
-            : { updatedAt: "desc" },
-        take: isQuickRound ? 120 : 40,
-        include: {
-          exam: { select: { title: true, language: true } },
-          question: {
-            include: { choices: { orderBy: { orderIndex: "asc" } } },
+  // Gộp toàn bộ metadata phân nhóm theo Lớp -> Bài + tổng số câu sai/chưa chắc/đến hạn trong 2 truy vấn nhẹ song song
+  const [allMetaCards, enrolledRows] = await Promise.all([
+    prisma.reviewCard.findMany({
+      where: visibleWhere,
+      select: {
+        id: true,
+        examId: true,
+        language: true,
+        lastResultCorrect: true,
+        isUnsure: true,
+        nextReviewAt: true,
+        exam: {
+          select: {
+            id: true,
+            title: true,
+            shareCode: true,
+            subject: true,
+            language: true,
+            allowedClasses: {
+              select: {
+                class: {
+                  select: { id: true, code: true, name: true },
+                },
+              },
+            },
           },
         },
-      }),
-      getReqDueReviewCount(user.id),
-      prisma.reviewCard.count({ where: visibleWhere }),
-      isPremium
-        ? prisma.reviewCard.count({
-            where: { ...visibleWhere, lastResultCorrect: false },
-          })
-        : Promise.resolve(0),
-      isPremium
-        ? prisma.reviewCard.count({
-            where: { ...visibleWhere, isUnsure: true },
-          })
-        : Promise.resolve(0),
-    ]);
+      },
+    }),
+    prisma.classEnrollment.findMany({
+      where: {
+        studentId: user.id,
+        approvalStatus: "APPROVED",
+      },
+      select: {
+        class: { select: { id: true, code: true, name: true } },
+      },
+      orderBy: { class: { code: "asc" } },
+    }),
+  ]);
 
-  const selectedRaw = isQuickRound
-    ? shuffleArray(initialCardsRaw).slice(0, rawQuickRound)
-    : initialCardsRaw;
+  const enrolledClassIdSet = new Set(enrolledRows.map((r) => r.class.id));
 
-  const initialCards: ReviewCardItem[] = selectedRaw.map((c) => ({
-    id: c.id,
-    language: c.language,
-    repetition: c.repetition,
-    intervalDays: c.intervalDays,
-    reviewCount: c.reviewCount,
-    lastResultCorrect: c.lastResultCorrect,
-    isUnsure: c.isUnsure,
-    examTitle: c.exam.title,
-    question: {
-      id: c.question.id,
-      questionType: c.question.questionType,
-      content: c.question.content,
-      imageUrl: c.question.imageFileKey
-        ? `/api/question-image?reviewCardId=${encodeURIComponent(
-            c.id
-          )}&questionId=${encodeURIComponent(c.question.id)}`
-        : null,
-      explanation: c.question.explanation,
-      correctOptionLabel: c.question.correctOptionLabel,
-      essaySampleAnswer: c.question.essaySampleAnswer,
-      matchingPairs: Array.isArray(c.question.matchingPairs)
-        ? (c.question.matchingPairs as Array<{
-            id: string;
-            left: string;
-            right: string;
-          }>)
-        : [],
-      choices: c.question.choices.map((ch) => ({
-        label: ch.label,
-        content: ch.content,
-        isCorrect: ch.isCorrect,
-      })),
-    },
-  }));
+  let totalCardsCount = 0;
+  let globalDueCount = 0;
+  let globalWrongCount = 0;
+  let globalUnsureCount = 0;
+
+  interface MutableClassAgg {
+    classId: string;
+    classCode: string;
+    className: string;
+    cardIds: Set<string>;
+    wrongIds: Set<string>;
+    unsureIds: Set<string>;
+    dueIds: Set<string>;
+    exams: Map<string, ReviewExamSummary>;
+  }
+
+  const classMap = new Map<string, MutableClassAgg>();
+
+  const ensureClassAgg = (cls: { id: string; code: string; name: string }) => {
+    let agg = classMap.get(cls.id);
+    if (!agg) {
+      agg = {
+        classId: cls.id,
+        classCode: cls.code,
+        className: cls.name,
+        cardIds: new Set(),
+        wrongIds: new Set(),
+        unsureIds: new Set(),
+        dueIds: new Set(),
+        exams: new Map(),
+      };
+      classMap.set(cls.id, agg);
+    }
+    return agg;
+  };
+
+  // Luôn đưa các lớp học sinh đang theo học vào danh sách lớp để không bị thiếu
+  for (const enr of enrolledRows) {
+    ensureClassAgg(enr.class);
+  }
+
+  for (const card of allMetaCards) {
+    totalCardsCount += 1;
+    const isWrong = card.lastResultCorrect === false;
+    const isUnsure = Boolean(card.isUnsure);
+    const isDue = card.nextReviewAt.getTime() <= nowMs;
+
+    if (isWrong) globalWrongCount += 1;
+    if (isUnsure) globalUnsureCount += 1;
+    if (isDue) globalDueCount += 1;
+
+    const assignedClasses = card.exam.allowedClasses.map((ac) => ac.class);
+    const enrolledMatched = assignedClasses.filter((c) =>
+      enrolledClassIdSet.has(c.id)
+    );
+    const targetClasses =
+      enrolledMatched.length > 0
+        ? enrolledMatched
+        : assignedClasses.length > 0
+        ? assignedClasses
+        : [
+            {
+              id: OTHER_CLASS_BUCKET_ID,
+              code: "KHAC",
+              name: "Bài giao riêng / Khác",
+            },
+          ];
+
+    for (const cls of targetClasses) {
+      const agg = ensureClassAgg(cls);
+      agg.cardIds.add(card.id);
+      if (isWrong) agg.wrongIds.add(card.id);
+      if (isUnsure) agg.unsureIds.add(card.id);
+      if (isDue) agg.dueIds.add(card.id);
+
+      let examAgg = agg.exams.get(card.exam.id);
+      if (!examAgg) {
+        examAgg = {
+          examId: card.exam.id,
+          title: card.exam.title,
+          shareCode: card.exam.shareCode,
+          subject: card.exam.subject,
+          language: card.exam.language,
+          totalCards: 0,
+          wrongCount: 0,
+          unsureCount: 0,
+          dueCount: 0,
+        };
+        agg.exams.set(card.exam.id, examAgg);
+      }
+      examAgg.totalCards += 1;
+      if (isWrong) examAgg.wrongCount += 1;
+      if (isUnsure) examAgg.unsureCount += 1;
+      if (isDue) examAgg.dueCount += 1;
+    }
+  }
+
+  const classGroups: ReviewClassGroup[] = Array.from(classMap.values())
+    .filter((agg) => agg.cardIds.size > 0 || enrolledClassIdSet.has(agg.classId))
+    .map((agg) => ({
+      classId: agg.classId,
+      classCode: agg.classCode,
+      className: agg.className,
+      totalCards: agg.cardIds.size,
+      wrongCount: agg.wrongIds.size,
+      unsureCount: agg.unsureIds.size,
+      dueCount: agg.dueIds.size,
+      exams: Array.from(agg.exams.values()).sort(
+        (a, b) =>
+          b.wrongCount - a.wrongCount ||
+          b.dueCount - a.dueCount ||
+          a.title.localeCompare(b.title, "vi")
+      ),
+    }))
+    .sort((a, b) => {
+      if (a.classId === OTHER_CLASS_BUCKET_ID) return 1;
+      if (b.classId === OTHER_CLASS_BUCKET_ID) return -1;
+      if (b.wrongCount !== a.wrongCount) return b.wrongCount - a.wrongCount;
+      if (b.dueCount !== a.dueCount) return b.dueCount - a.dueCount;
+      return a.classCode.localeCompare(b.classCode, "vi");
+    });
+
+  // Nếu URL có truyền sẵn ?examId= hoặc ?quickRound= thì nạp luôn bộ thẻ tương ứng
+  let initialClassId = "";
+  let initialExamId = "";
+  const initialMode: "wrong" | "unsure" | "due" =
+    rawMode === "unsure" ? "unsure" : rawMode === "due" ? "due" : "wrong";
+
+  if (requestedExamId) {
+    initialExamId = requestedExamId;
+    const ownerClass = classGroups.find((cg) =>
+      cg.exams.some((ex) => ex.examId === requestedExamId)
+    );
+    if (ownerClass) initialClassId = ownerClass.classId;
+  } else if (
+    requestedClassId &&
+    classGroups.some((cg) => cg.classId === requestedClassId)
+  ) {
+    initialClassId = requestedClassId;
+  }
+
+  let initialCards: ReviewCardItem[] = [];
+  const shouldPreloadPractice = Boolean(initialExamId || isQuickRound);
+
+  if (shouldPreloadPractice) {
+    const scopeWhere = initialExamId
+      ? { examId: initialExamId }
+      : initialClassId === OTHER_CLASS_BUCKET_ID
+      ? { exam: { allowedClasses: { none: {} } } }
+      : initialClassId
+      ? { exam: { allowedClasses: { some: { classId: initialClassId } } } }
+      : {};
+
+    const modeWhere = isQuickRound
+      ? {
+          OR: [
+            { lastResultCorrect: false },
+            { isUnsure: true },
+            { nextReviewAt: { lte: now } },
+          ],
+        }
+      : initialMode === "wrong"
+      ? { lastResultCorrect: false }
+      : initialMode === "unsure"
+      ? { isUnsure: true }
+      : { nextReviewAt: { lte: now } };
+
+    const cardsRaw = await prisma.reviewCard.findMany({
+      where: {
+        AND: [visibleWhere, scopeWhere, modeWhere],
+      },
+      orderBy:
+        initialMode === "due" && !isQuickRound
+          ? { nextReviewAt: "asc" }
+          : { updatedAt: "desc" },
+      take: isQuickRound ? 120 : 50,
+      include: {
+        exam: { select: { id: true, title: true, language: true } },
+        question: {
+          include: { choices: { orderBy: { orderIndex: "asc" } } },
+        },
+      },
+    });
+
+    const selectedRaw = isQuickRound
+      ? [
+          ...shuffleArray(
+            cardsRaw.filter((c) => c.lastResultCorrect === false || c.isUnsure)
+          ),
+          ...shuffleArray(
+            cardsRaw.filter((c) => c.lastResultCorrect !== false && !c.isUnsure)
+          ),
+        ].slice(0, rawQuickRound)
+      : cardsRaw;
+
+    initialCards = selectedRaw.map((c) => ({
+      id: c.id,
+      examId: c.exam.id,
+      language: c.language,
+      repetition: c.repetition,
+      intervalDays: c.intervalDays,
+      reviewCount: c.reviewCount,
+      lastResultCorrect: c.lastResultCorrect,
+      isUnsure: c.isUnsure,
+      isDue: c.nextReviewAt.getTime() <= nowMs,
+      examTitle: c.exam.title,
+      question: {
+        id: c.question.id,
+        questionType: c.question.questionType,
+        content: c.question.content,
+        imageUrl: c.question.imageFileKey
+          ? `/api/question-image?reviewCardId=${encodeURIComponent(
+              c.id
+            )}&questionId=${encodeURIComponent(c.question.id)}`
+          : null,
+        explanation: c.question.explanation,
+        correctOptionLabel: c.question.correctOptionLabel,
+        essaySampleAnswer: c.question.essaySampleAnswer,
+        matchingPairs: Array.isArray(c.question.matchingPairs)
+          ? (c.question.matchingPairs as Array<{
+              id: string;
+              left: string;
+              right: string;
+            }>)
+          : [],
+        choices: c.question.choices.map((ch) => ({
+          label: ch.label,
+          content: ch.content,
+          isCorrect: ch.isCorrect,
+        })),
+      },
+    }));
+  }
 
   return (
     <>
       <div data-protected-print="true" className="flex-1 flex flex-col bg-slate-50">
-        <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 space-y-6">
+        <main className="mx-auto w-full max-w-4xl flex-1 px-4 pt-6 pb-24 sm:px-6 sm:py-8 space-y-6">
           <div>
             <h1 className="text-2xl font-bold text-slate-900">
-              Ôn tập hôm nay (Hàng đợi chống quên)
+              Ôn câu sai &amp; Ôn tập theo lớp
             </h1>
             <p className="mt-1 text-sm text-slate-600">
-              Ôn lại những câu hỏi và thẻ kiến thức đến hạn theo chu kỳ lặp lại ngắt quãng để nhớ lâu trước mỗi kỳ kiểm tra.
+              Chọn lớp học phần trước, xem từng bài kèm số câu sai, câu chưa chắc, đến hạn rồi bấm vào bài để ôn ngay.
             </p>
           </div>
 
           <StudentReviewClient
+            classGroups={classGroups}
             initialCards={initialCards}
-            initialDueCount={dueCount}
-            totalCardsCount={totalCount}
+            initialDueCount={globalDueCount}
+            totalCardsCount={totalCardsCount}
             isPremium={isPremium}
             initialMode={initialMode}
-            initialQuickRound={isQuickRound ? (rawQuickRound as 10 | 20 | 30) : null}
-            initialExamId={examId}
-            initialWrongCount={wrongCount}
-            initialUnsureCount={unsureCount}
+            initialQuickRound={
+              isQuickRound ? (rawQuickRound as 10 | 20 | 30) : null
+            }
+            initialClassId={initialClassId}
+            initialExamId={initialExamId}
+            initialWrongCount={globalWrongCount}
+            initialUnsureCount={globalUnsureCount}
           />
         </main>
       </div>

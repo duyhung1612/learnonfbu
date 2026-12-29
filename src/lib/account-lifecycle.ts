@@ -49,6 +49,7 @@ export interface DedupedNotificationInput {
   type: string;
   title: string;
   message: string;
+  amountCoins?: number | null;
   note?: string | null;
   actionUrl?: string | null;
   refId?: string | null;
@@ -81,6 +82,7 @@ export async function createDedupedUserNotifications(
             data: {
               title: item.title,
               message: item.message,
+              amountCoins: item.amountCoins ?? null,
               note: item.note ?? null,
               actionUrl: item.actionUrl ?? null,
               createdAt: now,
@@ -96,6 +98,7 @@ export async function createDedupedUserNotifications(
           type: item.type,
           title: item.title,
           message: item.message,
+          amountCoins: item.amountCoins ?? null,
           note: item.note ?? null,
           actionUrl: item.actionUrl ?? null,
           refId: item.refId ?? null,
@@ -152,6 +155,7 @@ export async function notifyStudentAndClassTeachers(params: {
   typeForStudent: string;
   titleForStudent: string;
   messageForStudent: string;
+  amountCoinsForStudent?: number | null;
   typeForTeacher?: string;
   titleForTeacher: string;
   messageForTeacher: string;
@@ -215,6 +219,7 @@ export async function notifyStudentAndClassTeachers(params: {
       type: params.typeForStudent,
       title: params.titleForStudent,
       message: params.messageForStudent,
+      amountCoins: params.amountCoinsForStudent ?? null,
       note: params.note ?? null,
       actionUrl: params.actionUrlForStudent ?? "/student/profile",
       refId: params.refId ?? null,

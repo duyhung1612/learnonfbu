@@ -438,7 +438,7 @@ model ClassEnrollment {
   rejectedBy User?      @relation("EnrollmentRejector", fields: [rejectedById], references: [id], onDelete: SetNull)
 
   @@unique([classId, studentId])
-  @@unique([classId, studentOrder])
+  @@index([classId, studentOrder])
   @@index([studentId])
   @@index([classId, studentId])
   @@index([batchId])

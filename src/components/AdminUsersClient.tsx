@@ -335,27 +335,38 @@ export function AdminUsersClient(props: {
     };
   }, [openActionMenu]);
 
-  useEffect(() => {
+  const [syncedResetProp, setSyncedResetProp] = useState(
+    props.recentResetRequests
+  );
+  if (syncedResetProp !== props.recentResetRequests) {
+    setSyncedResetProp(props.recentResetRequests);
     setResetRequests(props.recentResetRequests || []);
-  }, [props.recentResetRequests]);
+  }
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      const savedReset = window.localStorage.getItem(
-        "fbu_admin_users_reset_panel_open"
-      );
-      if (savedReset === "0") setResetPanelOpen(false);
-      else if (savedReset === "1") setResetPanelOpen(true);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const savedReset = window.localStorage.getItem(
+          "fbu_admin_users_reset_panel_open"
+        );
+        if (savedReset === "0") setResetPanelOpen(false);
+        else if (savedReset === "1") setResetPanelOpen(true);
 
-      const savedPending = window.localStorage.getItem(
-        "fbu_admin_users_pending_panel_open"
-      );
-      if (savedPending === "0") setPendingPanelOpen(false);
-      else if (savedPending === "1") setPendingPanelOpen(true);
-    } catch {
-      // Bỏ qua nếu trình duyệt chặn localStorage
-    }
+        const savedPending = window.localStorage.getItem(
+          "fbu_admin_users_pending_panel_open"
+        );
+        if (savedPending === "0") setPendingPanelOpen(false);
+        else if (savedPending === "1") setPendingPanelOpen(true);
+      } catch {
+        // Bỏ qua nếu trình duyệt chặn localStorage
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function toggleResetPanel() {
@@ -1057,15 +1068,17 @@ export function AdminUsersClient(props: {
         showToast(data.error || "Không thể cập nhật gói Premium.", "err");
         return;
       }
+      const bonusAmount =
+        data.premiumBonusGranted && Number(data.premiumBonusCoinsAwarded) > 0
+          ? Number(data.premiumBonusCoinsAwarded).toLocaleString("vi-VN")
+          : "";
       const msg =
         premiumModalMode === "REVOKE"
           ? `Đã chuyển ${user.username} về tài khoản Thường.`
           : premiumModalMode === "DAYS"
-          ? `Đã tặng Premium ${parsedDays} ngày cho ${user.username}${
-              data.premiumBonusGranted ? " (+1.000 Xu Chăm)" : ""
-            }!`
+          ? `Đã tặng Premium ${parsedDays} ngày cho ${user.username} (gói theo ngày không kèm Xu).`
           : `Đã tặng Premium vĩnh viễn cho ${user.username}${
-              data.premiumBonusGranted ? " (+1.000 Xu Chăm)" : ""
+              bonusAmount ? ` (+${bonusAmount} Xu Chăm)` : ""
             }!`;
       setBanner({ type: "ok", text: msg });
       showToast(msg, "ok");
@@ -4016,6 +4029,15 @@ export function AdminUsersClient(props: {
                 Vĩnh viễn
               </button>
             </div>
+            <p className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3 py-2 text-[11px] leading-relaxed text-amber-900">
+              {premiumModalMode === "PERMANENT"
+                ? (premiumModalUser.premiumBonusCoins ?? 0) > 0
+                  ? "Tài khoản này đã từng nhận 1.000 Xu Chăm quà Premium vĩnh viễn trước đó (mỗi tài khoản chỉ nhận 1 lần)."
+                  : "Premium vĩnh viễn tặng kèm +1.000 Xu Chăm (1 lần duy nhất) và ghi rõ trong thông báo gửi sinh viên."
+                : premiumModalMode === "DAYS"
+                ? "Tặng Premium theo số ngày không tặng kèm Xu Chăm. Chỉ gói Premium vĩnh viễn mới tặng +1.000 Xu Chăm."
+                : "Tài khoản sẽ quay về gói Thường (3 lượt/ngày/bài)."}
+            </p>
             {premiumModalMode === "DAYS" && (
               <div className="space-y-2">
                 <div className="flex flex-wrap gap-1.5">
@@ -4749,6 +4771,13 @@ export function AdminUsersClient(props: {
                         placeholder="Số ngày"
                       />
                     )}
+                    <span className="w-full text-[11px] text-slate-500">
+                      {editPremiumMode === "PERMANENT"
+                        ? "Premium vĩnh viễn tặng +1.000 Xu Chăm (1 lần duy nhất)."
+                        : editPremiumMode === "DAYS"
+                        ? "Premium theo ngày không tặng kèm Xu."
+                        : "Giữ nguyên thời hạn Premium hiện tại."}
+                    </span>
                   </div>
                 )}
 

@@ -18,6 +18,9 @@ type StatusFilter = "ALL" | "DO_NOW" | "UNCOMPLETED" | "UPCOMING" | "DONE";
 
 export function StudentExamsCatalogClient({
   exams,
+  classes = [],
+  selectedClassId = "ALL",
+  onSelectClassId,
   skillFilter = null,
   onClearSkillFilter,
   unitFilter = null,
@@ -26,6 +29,9 @@ export function StudentExamsCatalogClient({
   onClearLanguageFilter,
 }: {
   exams: NormalizedStudentExamItem[];
+  classes?: Array<{ classId: string; code: string; name: string }>;
+  selectedClassId?: string;
+  onSelectClassId?: (classId: string) => void;
   skillFilter?: QuestionKind | null;
   onClearSkillFilter?: () => void;
   unitFilter?: string | null;
@@ -107,17 +113,31 @@ export function StudentExamsCatalogClient({
     },
   ];
 
+  const hasClassFilter = selectedClassId !== "ALL";
+  const hasToolbarFilter =
+    hasClassFilter ||
+    revealFilter !== "ALL" ||
+    statusFilter !== "ALL" ||
+    Boolean(searchQuery.trim());
+
   const isFiltered =
+    hasToolbarFilter ||
     Boolean(skillFilter) ||
     Boolean(unitFilter) ||
-    Boolean(activeLanguageLabel) ||
-    Boolean(searchQuery.trim()) ||
-    revealFilter !== "ALL" ||
-    statusFilter !== "ALL";
+    Boolean(activeLanguageLabel);
+
+  function resetToolbarFilters() {
+    setSearchQuery("");
+    setRevealFilter("ALL");
+    setStatusFilter("ALL");
+    if (hasClassFilter && onSelectClassId) {
+      onSelectClassId("ALL");
+    }
+  }
 
   return (
     <div className="space-y-6">
-      {/* Thanh tìm kiếm & lọc theo chế độ đáp án / tiến độ */}
+      {/* Thanh tìm kiếm & lọc theo lớp / chế độ đáp án / tiến độ */}
       <div className="rounded-2xl border border-slate-200 bg-white p-3 sm:px-4 shadow-xs">
         <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
           <div className="flex items-center justify-between gap-2 lg:shrink-0">
@@ -129,26 +149,20 @@ export function StudentExamsCatalogClient({
               </span>
             </div>
 
-            {(revealFilter !== "ALL" ||
-              statusFilter !== "ALL" ||
-              Boolean(searchQuery.trim())) && (
+            {hasToolbarFilter && (
               <button
                 type="button"
-                onClick={() => {
-                  setSearchQuery("");
-                  setRevealFilter("ALL");
-                  setStatusFilter("ALL");
-                }}
+                onClick={resetToolbarFilters}
                 className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100 lg:hidden"
               >
                 <X className="h-3 w-3" />
-                <span>Đặt lại</span>
+                <span>Xóa lọc</span>
               </button>
             )}
           </div>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center lg:flex-1 lg:flex-nowrap lg:justify-end">
-            <div className="relative w-full sm:flex-1 lg:max-w-[260px]">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:flex-1 lg:justify-end">
+            <div className="relative w-full sm:flex-1 sm:min-w-[180px] lg:max-w-[240px]">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
@@ -169,13 +183,31 @@ export function StudentExamsCatalogClient({
               )}
             </div>
 
+            {classes.length > 0 && onSelectClassId && (
+              <AnimatedSelect
+                ariaLabel="Lọc theo lớp học phần"
+                size="sm"
+                value={selectedClassId}
+                onChange={onSelectClassId}
+                className="w-full sm:w-auto sm:min-w-[170px]"
+                buttonClassName="h-[36px] min-h-[36px] py-1"
+                options={[
+                  { value: "ALL", label: "Lớp: Tất cả" },
+                  ...classes.map((c) => ({
+                    value: c.classId,
+                    label: `${c.code} — ${c.name}`,
+                  })),
+                ]}
+              />
+            )}
+
             <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center">
               <AnimatedSelect
                 ariaLabel="Lọc theo chế độ bài"
                 size="sm"
                 value={revealFilter}
                 onChange={(v) => setRevealFilter(v as "ALL" | RevealModeKey)}
-                className="w-full sm:w-auto sm:min-w-[162px]"
+                className="w-full sm:w-auto sm:min-w-[156px]"
                 buttonClassName="h-[36px] min-h-[36px] py-1"
                 options={[
                   { value: "ALL", label: "Chế độ: Tất cả" },
@@ -189,7 +221,7 @@ export function StudentExamsCatalogClient({
                 size="sm"
                 value={statusFilter}
                 onChange={(v) => setStatusFilter(v as StatusFilter)}
-                className="w-full sm:w-auto sm:min-w-[168px]"
+                className="w-full sm:w-auto sm:min-w-[162px]"
                 buttonClassName="h-[36px] min-h-[36px] py-1"
                 options={[
                   { value: "ALL", label: "Tình trạng: Tất cả" },
@@ -201,20 +233,14 @@ export function StudentExamsCatalogClient({
               />
             </div>
 
-            {(revealFilter !== "ALL" ||
-              statusFilter !== "ALL" ||
-              Boolean(searchQuery.trim())) && (
+            {hasToolbarFilter && (
               <button
                 type="button"
-                onClick={() => {
-                  setSearchQuery("");
-                  setRevealFilter("ALL");
-                  setStatusFilter("ALL");
-                }}
+                onClick={resetToolbarFilters}
                 className="hidden h-[36px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 lg:inline-flex"
               >
                 <X className="h-3.5 w-3.5" />
-                <span>Đặt lại</span>
+                <span>Xóa lọc</span>
               </button>
             )}
           </div>
@@ -277,9 +303,7 @@ export function StudentExamsCatalogClient({
                   <button
                     type="button"
                     onClick={() => {
-                      setSearchQuery("");
-                      setRevealFilter("ALL");
-                      setStatusFilter("ALL");
+                      resetToolbarFilters();
                       onClearSkillFilter?.();
                       onClearUnitFilter?.();
                       onClearLanguageFilter?.();

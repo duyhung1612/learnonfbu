@@ -34,7 +34,7 @@ export interface TeacherStudentPageRow {
   status: UserStatus;
   showOnLeaderboard: boolean;
   studentOrder: number | null;
-  displayOrder: number;
+  displayOrder: number | null;
   stats: TeacherStudentStats;
 }
 
@@ -306,7 +306,7 @@ export async function queryTeacherStudentsPage(params: {
         isAdmin
       );
 
-      const rows: TeacherStudentPageRow[] = finalRaw.map((u, idx) => ({
+      const rows: TeacherStudentPageRow[] = finalRaw.map((u) => ({
         rowKey: `unenrolled:${u.id}`,
         id: u.id,
         classId: null,
@@ -320,7 +320,7 @@ export async function queryTeacherStudentsPage(params: {
         status: u.status,
         showOnLeaderboard: u.showOnLeaderboard,
         studentOrder: null,
-        displayOrder: safeOffset + idx + 1,
+        displayOrder: null,
         stats: statsMap.get(u.id) || EMPTY_STATS,
       }));
 
@@ -426,7 +426,7 @@ export async function queryTeacherStudentsPage(params: {
     const totalCount = Number(raw[0]?.totalCount ?? 0);
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
     const safePage = Math.min(requestedPage, totalPages);
-    const rows: TeacherStudentPageRow[] = raw.map((r, idx) => ({
+    const rows: TeacherStudentPageRow[] = raw.map((r) => ({
       rowKey: `unenrolled:${r.id}`,
       id: r.id,
       classId: null,
@@ -440,7 +440,7 @@ export async function queryTeacherStudentsPage(params: {
       status: r.status,
       showOnLeaderboard: r.showOnLeaderboard,
       studentOrder: null,
-      displayOrder: offset + idx + 1,
+      displayOrder: null,
       stats: {
         attemptCount: Number(r.attemptCount) || 0,
         pendingEssayCount: Number(r.pendingEssayCount) || 0,
@@ -526,7 +526,7 @@ export async function queryTeacherStudentsPage(params: {
           ${classScopeSql}
           ${statusSql}
           ${searchSql}
-        ORDER BY c."code" ASC, COALESCE(e."studentOrder", 2147483647) ASC, u."username" ASC
+        ORDER BY c."code" ASC, e."createdAt" ASC, u."username" ASC
         LIMIT ${pageSize} OFFSET ${offset}
       `),
     ]);
@@ -564,7 +564,7 @@ export async function queryTeacherStudentsPage(params: {
               ${classScopeSql}
               ${statusSql}
               ${searchSql}
-            ORDER BY c."code" ASC, COALESCE(e."studentOrder", 2147483647) ASC, u."username" ASC
+            ORDER BY c."code" ASC, e."createdAt" ASC, u."username" ASC
             LIMIT ${pageSize} OFFSET ${safeOffset}
           `);
 
@@ -574,7 +574,7 @@ export async function queryTeacherStudentsPage(params: {
       isAdmin
     );
 
-    const rows: TeacherStudentPageRow[] = finalRaw.map((r, idx) => ({
+    const rows: TeacherStudentPageRow[] = finalRaw.map((r) => ({
       rowKey: `${r.classId}:${r.id}`,
       id: r.id,
       classId: r.classId,
@@ -588,7 +588,7 @@ export async function queryTeacherStudentsPage(params: {
       status: r.status,
       showOnLeaderboard: r.showOnLeaderboard,
       studentOrder: r.studentOrder,
-      displayOrder: r.studentOrder ?? safeOffset + idx + 1,
+      displayOrder: r.studentOrder,
       stats: statsMap.get(r.id) || EMPTY_STATS,
     }));
 
@@ -618,7 +618,7 @@ export async function queryTeacherStudentsPage(params: {
       ? Prisma.sql`s."avgScore" ASC NULLS LAST, m."classCode" ASC, m."username" ASC`
       : sort === "ATTEMPTS_DESC"
       ? Prisma.sql`COALESCE(s."attemptCount", 0) DESC, m."classCode" ASC, m."username" ASC`
-      : Prisma.sql`m."classCode" ASC, COALESCE(m."studentOrder", 2147483647) ASC, m."username" ASC`;
+      : Prisma.sql`m."classCode" ASC, m."username" ASC`;
   const offset = (requestedPage - 1) * pageSize;
 
   const raw = await prisma.$queryRaw<
@@ -732,7 +732,7 @@ export async function queryTeacherStudentsPage(params: {
   const totalCount = Number(raw[0]?.totalCount ?? 0);
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
   const safePage = Math.min(requestedPage, totalPages);
-  const rows: TeacherStudentPageRow[] = raw.map((r, idx) => ({
+  const rows: TeacherStudentPageRow[] = raw.map((r) => ({
     rowKey: `${r.classId}:${r.id}`,
     id: r.id,
     classId: r.classId,
@@ -746,7 +746,7 @@ export async function queryTeacherStudentsPage(params: {
     status: r.status,
     showOnLeaderboard: r.showOnLeaderboard,
     studentOrder: r.studentOrder,
-    displayOrder: r.studentOrder ?? offset + idx + 1,
+    displayOrder: r.studentOrder,
     stats: {
       attemptCount: Number(r.attemptCount) || 0,
       pendingEssayCount: Number(r.pendingEssayCount) || 0,

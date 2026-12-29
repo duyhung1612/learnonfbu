@@ -343,7 +343,10 @@ export default async function AdminFeedbackManagePage({
           >
             <span>Đơn lớp TOEIC (30.000đ) riêng</span>
             {(workCounts?.toeicIssues ?? 0) > 0 && (
-              <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
+              <span
+                data-testid="admin-toeic-issues-badge"
+                className="fbu-count-badge rounded-full px-2 py-0.5 text-[10.5px] font-bold tabular-nums"
+              >
                 {workCounts?.toeicIssues}
               </span>
             )}

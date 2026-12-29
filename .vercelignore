@@ -1,0 +1,12 @@
+# Exclude local dev/audit/agent/temp files from Vercel deploy & build cache
+.agents
+word
+security-audit
+tmp
+.uploads
+*.log
+*.tsbuildinfo
+playwright-report
+test-results
+.env.local
+.env.*.local

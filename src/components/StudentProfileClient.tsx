@@ -1735,7 +1735,7 @@ export function StudentProfileClient(props: ProfileProps) {
                             {PREMIUM_WELCOME_BONUS_COINS.toLocaleString("vi-VN")}{" "}
                             Xu Chăm
                           </strong>{" "}
-                          (1 lần khi lên Premium) để đổi phụ kiện{" "}
+                          (1 lần khi lên Premium vĩnh viễn; gói theo ngày không kèm Xu) để đổi phụ kiện{" "}
                           <strong className="text-amber-900">Chỉ Premium</strong>.
                         </li>
                       </ul>

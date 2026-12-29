@@ -5,6 +5,7 @@ import { buildPageMetadata } from "@/lib/seo";
 import { AdminExamsClient } from "@/components/AdminExamsClient";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import { getTestAccountStatsSummaryRealtime } from "@/lib/test-account-stats";
+import { getCachedClassesLite } from "@/lib/shared-cached-queries";
 
 export const dynamic = "force-dynamic";
 
@@ -16,11 +17,17 @@ export const metadata = buildPageMetadata({
 });
 
 const PAGE_SIZE = 10;
+const UNASSIGNED_CLASS_FILTER = "__unassigned__";
 
 export default async function AdminExamsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; q?: string; status?: string }>;
+  searchParams: Promise<{
+    page?: string;
+    q?: string;
+    status?: string;
+    classId?: string;
+  }>;
 }) {
   const [, resolvedParams] = await Promise.all([
     requireRole(["ADMIN"]),
@@ -31,6 +38,7 @@ export default async function AdminExamsPage({
   const requestedPage =
     Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
   const searchQuery = (resolvedParams.q || "").trim();
+  const classFilter = (resolvedParams.classId || "").trim().slice(0, 64);
   const rawStatus = (resolvedParams.status || "").trim().toUpperCase();
   const statusFilter: ExamStatus | "" =
     rawStatus === "PUBLISHED" || rawStatus === "DRAFT" || rawStatus === "CLOSED"
@@ -40,6 +48,11 @@ export default async function AdminExamsPage({
   const examWhere: Prisma.ExamWhereInput = {
     deletedAt: null,
     ...(statusFilter ? { status: statusFilter } : {}),
+    ...(classFilter === UNASSIGNED_CLASS_FILTER
+      ? { allowedClasses: { none: {} } }
+      : classFilter
+      ? { allowedClasses: { some: { classId: classFilter } } }
+      : {}),
     ...(searchQuery
       ? {
           OR: [
@@ -53,13 +66,14 @@ export default async function AdminExamsPage({
       : {}),
   };
 
-  const [totalCount, teachers, testSummary] = await Promise.all([
+  const [totalCount, teachers, classes, testSummary] = await Promise.all([
     prisma.exam.count({ where: examWhere }),
     prisma.user.findMany({
       where: { role: "TEACHER", status: "ACTIVE" },
       orderBy: { fullName: "asc" },
       select: { id: true, fullName: true, username: true },
     }),
+    getCachedClassesLite(),
     getTestAccountStatsSummaryRealtime(),
   ]);
 
@@ -116,15 +130,17 @@ export default async function AdminExamsPage({
         )}
 
         <AdminExamsClient
-          key={`${safePage}|${statusFilter}|${searchQuery}`}
+          key={`${safePage}|${statusFilter}|${classFilter}|${searchQuery}`}
           initialExams={formattedExams}
           teachers={teachers}
+          classes={classes.map((c) => ({ id: c.id, code: c.code, name: c.name }))}
           page={safePage}
           totalPages={totalPages}
           totalCount={totalCount}
           pageSize={PAGE_SIZE}
           initialSearch={searchQuery}
           initialStatus={statusFilter}
+          initialClassId={classFilter}
         />
       </main>
     </div>

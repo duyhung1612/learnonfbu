@@ -53,7 +53,10 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { NotificationBellButton } from "./AnnouncementCenter";
+import {
+  NotificationBellButton,
+  useAnnouncementBadges,
+} from "./AnnouncementCenter";
 import { useColorTheme } from "./ColorThemeProvider";
 import { clearSavedPendingOrderStorage } from "@/lib/pending-order-storage";
 import { MultiColorPremiumCrown } from "./PremiumBadge";
@@ -348,6 +351,7 @@ export function NavbarClient({
   const [mobileAccountForPath, setMobileAccountForPath] = useState<string | null>(null);
   const [cskhOpen, setCskhOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const unifiedBadges = useAnnouncementBadges();
   const [liveUnreadFeedbackCount, setLiveUnreadFeedbackCount] = useState<number>(
     unreadFeedbackReplyCount
   );
@@ -357,6 +361,27 @@ export function NavbarClient({
   const [liveTeacherOrderCount, setLiveTeacherOrderCount] = useState<number>(
     teacherOrderCount
   );
+  const [liveDueReviewCount, setLiveDueReviewCount] = useState<number>(
+    dueReviewCount
+  );
+  const effectiveUnreadFeedbackCount =
+    unifiedBadges?.myFeedbackBadge ?? liveUnreadFeedbackCount;
+  const effectiveAdminInboxCount =
+    unifiedBadges?.adminInboxBadge ?? liveAdminInboxCount;
+  const effectiveAdminUsersCount = unifiedBadges?.adminUsersBadge ?? 0;
+  const effectiveAdminClassesCount = unifiedBadges?.adminClassesBadge ?? 0;
+  const effectiveAdminAnnouncementsCount =
+    unifiedBadges?.adminAnnouncementsBadge ?? 0;
+  const effectiveTeacherClassesCount =
+    unifiedBadges?.teacherClassesBadge ?? liveTeacherOrderCount;
+  const effectiveTeacherStudentsCount =
+    unifiedBadges?.teacherStudentsBadge ?? 0;
+  const effectiveTeacherFeedbackCount =
+    unifiedBadges?.teacherFeedbackBadge ?? 0;
+  const effectiveStudentClassesCount = unifiedBadges?.studentClassesBadge ?? 0;
+  const effectivePersonalNoticeCount = unifiedBadges?.personalNoticeBadge ?? 0;
+  const effectiveDueReviewCount =
+    unifiedBadges?.studentReviewBadge ?? liveDueReviewCount;
   const [inboxBounceSeq, setInboxBounceSeq] = useState<number>(() =>
     adminInboxCount > 0 ? 1 : 0
   );
@@ -388,30 +413,34 @@ export function NavbarClient({
     unread: unreadFeedbackReplyCount,
     inbox: adminInboxCount,
     teacherOrders: teacherOrderCount,
+    dueReview: dueReviewCount,
   });
 
   if (
     syncedCounts.unread !== unreadFeedbackReplyCount ||
     syncedCounts.inbox !== adminInboxCount ||
-    syncedCounts.teacherOrders !== teacherOrderCount
+    syncedCounts.teacherOrders !== teacherOrderCount ||
+    syncedCounts.dueReview !== dueReviewCount
   ) {
     setSyncedCounts({
       unread: unreadFeedbackReplyCount,
       inbox: adminInboxCount,
       teacherOrders: teacherOrderCount,
+      dueReview: dueReviewCount,
     });
     setLiveUnreadFeedbackCount(unreadFeedbackReplyCount);
     setLiveAdminInboxCount(adminInboxCount);
     setLiveTeacherOrderCount(teacherOrderCount);
+    setLiveDueReviewCount(dueReviewCount);
   }
 
   useEffect(() => {
     const prev = prevAdminInboxRef.current;
-    if (liveAdminInboxCount > prev && liveAdminInboxCount > 0) {
+    if (effectiveAdminInboxCount > prev && effectiveAdminInboxCount > 0) {
       setInboxBounceSeq((seq) => seq + 1);
     }
-    prevAdminInboxRef.current = liveAdminInboxCount;
-  }, [liveAdminInboxCount]);
+    prevAdminInboxRef.current = effectiveAdminInboxCount;
+  }, [effectiveAdminInboxCount]);
 
   useEffect(() => {
     const handleNotifUpdate = (event: Event) => {
@@ -420,6 +449,7 @@ export function NavbarClient({
           unreadFeedbackReplyCount?: number;
           adminInboxCount?: number;
           teacherOrderCount?: number;
+          dueReviewCount?: number;
         }>
       )?.detail;
       if (typeof detail?.unreadFeedbackReplyCount === "number") {
@@ -430,6 +460,9 @@ export function NavbarClient({
       }
       if (typeof detail?.teacherOrderCount === "number") {
         setLiveTeacherOrderCount(detail.teacherOrderCount);
+      }
+      if (typeof detail?.dueReviewCount === "number") {
+        setLiveDueReviewCount(detail.dueReviewCount);
       }
     };
     window.addEventListener("fbu-notifications-updated", handleNotifUpdate);
@@ -479,20 +512,43 @@ export function NavbarClient({
         ? user.role === "ADMIN"
           ? [
               { href: "/admin", label: "Tổng quan", icon: "dashboard" },
-              { href: "/admin/users", label: "Tài khoản", icon: "users" },
-              { href: "/admin/classes", label: "Lớp học", icon: "classes" },
+              {
+                href: "/admin/users",
+                label: "Tài khoản",
+                icon: "users",
+                badge:
+                  effectiveAdminUsersCount > 0
+                    ? effectiveAdminUsersCount
+                    : undefined,
+              },
+              {
+                href: "/admin/classes",
+                label: "Lớp học",
+                icon: "classes",
+                badge:
+                  effectiveAdminClassesCount > 0
+                    ? effectiveAdminClassesCount
+                    : undefined,
+              },
               { href: "/admin/exams", label: "Bài kiểm tra", icon: "exams" },
               {
                 href: "/admin/feedback",
                 label: "Góp ý & CSKH",
                 icon: "feedback",
-                badge: liveAdminInboxCount > 0 ? liveAdminInboxCount : undefined,
+                badge:
+                  effectiveAdminInboxCount > 0
+                    ? effectiveAdminInboxCount
+                    : undefined,
                 cornerBadge: true,
               },
               {
                 href: "/admin/announcements",
                 label: "Thông báo",
                 icon: "announcements",
+                badge:
+                  effectiveAdminAnnouncementsCount > 0
+                    ? effectiveAdminAnnouncementsCount
+                    : undefined,
               },
               { href: "/admin/settings", label: "Cài đặt", icon: "settings" },
               { href: "/admin/logs", label: "Nhật ký", icon: "logs" },
@@ -504,7 +560,10 @@ export function NavbarClient({
                 href: "/teacher/classes",
                 label: "Lớp học",
                 icon: "classes",
-                badge: liveTeacherOrderCount > 0 ? liveTeacherOrderCount : undefined,
+                badge:
+                  effectiveTeacherClassesCount > 0
+                    ? effectiveTeacherClassesCount
+                    : undefined,
               },
               {
                 href: "/teacher/classes/summary",
@@ -516,20 +575,40 @@ export function NavbarClient({
               { href: "/teacher/exams", label: "Bài của tôi", icon: "exams" },
             ]
           : [
-              { href: "/student/classes", label: "Lớp", icon: "classes" },
+              {
+                href: "/student/classes",
+                label: "Lớp",
+                icon: "classes",
+                badge:
+                  effectiveStudentClassesCount > 0
+                    ? effectiveStudentClassesCount
+                    : undefined,
+              },
               { href: "/student", label: "Bài kiểm tra", icon: "studentExams" },
               {
                 href: "/student/review",
                 label: "Ôn tập",
                 icon: "review",
-                badge: dueReviewCount > 0 ? dueReviewCount : undefined,
+                badge:
+                  effectiveDueReviewCount > 0
+                    ? effectiveDueReviewCount
+                    : undefined,
               },
               { href: "/student/progress", label: "Tiến độ", icon: "progress" },
             ]
         : [
             { href: "/study-method", label: "Cách học tiếng Anh", icon: "study" },
           ],
-    [user, dueReviewCount, liveAdminInboxCount, liveTeacherOrderCount]
+    [
+      user,
+      effectiveDueReviewCount,
+      effectiveAdminInboxCount,
+      effectiveAdminUsersCount,
+      effectiveAdminClassesCount,
+      effectiveAdminAnnouncementsCount,
+      effectiveTeacherClassesCount,
+      effectiveStudentClassesCount,
+    ]
   );
 
   const activeHref = useMemo(
@@ -668,10 +747,11 @@ export function NavbarClient({
             ? "admin-inbox-badge-overflow"
             : "admin-inbox-badge"
         }
+        data-badge-count={item.badge}
         aria-label={`${item.badge} mục Góp ý & CSKH chưa xử lý`}
-        className={`fbu-inbox-badge-pop pointer-events-none select-none absolute z-20 inline-flex h-5 min-h-[20px] items-center justify-center rounded-full bg-red-600 text-[11px] font-extrabold leading-none text-white tabular-nums ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-sm whitespace-nowrap ${
+        className={`fbu-count-badge fbu-count-badge-corner fbu-inbox-badge-pop pointer-events-none select-none absolute z-20 inline-flex h-[19px] min-h-[19px] items-center justify-center rounded-full text-[10.5px] font-bold leading-none tabular-nums whitespace-nowrap ${
           scope === "mobile" ? "-top-2 -right-2" : "-top-2 -right-2.5"
-        } ${isMultiChar ? "min-w-[22px] px-1.5" : "w-5 min-w-[20px] px-1"}`}
+        } ${isMultiChar ? "min-w-[22px] px-1.5" : "w-[19px] min-w-[19px] px-1"}`}
       >
         {badgeText}
       </span>
@@ -695,7 +775,11 @@ export function NavbarClient({
             ? renderCornerCountBadge(item, "desktop")
             : null
           : inlineBadgeText && (
-              <span className="ml-1 inline-flex h-[18px] min-w-[20px] items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-extrabold leading-none text-white tabular-nums shadow-xs whitespace-nowrap">
+              <span
+                data-testid={`nav-badge-${item.icon}`}
+                data-badge-count={item.badge}
+                className="fbu-count-badge ml-1 inline-flex h-[19px] min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10.5px] font-bold leading-none tabular-nums whitespace-nowrap"
+              >
                 <span>{inlineBadgeText}</span>
               </span>
             )}
@@ -712,9 +796,22 @@ export function NavbarClient({
   const hasActiveOverflow = overflowNavLinks.some(
     (item) => item.href === activeHref
   );
-  const hasOverflowBadge = overflowNavLinks.some(
-    (item) => item.badge !== undefined
+  const overflowBadgeSum = overflowNavLinks.reduce(
+    (sum, item) => sum + (item.badge ?? 0),
+    0
   );
+  const roleAccountMenuBadge = !user
+    ? 0
+    : user.role === "ADMIN"
+    ? effectiveUnreadFeedbackCount
+    : user.role === "TEACHER"
+    ? effectiveTeacherStudentsCount +
+      effectiveTeacherFeedbackCount +
+      effectiveUnreadFeedbackCount +
+      effectivePersonalNoticeCount
+    : effectiveUnreadFeedbackCount + effectivePersonalNoticeCount;
+  const desktopAccountBadge = overflowBadgeSum + roleAccountMenuBadge;
+  const hasOverflowBadge = desktopAccountBadge > 0;
   const overflowHrefSet = new Set(overflowNavLinks.map((item) => item.href));
 
   const mobileBottomTabs = useMemo<MobileBottomTabItem[]>(() => {
@@ -724,19 +821,40 @@ export function NavbarClient({
     if (user.role === "ADMIN") {
       return [
         { key: "home", href: "/admin", label: "Tổng quan", icon: "dashboard" },
-        { key: "users", href: "/admin/users", label: "Tài khoản", icon: "users" },
-        { key: "classes", href: "/admin/classes", label: "Lớp học", icon: "classes" },
+        {
+          key: "users",
+          href: "/admin/users",
+          label: "Tài khoản",
+          icon: "users",
+          badge:
+            effectiveAdminUsersCount > 0 ? effectiveAdminUsersCount : undefined,
+        },
+        {
+          key: "classes",
+          href: "/admin/classes",
+          label: "Lớp học",
+          icon: "classes",
+          badge:
+            effectiveAdminClassesCount > 0
+              ? effectiveAdminClassesCount
+              : undefined,
+        },
         { key: "exams", href: "/admin/exams", label: "Bài kiểm tra", icon: "exams" },
         {
           key: "inbox",
           href: "/admin/feedback",
           label: "Góp ý CSKH",
           icon: "feedback",
-          badge: liveAdminInboxCount > 0 ? liveAdminInboxCount : undefined,
+          badge:
+            effectiveAdminInboxCount > 0 ? effectiveAdminInboxCount : undefined,
         },
       ];
     }
     if (user.role === "TEACHER") {
+      const teacherAccountBadge =
+        effectiveTeacherStudentsCount +
+        effectiveUnreadFeedbackCount +
+        effectivePersonalNoticeCount;
       return [
         { key: "home", href: "/teacher", label: "Tổng quan", icon: "dashboard" },
         {
@@ -744,17 +862,28 @@ export function NavbarClient({
           href: "/teacher/classes",
           label: "Lớp học",
           icon: "classes",
-          badge: liveTeacherOrderCount > 0 ? liveTeacherOrderCount : undefined,
+          badge:
+            effectiveTeacherClassesCount > 0
+              ? effectiveTeacherClassesCount
+              : undefined,
         },
         { key: "exams", href: "/teacher/exams", label: "Bài kiểm tra", icon: "exams" },
-        { key: "feedback", href: "/teacher/feedback", label: "Góp ý", icon: "feedback" },
+        {
+          key: "feedback",
+          href: "/teacher/feedback",
+          label: "Góp ý",
+          icon: "feedback",
+          badge:
+            effectiveTeacherFeedbackCount > 0
+              ? effectiveTeacherFeedbackCount
+              : undefined,
+        },
         {
           key: "account",
           href: "/profile",
           label: "Tài khoản",
           icon: "account",
-          badge:
-            liveUnreadFeedbackCount > 0 ? liveUnreadFeedbackCount : undefined,
+          badge: teacherAccountBadge > 0 ? teacherAccountBadge : undefined,
           activeMatchPrefixes: [
             "/profile",
             "/leaderboard",
@@ -771,13 +900,23 @@ export function NavbarClient({
       ];
     }
     return [
-      { key: "classes", href: "/student/classes", label: "Lớp", icon: "classes" },
+      {
+        key: "classes",
+        href: "/student/classes",
+        label: "Lớp",
+        icon: "classes",
+        badge:
+          effectiveStudentClassesCount > 0
+            ? effectiveStudentClassesCount
+            : undefined,
+      },
       {
         key: "review",
         href: "/student/review",
         label: "Ôn tập",
         icon: "review",
-        badge: dueReviewCount > 0 ? dueReviewCount : undefined,
+        badge:
+          effectiveDueReviewCount > 0 ? effectiveDueReviewCount : undefined,
       },
       {
         key: "lessons",
@@ -793,7 +932,9 @@ export function NavbarClient({
         label: "Tài khoản",
         icon: "account",
         badge:
-          liveUnreadFeedbackCount > 0 ? liveUnreadFeedbackCount : undefined,
+          effectiveUnreadFeedbackCount + effectivePersonalNoticeCount > 0
+            ? effectiveUnreadFeedbackCount + effectivePersonalNoticeCount
+            : undefined,
         activeMatchPrefixes: [
           "/student/profile",
           "/profile",
@@ -808,10 +949,16 @@ export function NavbarClient({
     ];
   }, [
     user,
-    dueReviewCount,
-    liveAdminInboxCount,
-    liveTeacherOrderCount,
-    liveUnreadFeedbackCount,
+    effectiveDueReviewCount,
+    effectiveAdminInboxCount,
+    effectiveAdminUsersCount,
+    effectiveAdminClassesCount,
+    effectiveTeacherClassesCount,
+    effectiveTeacherStudentsCount,
+    effectiveTeacherFeedbackCount,
+    effectiveStudentClassesCount,
+    effectiveUnreadFeedbackCount,
+    effectivePersonalNoticeCount,
   ]);
 
   const mobileAccountActions = useMemo<MobileAccountActionItem[]>(() => {
@@ -849,6 +996,10 @@ export function NavbarClient({
           label: "Thông báo",
           href: "/admin/announcements",
           icon: "announcements",
+          badgeCount:
+            effectiveAdminAnnouncementsCount > 0
+              ? effectiveAdminAnnouncementsCount
+              : undefined,
           iconTone: "blue",
         },
         {
@@ -863,7 +1014,8 @@ export function NavbarClient({
           label: "Góp ý CSKH",
           href: "/admin/feedback",
           icon: "feedback",
-          badgeCount: liveAdminInboxCount > 0 ? liveAdminInboxCount : undefined,
+          badgeCount:
+            effectiveAdminInboxCount > 0 ? effectiveAdminInboxCount : undefined,
           iconTone: "amber",
         },
         {
@@ -872,7 +1024,9 @@ export function NavbarClient({
           href: "/feedback",
           icon: "feedback",
           badgeCount:
-            liveUnreadFeedbackCount > 0 ? liveUnreadFeedbackCount : undefined,
+            effectiveUnreadFeedbackCount > 0
+              ? effectiveUnreadFeedbackCount
+              : undefined,
           iconTone: "rose",
         },
         {
@@ -934,6 +1088,10 @@ export function NavbarClient({
           label: "Học sinh",
           href: "/teacher/students",
           icon: "users",
+          badgeCount:
+            effectiveTeacherStudentsCount > 0
+              ? effectiveTeacherStudentsCount
+              : undefined,
           iconTone: "sky",
         },
         {
@@ -949,7 +1107,9 @@ export function NavbarClient({
           href: "/feedback",
           icon: "feedback",
           badgeCount:
-            liveUnreadFeedbackCount > 0 ? liveUnreadFeedbackCount : undefined,
+            effectiveUnreadFeedbackCount > 0
+              ? effectiveUnreadFeedbackCount
+              : undefined,
           iconTone: "rose",
         },
         {
@@ -985,7 +1145,13 @@ export function NavbarClient({
 
     // Học sinh dùng danh sách phân nhóm riêng (Học tập / Hỗ trợ / Đăng xuất) đồng nhất giữa laptop & điện thoại
     return [];
-  }, [user, liveAdminInboxCount, liveUnreadFeedbackCount]);
+  }, [
+    user,
+    effectiveAdminInboxCount,
+    effectiveAdminAnnouncementsCount,
+    effectiveTeacherStudentsCount,
+    effectiveUnreadFeedbackCount,
+  ]);
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -1235,21 +1401,19 @@ export function NavbarClient({
                     : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"
                 }`}
               >
-                {liveUnreadFeedbackCount > 0 && !menuOpen && !mobileAccountOpen ? (
+                {desktopAccountBadge > 0 && !menuOpen && !mobileAccountOpen && (
                   <span
-                    data-testid="unread-feedback-avatar-dot"
-                    aria-label={`${liveUnreadFeedbackCount} phản hồi góp ý chưa đọc`}
-                    className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-xs"
-                  />
-                ) : (
-                  hasOverflowBadge &&
-                  !menuOpen && (
-                    <span
-                      data-testid="account-overflow-badge-dot"
-                      aria-label="Có mục điều hướng thêm cần chú ý"
-                      className="hidden lg:block absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-[var(--fbu-card-bg,#ffffff)] shadow-xs"
-                    />
-                  )
+                    data-testid="navbar-account-badge"
+                    data-badge-count={desktopAccountBadge}
+                    aria-label={`${desktopAccountBadge} mục trong menu tài khoản cần chú ý`}
+                    className={`fbu-count-badge fbu-count-badge-corner pointer-events-none select-none absolute -top-1.5 -right-1.5 z-20 inline-flex h-[19px] min-h-[19px] items-center justify-center rounded-full text-[10px] font-bold leading-none tabular-nums whitespace-nowrap ${
+                      desktopAccountBadge >= 10
+                        ? "min-w-[22px] px-1.5"
+                        : "w-[19px] min-w-[19px] px-1"
+                    }`}
+                  >
+                    {formatCornerBadgeCount(desktopAccountBadge)}
+                  </span>
                 )}
                 {user.isPremium ? (
                   <span className="fbu-premium-avatar-wrap">
@@ -1515,10 +1679,11 @@ export function NavbarClient({
                                     data-testid={
                                       item.href === "/admin/feedback"
                                         ? "admin-inbox-badge-overflow"
-                                        : undefined
+                                        : `nav-overflow-badge-${item.icon}`
                                     }
+                                    data-badge-count={item.badge}
                                     aria-label={`${item.badge} mục cần chú ý`}
-                                    className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-extrabold leading-none text-white tabular-nums"
+                                    className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold leading-none tabular-nums"
                                   >
                                     {badgeText}
                                   </span>
@@ -1549,6 +1714,33 @@ export function NavbarClient({
                               </span>
                               <span>Trang cá nhân &amp; cài đặt</span>
                             </Link>
+                            {effectivePersonalNoticeCount > 0 && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                data-testid="student-menu-personal-notices"
+                                onClick={() => {
+                                  setOpenForPath(null);
+                                  window.dispatchEvent(
+                                    new CustomEvent("fbu-open-notification-bell")
+                                  );
+                                }}
+                                className="flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                              >
+                                <span className="flex items-center gap-2.5">
+                                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+                                    <Megaphone className="h-4 w-4" aria-hidden="true" />
+                                  </span>
+                                  <span>Tin mới &amp; thông báo</span>
+                                </span>
+                                <span
+                                  data-badge-count={effectivePersonalNoticeCount}
+                                  className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums"
+                                >
+                                  {formatCornerBadgeCount(effectivePersonalNoticeCount)}
+                                </span>
+                              </button>
+                            )}
                             <Link
                               href="/student/history"
                               role="menuitem"
@@ -1587,8 +1779,8 @@ export function NavbarClient({
                               data-testid="nav-my-feedback-dropdown-link"
                               onClick={() => setOpenForPath(null)}
                               className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
-                                liveUnreadFeedbackCount > 0
-                                  ? "text-red-700 hover:bg-red-50"
+                                effectiveUnreadFeedbackCount > 0
+                                  ? "text-blue-700 hover:bg-blue-50"
                                   : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
                               }`}
                             >
@@ -1598,13 +1790,14 @@ export function NavbarClient({
                                 </span>
                                 <span>Góp ý &amp; phản hồi</span>
                               </span>
-                              {liveUnreadFeedbackCount > 0 && (
+                              {effectiveUnreadFeedbackCount > 0 && (
                                 <span
                                   data-testid="unread-feedback-dropdown-dot"
-                                  aria-label={`${liveUnreadFeedbackCount} phản hồi chưa đọc`}
-                                  className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-extrabold text-white tabular-nums"
+                                  data-badge-count={effectiveUnreadFeedbackCount}
+                                  aria-label={`${effectiveUnreadFeedbackCount} phản hồi chưa đọc`}
+                                  className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums"
                                 >
-                                  {formatCornerBadgeCount(liveUnreadFeedbackCount)}
+                                  {formatCornerBadgeCount(effectiveUnreadFeedbackCount)}
                                 </span>
                               )}
                             </Link>
@@ -1721,31 +1914,53 @@ export function NavbarClient({
                                 href="/teacher/students"
                                 role="menuitem"
                                 onClick={() => setOpenForPath(null)}
-                                className={`flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                                className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
                                   pathname.startsWith("/teacher/students")
                                     ? "bg-blue-50 text-blue-700"
                                     : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
                                 }`}
                               >
-                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
-                                  <Users className="h-4 w-4" />
+                                <span className="flex items-center gap-2.5">
+                                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
+                                    <Users className="h-4 w-4" />
+                                  </span>
+                                  <span>Học sinh</span>
                                 </span>
-                                <span>Học sinh</span>
+                                {effectiveTeacherStudentsCount > 0 && (
+                                  <span
+                                    data-testid="teacher-students-dropdown-badge"
+                                    data-badge-count={effectiveTeacherStudentsCount}
+                                    className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums"
+                                  >
+                                    {formatCornerBadgeCount(effectiveTeacherStudentsCount)}
+                                  </span>
+                                )}
                               </Link>
                               <Link
                                 href="/teacher/feedback"
                                 role="menuitem"
                                 onClick={() => setOpenForPath(null)}
-                                className={`flex w-full items-center gap-2.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                                className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
                                   pathname.startsWith("/teacher/feedback")
                                     ? "bg-blue-50 text-blue-700"
                                     : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
                                 }`}
                               >
-                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
-                                  <MessageSquare className="h-4 w-4" />
+                                <span className="flex items-center gap-2.5">
+                                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+                                    <MessageSquare className="h-4 w-4" />
+                                  </span>
+                                  <span>Duyệt góp ý &amp; báo lỗi</span>
                                 </span>
-                                <span>Duyệt góp ý &amp; báo lỗi</span>
+                                {effectiveTeacherFeedbackCount > 0 && (
+                                  <span
+                                    data-testid="teacher-feedback-dropdown-badge"
+                                    data-badge-count={effectiveTeacherFeedbackCount}
+                                    className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums"
+                                  >
+                                    {formatCornerBadgeCount(effectiveTeacherFeedbackCount)}
+                                  </span>
+                                )}
                               </Link>
                               <Link
                                 href="/media"
@@ -1809,8 +2024,8 @@ export function NavbarClient({
                                 setOpenForPath(null);
                               }}
                               className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] transition-colors ${
-                                liveUnreadFeedbackCount > 0
-                                  ? "font-semibold text-red-700 hover:bg-red-50"
+                                effectiveUnreadFeedbackCount > 0
+                                  ? "font-semibold text-blue-700 hover:bg-blue-50"
                                   : pathname === "/feedback"
                                   ? "bg-blue-50 font-semibold text-blue-700"
                                   : "font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-700"
@@ -1822,13 +2037,14 @@ export function NavbarClient({
                                 </span>
                                 <span>Góp ý của bạn</span>
                               </span>
-                              {liveUnreadFeedbackCount > 0 && (
+                              {effectiveUnreadFeedbackCount > 0 && (
                                 <span
                                   data-testid="unread-feedback-dropdown-dot"
-                                  aria-label={`${liveUnreadFeedbackCount} phản hồi chưa đọc`}
-                                  className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-extrabold text-white tabular-nums"
+                                  data-badge-count={effectiveUnreadFeedbackCount}
+                                  aria-label={`${effectiveUnreadFeedbackCount} phản hồi chưa đọc`}
+                                  className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums"
                                 >
-                                  {formatCornerBadgeCount(liveUnreadFeedbackCount)}
+                                  {formatCornerBadgeCount(effectiveUnreadFeedbackCount)}
                                 </span>
                               )}
                             </Link>
@@ -2166,8 +2382,8 @@ export function NavbarClient({
                             role="menuitem"
                             onClick={() => setMobileAccountForPath(null)}
                             className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
-                              liveUnreadFeedbackCount > 0
-                                ? "text-red-700 hover:bg-red-50 active:bg-red-50"
+                              effectiveUnreadFeedbackCount > 0
+                                ? "text-blue-700 hover:bg-blue-50 active:bg-blue-50"
                                 : pathname === "/feedback"
                                 ? "bg-blue-50 text-blue-700"
                                 : "text-slate-700 hover:bg-blue-50 hover:text-blue-700 active:bg-blue-50"
@@ -2179,13 +2395,14 @@ export function NavbarClient({
                               </span>
                               <span className="min-w-0 truncate">Góp ý &amp; phản hồi</span>
                             </span>
-                            {liveUnreadFeedbackCount > 0 && (
+                            {effectiveUnreadFeedbackCount > 0 && (
                               <span
                                 data-testid="mobile-account-badge-feedback"
-                                aria-label={`${liveUnreadFeedbackCount} phản hồi chưa đọc`}
-                                className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10.5px] font-extrabold leading-none text-white tabular-nums whitespace-nowrap"
+                                data-badge-count={effectiveUnreadFeedbackCount}
+                                aria-label={`${effectiveUnreadFeedbackCount} phản hồi chưa đọc`}
+                                className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10.5px] font-bold leading-none tabular-nums whitespace-nowrap"
                               >
-                                {formatCornerBadgeCount(liveUnreadFeedbackCount)}
+                                {formatCornerBadgeCount(effectiveUnreadFeedbackCount)}
                               </span>
                             )}
                           </Link>
@@ -2251,8 +2468,9 @@ export function NavbarClient({
                           {countText ? (
                             <span
                               data-testid={`mobile-account-badge-${item.key}`}
+                              data-badge-count={item.badgeCount}
                               aria-label={`${item.badgeCount} mục chưa đọc`}
-                              className="inline-flex h-5 min-w-[22px] shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-extrabold leading-none text-white tabular-nums shadow-xs whitespace-nowrap"
+                              className="fbu-count-badge inline-flex h-5 min-w-[22px] shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-none tabular-nums whitespace-nowrap"
                             >
                               {countText}
                             </span>
@@ -2264,7 +2482,7 @@ export function NavbarClient({
 
                       const baseClass = `flex min-h-[48px] w-full items-center justify-between gap-1.5 rounded-2xl border px-2.5 py-2 transition-all active:scale-[0.98] ${
                         item.badgeCount && item.badgeCount > 0
-                          ? "border-red-200 bg-red-50/70 hover:bg-red-50"
+                          ? "border-blue-200/90 bg-blue-50/55 hover:bg-blue-50"
                           : isItemActive
                           ? "border-blue-300 bg-blue-50/80 ring-1 ring-blue-200"
                           : "border-slate-200/90 bg-slate-50/75 hover:border-blue-200 hover:bg-blue-50/40"
@@ -2382,13 +2600,14 @@ export function NavbarClient({
           const cornerBadge = badgeText ? (
             <span
               data-testid={`mobile-bottom-badge-${tab.key}`}
+              data-badge-count={tab.badge}
               aria-label={`${tab.badge} mục cần chú ý`}
-              className={`fbu-inbox-badge-pop pointer-events-none select-none absolute top-1 right-0.5 z-20 inline-flex h-[16px] min-h-[16px] items-center justify-center rounded-full bg-red-600 text-[10px] font-extrabold leading-none text-white tabular-nums ring-1.5 ring-[var(--fbu-card-bg,#ffffff)] shadow-sm whitespace-nowrap ${
+              className={`fbu-count-badge fbu-count-badge-corner fbu-inbox-badge-pop pointer-events-none select-none absolute top-1 right-0.5 z-20 inline-flex h-[17px] min-h-[17px] items-center justify-center rounded-full text-[10px] font-bold leading-none tabular-nums whitespace-nowrap ${
                 badgeText.length >= 3
-                  ? "min-w-[22px] px-1"
+                  ? "min-w-[23px] px-1"
                   : badgeText.length === 2
                   ? "min-w-[19px] px-1"
-                  : "w-[16px] min-w-[16px] px-0.5"
+                  : "w-[17px] min-w-[17px] px-0.5"
               }`}
             >
               {badgeText}

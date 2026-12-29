@@ -31,6 +31,9 @@ export async function GET() {
       ...(guard.user.role === "TEACHER"
         ? { teacherOrderCount: summary.teacherOrderCount }
         : {}),
+      ...(guard.user.role === "STUDENT"
+        ? { dueReviewCount: summary.dueReviewCount }
+        : {}),
     },
     { headers: { "Cache-Control": "private, no-store" } }
   );
