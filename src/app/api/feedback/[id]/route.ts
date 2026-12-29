@@ -149,7 +149,7 @@ export async function PATCH(
         bonusNote = `Đã cộng +${awardRes.awarded} Điểm Chăm cho ${existing.user.username}.`;
       } else {
         bonusNote =
-          "Không cộng thêm điểm vì học sinh đã đạt giới hạn 5 lỗi/tháng hoặc 100 điểm/ngày.";
+          "Không cộng thêm điểm vì sinh viên đã đạt giới hạn 5 lỗi/tháng hoặc 100 điểm/ngày.";
       }
     }
 
@@ -178,9 +178,9 @@ export async function PATCH(
           : TEACHER_FEEDBACK_REPLY_TYPE,
         title: isAdminReplier
           ? "Admin đã phản hồi góp ý của bạn"
-          : "Giáo viên đã phản hồi góp ý của bạn",
+          : "Giảng viên đã phản hồi góp ý của bạn",
         message: `Góp ý "${existing.title}" đã có phản hồi từ ${
-          isAdminReplier ? "Quản trị viên" : "giáo viên"
+          isAdminReplier ? "Quản trị viên" : "giảng viên"
         }${replierName ? ` (${replierName})` : ""}.`,
         note: nextReplyText,
         actionUrl: `/feedback?reportId=${existing.id}`,

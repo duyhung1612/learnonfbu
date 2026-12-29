@@ -261,7 +261,7 @@ async function main() {
           title: "Bài kiểm tra mẫu: Ngữ pháp & Từ vựng Unit 1",
           subject: "Tiếng Anh Tổng Quát",
           description:
-            "Bài kiểm tra mẫu khởi tạo sẵn để giáo viên và học sinh kiểm tra toàn bộ quy trình làm bài, chấm điểm và xem giải thích.",
+            "Bài kiểm tra mẫu khởi tạo sẵn để giảng viên và sinh viên kiểm tra toàn bộ quy trình làm bài, chấm điểm và xem giải thích.",
           creatorId: teacher.id,
           durationMinutes: 15,
           maxAttempts: 3,

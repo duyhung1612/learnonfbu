@@ -430,7 +430,7 @@ export default async function StudentResultPage({
     ? ("wave" as const)
     : ("sad" as const);
   const resultPetMessage = isEssayPending
-    ? "Đã nộp bài xong! Chờ giáo viên chấm tự luận nhé!"
+    ? "Đã nộp bài xong! Chờ giảng viên chấm tự luận nhé!"
     : finalScore >= 8
     ? `Xuất sắc ${finalScore}/10 điểm! Mình tự hào về bạn! 🎉`
     : finalScore >= 5
@@ -572,7 +572,7 @@ export default async function StudentResultPage({
               <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-sm text-amber-950">
                 <Clock3 className="mx-auto h-8 w-8 text-amber-700 mb-2" />
                 <div className="text-base font-bold">
-                  Đã nộp bài thành công — Đang chờ giáo viên chấm &amp; chốt điểm Tự luận
+                  Đã nộp bài thành công — Đang chờ giảng viên chấm &amp; chốt điểm Tự luận
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-amber-900 max-w-xl mx-auto">
                   Bài làm của bạn đã được ghi nhận (thời gian làm:{" "}
@@ -624,7 +624,7 @@ export default async function StudentResultPage({
                 Đáp án chi tiết và giải thích đang được ẩn
               </div>
               <p className="mt-1 text-xs">
-                Giáo viên cài đặt chỉ hiển thị đáp án đúng và giải thích sau thời
+                Giảng viên cài đặt chỉ hiển thị đáp án đúng và giải thích sau thời
                 điểm đóng bài (
                 {full.exam.closeAt
                   ? new Date(full.exam.closeAt).toLocaleString("vi-VN", {

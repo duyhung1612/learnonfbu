@@ -4,7 +4,7 @@ import { CACHE_TAGS, type CacheTagName } from "./cache-tags";
 export { CACHE_TAGS, type CacheTagName };
 
 /**
- * Xóa ngay đúng nhóm tag cache cần làm mới sau thao tác Admin/Giáo viên.
+ * Xóa ngay đúng nhóm tag cache cần làm mới sau thao tác Admin/Giảng viên.
  * Dùng { expire: 0 } để cập nhật ngay khi dữ liệu gốc do chủ web/GV vừa sửa đổi.
  * Chỉ import file này trong Server Route Handlers / Server Actions / server libs.
  */

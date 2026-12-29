@@ -98,7 +98,7 @@ export async function extractRawTextLines(params: {
     }
     const htmlRes = await mammoth.convertToHtml({ buffer: params.buffer });
     const html = htmlRes.value || "";
-    // Đánh dấu nhẹ các đáp án được giáo viên in đậm/gạch chân (chỉ dùng làm gợi ý, không tự ý bịa nếu mơ hồ).
+    // Đánh dấu nhẹ các đáp án được giảng viên in đậm/gạch chân (chỉ dùng làm gợi ý, không tự ý bịa nếu mơ hồ).
     // Hỗ trợ câu dài (>120 ký tự), thẻ lồng bên trong (<em>, <i>, <span>) và kiểu "B. <strong>toàn bộ đáp án</strong>".
     const annotated = html
       .replace(
@@ -610,14 +610,14 @@ export async function runAiExamImportNormalizer(params: {
 
       if (correctOption && tableKey && correctOption !== tableKey) {
         aiUncertain = true;
-        aiUncertaintyReason = `Mâu thuẫn đáp án: trong đề ghi "${correctOption}" nhưng bảng Đáp án cuối (${keyMatchLabel}) ghi "${tableKey}" — AI giữ nguyên "${correctOption}" theo đề, giáo viên vui lòng kiểm tra lại.`;
+        aiUncertaintyReason = `Mâu thuẫn đáp án: trong đề ghi "${correctOption}" nhưng bảng Đáp án cuối (${keyMatchLabel}) ghi "${tableKey}" — AI giữ nguyên "${correctOption}" theo đề, giảng viên vui lòng kiểm tra lại.`;
         changes.push(aiUncertaintyReason);
       } else if (!correctOption && tableKey) {
         correctOption = tableKey;
         changes.push(`Gắn đáp án đúng "${correctOption}" từ bảng Đáp án cuối file`);
       } else if (rawNum !== null && unknownSet.has(rawNum) && !correctOption) {
         changes.push(
-          `Bảng Đáp án cuối ghi "${rawNum}-?" (thiếu đáp án đúng) — giáo viên cần tự chọn`
+          `Bảng Đáp án cuối ghi "${rawNum}-?" (thiếu đáp án đúng) — giảng viên cần tự chọn`
         );
       }
 
@@ -694,7 +694,7 @@ export async function runAiExamImportNormalizer(params: {
           essaySubtype = "EN_TO_VI";
           aiUncertain = true;
           aiUncertaintyReason =
-            "Chưa có đáp án mẫu và chưa rõ dạng Tự luận — giáo viên vui lòng kiểm tra lại.";
+            "Chưa có đáp án mẫu và chưa rõ dạng Tự luận — giảng viên vui lòng kiểm tra lại.";
         }
       }
     }
@@ -702,7 +702,7 @@ export async function runAiExamImportNormalizer(params: {
     if (bundle.ambiguousBoldQuestions.has(qOrder) && !correctOption) {
       aiUncertain = true;
       aiUncertaintyReason =
-        "File gốc đánh dấu/in đậm nhiều hơn 1 phương án nên AI không tự chọn — giáo viên vui lòng chọn đáp án đúng.";
+        "File gốc đánh dấu/in đậm nhiều hơn 1 phương án nên AI không tự chọn — giảng viên vui lòng chọn đáp án đúng.";
     } else if (
       (q.questionType === "MULTIPLE_CHOICE" ||
         q.questionType === "READING" ||
@@ -711,11 +711,11 @@ export async function runAiExamImportNormalizer(params: {
     ) {
       aiUncertain = true;
       aiUncertaintyReason =
-        "Chưa tìm thấy đáp án đúng trong file gốc (AI không tự bịa đáp án) — giáo viên cần chọn đáp án đúng.";
+        "Chưa tìm thấy đáp án đúng trong file gốc (AI không tự bịa đáp án) — giảng viên cần chọn đáp án đúng.";
     } else if (q.questionType === "ESSAY" && !essaySampleAnswer?.trim()) {
       aiUncertain = true;
       aiUncertaintyReason =
-        "Chưa có đáp án mẫu cho câu Tự luận trong file gốc — giáo viên tự nhập đáp án mẫu.";
+        "Chưa có đáp án mẫu cho câu Tự luận trong file gốc — giảng viên tự nhập đáp án mẫu.";
     }
 
     const updated = finalizeAiUncertainty(
@@ -896,7 +896,7 @@ export function buildFallbackRawSnippet(q: ParsedQuestion): string {
 
 /**
  * Bước 1 (Upload & Trích xuất nhanh): chỉ đọc & tách câu hỏi thô cùng rawSnippet
- * để giáo viên duyệt phân loại từng phần/khoảng câu ở Bước 2 trước khi AI chuẩn hóa.
+ * để giảng viên duyệt phân loại từng phần/khoảng câu ở Bước 2 trước khi AI chuẩn hóa.
  */
 export async function extractInitialExamPreview(params: {
   ext: "docx" | "pdf" | "pptx" | "xlsx" | "csv";

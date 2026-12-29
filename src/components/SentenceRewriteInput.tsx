@@ -810,7 +810,7 @@ export function SentenceRewriteTeacherPreview(props: {
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="text-xs font-bold text-indigo-950">
-          Xem trước 2 cách làm của học sinh
+          Xem trước 2 cách làm của sinh viên
         </div>
         {chips.length > 0 && (
           <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-800">
@@ -831,12 +831,12 @@ export function SentenceRewriteTeacherPreview(props: {
           previewMode
           onChange={setDraftAnswer}
           onShufflePreview={() => setShuffleRound((r) => r + 1)}
-          placeholder="Thử gõ câu trả lời như học sinh..."
+          placeholder="Thử gõ câu trả lời như sinh viên..."
         />
       )}
 
       <p className="text-[11px] text-slate-500">
-        Học sinh mặc định thấy cách <strong>Kéo thả</strong> và có thể chuyển sang <strong>Gõ chữ</strong> bất cứ lúc nào. Cả 2 cách cùng chấm theo Đáp án mẫu ở trên (khung này chỉ để thử nghiệm, không ảnh hưởng bài thi).
+        Sinh viên mặc định thấy cách <strong>Kéo thả</strong> và có thể chuyển sang <strong>Gõ chữ</strong> bất cứ lúc nào. Cả 2 cách cùng chấm theo Đáp án mẫu ở trên (khung này chỉ để thử nghiệm, không ảnh hưởng bài thi).
       </p>
     </div>
   );

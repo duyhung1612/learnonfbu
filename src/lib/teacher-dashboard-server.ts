@@ -200,7 +200,7 @@ export async function loadTeacherDashboardRangeData(params: {
         ) AS "examAvgScores"
     `),
 
-    // 2. Khung giờ học sinh bắt đầu làm bài (giờ Việt Nam)
+    // 2. Khung giờ sinh viên bắt đầu làm bài (giờ Việt Nam)
     prisma.$queryRaw<Array<{ hourVn: number; cnt: number }>>(Prisma.sql`
       SELECT
         EXTRACT(HOUR FROM (a."startedAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh'))::int AS "hourVn",
@@ -342,7 +342,7 @@ export async function loadTeacherDashboardRangeData(params: {
         ) AS "topClasses"
     `),
 
-    // 4. Học sinh mới vào lớp trong khoảng ngày (kèm tổng sĩ số hiện tại ở tooltip)
+    // 4. Sinh viên mới vào lớp trong khoảng ngày (kèm tổng sĩ số hiện tại ở tooltip)
     prisma.$queryRaw<ClassEnrollmentAggRow[]>(Prisma.sql`
       WITH class_enrollment_stats AS (
         SELECT

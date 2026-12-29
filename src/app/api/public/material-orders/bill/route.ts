@@ -273,7 +273,7 @@ export async function POST(request: Request) {
       billUploadedAt: updated.billUploadedAt?.toISOString() ?? null,
       billUrl,
       paymentConfirmed: updated.paymentConfirmed,
-      message: "Đã tải ảnh bill chuyển khoản lên thành công! Giáo viên có thể xem trực tiếp ngay.",
+      message: "Đã tải ảnh bill chuyển khoản lên thành công! Giảng viên có thể xem trực tiếp ngay.",
     });
   } catch (err) {
     console.error("Upload order bill error:", err);

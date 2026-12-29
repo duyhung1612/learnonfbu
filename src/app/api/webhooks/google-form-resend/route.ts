@@ -131,7 +131,7 @@ export async function POST(request: Request) {
   if (user.status !== "ACTIVE") {
     const label =
       user.status === "PENDING"
-        ? "Chờ duyệt (chưa gửi mật khẩu cho đến khi được Admin/giáo viên duyệt)"
+        ? "Chờ duyệt (chưa gửi mật khẩu cho đến khi được Admin/giảng viên duyệt)"
         : user.status === "REJECTED"
         ? "Đã từ chối (không gửi mật khẩu)"
         : `Lỗi: Tài khoản không ở trạng thái hoạt động (${user.status})`;

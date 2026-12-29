@@ -205,7 +205,7 @@ export interface MatchingPairItem {
 }
 
 export interface ParsedQuestion {
-  index: number; // Số thứ tự 1-based hiển thị cho giáo viên
+  index: number; // Số thứ tự 1-based hiển thị cho giảng viên
   sourceLabel?: string; // Ví dụ "Câu 3" hoặc "Slide 4" hoặc "Dòng 5"
   questionType: QuestionKind;
   importCategory?: ImportCategory;

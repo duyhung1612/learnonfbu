@@ -78,7 +78,7 @@ function ExamBarTooltip(props: {
         Số câu hỏi: <strong>{item.questionCount} câu</strong>
       </div>
       <div className="font-semibold text-blue-700">
-        Số lượt làm (HS thật): {item.attemptCount} lượt
+        Số lượt làm (SV thật): {item.attemptCount} lượt
         {item.testAttemptCount > 0 ? ` (+${item.testAttemptCount} test)` : ""}
       </div>
     </div>
@@ -168,7 +168,7 @@ export function DashboardAnalyticsCharts(props: {
   // Chế độ mặc định cho trang khác (/admin) giữ nguyên 7/14/30 ngày
   const [simpleRangeDays, setSimpleRangeDays] = useState<7 | 14 | 30>(7);
 
-  // Chế độ nâng cao cho bảng điều khiển giáo viên (/teacher)
+  // Chế độ nâng cao cho bảng điều khiển giảng viên (/teacher)
   const [fromInput, setFromInput] = useState(default7dFrom);
   const [toInput, setToInput] = useState(effectiveTodayKey);
   const [dateError, setDateError] = useState("");
@@ -413,7 +413,7 @@ export function DashboardAnalyticsCharts(props: {
                   ? `Không có lượt nộp nào từ ${formatDisplayDateFromKey(
                       appliedMeta.fromKey
                     )} đến ${formatDisplayDateFromKey(appliedMeta.toKey)}.`
-                  : `Khi học sinh hoàn thành bài trong ${
+                  : `Khi sinh viên hoàn thành bài trong ${
                       props.enableCustomDateRange
                         ? appliedMeta.presetDays
                         : simpleRangeDays
@@ -510,7 +510,7 @@ export function DashboardAnalyticsCharts(props: {
           <div>
             <h2 className="text-base font-bold text-slate-900">
               {props.examPanelMode === "table"
-                ? "Bài kiểm tra được học sinh làm nhiều nhất"
+                ? "Bài kiểm tra được sinh viên làm nhiều nhất"
                 : "Bài kiểm tra mới nhất"}
             </h2>
             <p className="text-xs text-slate-500">

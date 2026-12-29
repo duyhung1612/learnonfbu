@@ -291,7 +291,7 @@ export default async function StudentExamDetailPage({
   // Tổng hợp thống kê chung của lớp đã tải song song ở Promise.all phía trên
   const classAggMap = new Map(classAggregateRows.map((r) => [r.classId, r]));
 
-  // Thống kê của chính học sinh đang đăng nhập (tính trực tiếp từ attempts đã tải)
+  // Thống kê của chính sinh viên đang đăng nhập (tính trực tiếp từ attempts đã tải)
   let selfBestScore: number | null = null;
   let selfHasPendingEssay = false;
   let selfLatestSubmittedAt: string | null = null;
@@ -809,7 +809,7 @@ export default async function StudentExamDetailPage({
                       {att.essayGradingStatus &&
                       att.essayGradingStatus !== "TEACHER_FINALIZED" ? (
                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                          Chờ giáo viên chấm &amp; chốt Tự luận
+                          Chờ giảng viên chấm &amp; chốt Tự luận
                         </span>
                       ) : (
                         <>

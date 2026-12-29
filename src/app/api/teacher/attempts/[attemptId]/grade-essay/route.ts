@@ -90,7 +90,7 @@ export async function POST(
 
   if (attempt.status === "IN_PROGRESS") {
     return NextResponse.json(
-      { error: "Học sinh chưa nộp bài, chưa thể chấm điểm Tự luận." },
+      { error: "Sinh viên chưa nộp bài, chưa thể chấm điểm Tự luận." },
       { status: 400 }
     );
   }
@@ -324,7 +324,7 @@ export async function POST(
     sectionBreakdown: result.sectionBreakdown,
     essayGradingStatus: targetEssayStatus,
     message: parsed.data.finalize
-      ? `Đã chốt điểm Tự luận (${result.totalScore}/10). Học sinh hiện đã có thể xem điểm và giải thích.`
-      : `Đã lưu điểm chấm tạm (${result.totalScore}/10). Chưa chốt để học sinh xem.`,
+      ? `Đã chốt điểm Tự luận (${result.totalScore}/10). Sinh viên hiện đã có thể xem điểm và giải thích.`
+      : `Đã lưu điểm chấm tạm (${result.totalScore}/10). Chưa chốt để sinh viên xem.`,
   });
 }

@@ -89,8 +89,8 @@ export interface NavbarUser {
 
 const ROLE_LABELS: Record<Role, string> = {
   ADMIN: "Quản trị viên",
-  TEACHER: "Giáo viên",
-  STUDENT: "Học sinh",
+  TEACHER: "Giảng viên",
+  STUDENT: "Sinh viên",
 };
 
 type NavIconName =
@@ -1105,7 +1105,7 @@ export function NavbarClient({
         },
         {
           key: "students",
-          label: "Học sinh",
+          label: "Sinh viên",
           href: "/teacher/students",
           icon: "users",
           badgeCount:
@@ -1163,7 +1163,7 @@ export function NavbarClient({
       ];
     }
 
-    // Học sinh dùng danh sách phân nhóm riêng (Học tập / Hỗ trợ / Đăng xuất) đồng nhất giữa laptop & điện thoại
+    // Sinh viên dùng danh sách phân nhóm riêng (Học tập / Hỗ trợ / Đăng xuất) đồng nhất giữa laptop & điện thoại
     return [];
   }, [
     user,
@@ -1944,7 +1944,7 @@ export function NavbarClient({
                                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
                                     <Users className="h-4 w-4" />
                                   </span>
-                                  <span>Học sinh</span>
+                                  <span>Sinh viên</span>
                                 </span>
                                 {effectiveTeacherStudentsCount > 0 && (
                                   <span

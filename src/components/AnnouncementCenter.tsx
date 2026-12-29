@@ -1357,7 +1357,7 @@ export function NotificationBellButton() {
                     </div>
                   </div>
                   <p className="text-[11.5px] leading-relaxed text-slate-600">
-                    Bấm để xem trả lời từ Giáo viên / Quản trị viên.
+                    Bấm để xem trả lời từ Giảng viên / Quản trị viên.
                   </p>
                 </div>
               </Link>

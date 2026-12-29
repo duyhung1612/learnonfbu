@@ -269,7 +269,7 @@ export function ListeningMediaEditor(props: {
                     })}
                   </div>
                   <div className="text-[10px] text-slate-500">
-                    Khi đã có ảnh, giáo viên không bắt buộc gõ chữ cho (A)–(D) — chỉ cần chấm chọn đáp án đúng.
+                    Khi đã có ảnh, giảng viên không bắt buộc gõ chữ cho (A)–(D) — chỉ cần chấm chọn đáp án đúng.
                   </div>
                 </div>
               </div>

@@ -649,7 +649,7 @@ export default async function TeacherClassesPage({
             <TeacherClassesHeader />
             {user.role !== "ADMIN" && formattedClasses.length > managedClasses.length && (
               <p className="text-xs font-medium text-slate-600">
-                Bạn phụ trách trực tiếp <strong>{managedClasses.length}</strong> lớp (khớp trang Danh sách học sinh) ·{" "}
+                Bạn phụ trách trực tiếp <strong>{managedClasses.length}</strong> lớp (khớp trang Danh sách sinh viên) ·{" "}
                 <strong>{formattedClasses.length - managedClasses.length}</strong> lớp còn lại hiển thị chế độ chỉ xem.
               </p>
             )}

@@ -31,7 +31,7 @@ export default async function GuidePage() {
             <strong className="text-slate-900">PowerPoint (.pptx)</strong> chỉ dùng đăng{" "}
             <strong>bài giảng xem slide</strong>;{" "}
             <strong className="text-slate-900">Excel (.xlsx)</strong> chỉ dùng đăng{" "}
-            <strong>bài thực hành xem bảng tính</strong> (học sinh không làm bài trên PowerPoint/Excel và không tải file gốc).
+            <strong>bài thực hành xem bảng tính</strong> (sinh viên không làm bài trên PowerPoint/Excel và không tải file gốc).
           </p>
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -80,12 +80,12 @@ export default async function GuidePage() {
                 1. Mẫu MỘT file chung chứa đủ 5 phần (Word .docx / PDF .pdf)
               </h2>
               <p className="mt-1 text-xs text-slate-600">
-                Giáo viên chỉ cần upload <strong>1 file duy nhất</strong> chứa đủ{" "}
+                Giảng viên chỉ cần upload <strong>1 file duy nhất</strong> chứa đủ{" "}
                 <strong>5 phần</strong>: <code>PART 1. MULTIPLE CHOICE</code>,{" "}
                 <code>PART 2. ESSAY</code>, <code>PART 3. LISTENING</code>,{" "}
                 <code>PART 4. MATCHING</code>, <code>PART 5. READING</code> (hoặc
                 tiêu đề tiếng Việt <code>PHẦN BÀI ĐỌC</code> /{" "}
-                <code>PHẦN TỰ LUẬN</code>... tương ứng). Hoặc nếu file chưa ghi tiêu đề từng phần, giáo viên có thể tải file lên ở <strong>Bước 1</strong> rồi tích chọn khoảng câu (vd <code>1–100 Trắc nghiệm</code>, <code>101–150 Tự luận</code>, <code>151–200 Nghe</code>, <code>201–230 Bài đọc</code>...) ở <strong>Bước 2</strong> để web tự chuẩn hóa và kiểm tra dữ liệu.
+                <code>PHẦN TỰ LUẬN</code>... tương ứng). Hoặc nếu file chưa ghi tiêu đề từng phần, giảng viên có thể tải file lên ở <strong>Bước 1</strong> rồi tích chọn khoảng câu (vd <code>1–100 Trắc nghiệm</code>, <code>101–150 Tự luận</code>, <code>151–200 Nghe</code>, <code>201–230 Bài đọc</code>...) ở <strong>Bước 2</strong> để web tự chuẩn hóa và kiểm tra dữ liệu.
               </p>
               <pre className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white p-4 font-mono text-xs leading-relaxed text-slate-800">
 {`PART 1. MULTIPLE CHOICE
@@ -134,7 +134,7 @@ B. They help students practice reading every day.
 C. They only teach mathematics.
 D. They slow down learning.
 Đáp án đúng: B
-Giải thích: Đoạn văn nêu rõ công cụ AI giúp học sinh luyện đọc hiểu mỗi ngày theo tốc độ riêng.`}
+Giải thích: Đoạn văn nêu rõ công cụ AI giúp sinh viên luyện đọc hiểu mỗi ngày theo tốc độ riêng.`}
               </pre>
             </section>
 
@@ -156,7 +156,7 @@ Giải thích: Đoạn văn nêu rõ công cụ AI giúp học sinh luyện đ�
                   <strong>4. Tự luận (ESSAY):</strong> Bắt buộc có nội dung đề bài, dạng bài (<code>EN_TO_VI</code>, <code>VI_TO_EN</code> hoặc <code>SENTENCE_REWRITE</code>) và <code>Đáp án mẫu</code> để web chấm sơ bộ trước khi giảng viên chốt điểm chính thức.
                 </li>
                 <li>
-                  <strong>5. Nối (MATCHING):</strong> Bắt buộc tối thiểu 2 cặp nối trái–phải, không ô nào trống và các định nghĩa cột phải không trùng nhau; học sinh phải nối đủ các cặp mới được nộp bài.
+                  <strong>5. Nối (MATCHING):</strong> Bắt buộc tối thiểu 2 cặp nối trái–phải, không ô nào trống và các định nghĩa cột phải không trùng nhau; sinh viên phải nối đủ các cặp mới được nộp bài.
                 </li>
               </ul>
             </section>
@@ -181,7 +181,7 @@ Giải thích: Đoạn văn nêu rõ công cụ AI giúp học sinh luyện đ�
                 </h2>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
-                Chọn mục <strong>Bài giảng PowerPoint</strong> trong trang Upload để đăng tải file <code>.pptx</code> (tối đa 15 MB, 150 slide). Hệ thống chuyển đổi một lần khi upload để học sinh xem từng slide, chuyển slide và phóng to trực tiếp trên web, có ghi nhận lượt xem &amp; thời lượng xem thực và chặn tải/copy/in.
+                Chọn mục <strong>Bài giảng PowerPoint</strong> trong trang Upload để đăng tải file <code>.pptx</code> (tối đa 15 MB, 150 slide). Hệ thống chuyển đổi một lần khi upload để sinh viên xem từng slide, chuyển slide và phóng to trực tiếp trên web, có ghi nhận lượt xem &amp; thời lượng xem thực và chặn tải/copy/in.
               </p>
             </section>
 
@@ -193,7 +193,7 @@ Giải thích: Đoạn văn nêu rõ công cụ AI giúp học sinh luyện đ�
                 </h2>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-700">
-                Chọn mục <strong>Bài thực hành Excel</strong> trong trang Upload để đăng tải file <code>.xlsx</code> (tối đa 15 MB, 30 sheet). Học sinh trong lớp xem từng sheet, cuộn bảng và phóng to trực tiếp trên web mà không tải file gốc; giáo viên/Admin vẫn tải file gốc và xuất Excel danh sách chưa xem.
+                Chọn mục <strong>Bài thực hành Excel</strong> trong trang Upload để đăng tải file <code>.xlsx</code> (tối đa 15 MB, 30 sheet). Sinh viên trong lớp xem từng sheet, cuộn bảng và phóng to trực tiếp trên web mà không tải file gốc; giảng viên/Admin vẫn tải file gốc và xuất Excel danh sách chưa xem.
               </p>
             </section>
           </div>

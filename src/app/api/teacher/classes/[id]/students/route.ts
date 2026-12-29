@@ -24,13 +24,13 @@ const postStudentSchema = z.discriminatedUnion("action", [
   }),
   z.object({
     action: z.literal("transfer"),
-    studentId: z.string().min(1, "Thiếu ID học sinh cần chuyển."),
+    studentId: z.string().min(1, "Thiếu ID sinh viên cần chuyển."),
     targetClassId: z.string().min(1, "Vui lòng chọn lớp đích để chuyển."),
   }),
 ]);
 
 const patchStudentOrderSchema = z.object({
-  studentId: z.string().min(1, "Thiếu ID học sinh cần cập nhật STT."),
+  studentId: z.string().min(1, "Thiếu ID sinh viên cần cập nhật STT."),
   studentOrder: z.union([z.coerce.number().int(), z.literal(""), z.null()]),
 });
 
@@ -55,7 +55,7 @@ export async function POST(
   const parsed = postStudentSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || "Dữ liệu thao tác học sinh không hợp lệ." },
+      { error: parsed.error.issues[0]?.message || "Dữ liệu thao tác sinh viên không hợp lệ." },
       { status: 400 }
     );
   }
@@ -65,7 +65,7 @@ export async function POST(
       const { studentId, username, studentOrder } = parsed.data;
       if (!studentId && !username) {
         return NextResponse.json(
-          { error: "Vui lòng chọn học sinh hoặc nhập MSV cần thêm vào lớp." },
+          { error: "Vui lòng chọn sinh viên hoặc nhập MSV cần thêm vào lớp." },
           { status: 400 }
         );
       }
@@ -79,7 +79,7 @@ export async function POST(
 
       if (!student) {
         return NextResponse.json(
-          { error: "Không tìm thấy tài khoản học sinh tương ứng trong hệ thống." },
+          { error: "Không tìm thấy tài khoản sinh viên tương ứng trong hệ thống." },
           { status: 404 }
         );
       }
@@ -104,7 +104,7 @@ export async function POST(
         const cls = await getClassWithEnrollmentCount(tx, classId);
         if (!cls) throw new DomainError(404, "Không tìm thấy lớp học phần.");
         if (!canUserManageClass(guard.user, cls)) {
-          throw new DomainError(403, "Bạn chỉ được quản lý học sinh trong lớp mình phụ trách.");
+          throw new DomainError(403, "Bạn chỉ được quản lý sinh viên trong lớp mình phụ trách.");
         }
 
         const already = await tx.classEnrollment.findUnique({
@@ -114,7 +114,7 @@ export async function POST(
         if (already && already.approvalStatus === "APPROVED") {
           throw new DomainError(
             409,
-            `Học sinh ${student.username} đã nằm trong lớp ${cls.code}.`
+            `Sinh viên ${student.username} đã nằm trong lớp ${cls.code}.`
           );
         }
 
@@ -225,14 +225,14 @@ export async function POST(
         ...(bellSummary ? { bellSummary } : {}),
         message:
           result.previousStatus === "PENDING"
-            ? `Đã duyệt và thêm học sinh ${result.student.fullName} (${result.student.username}) vào lớp ${result.cls.code}.`
+            ? `Đã duyệt và thêm sinh viên ${result.student.fullName} (${result.student.username}) vào lớp ${result.cls.code}.`
             : result.previousStatus === "REJECTED"
-            ? `Đã thêm lại học sinh ${result.student.fullName} (${result.student.username}) vào lớp ${result.cls.code}.`
-            : `Đã thêm học sinh ${result.student.fullName} (${result.student.username}) vào lớp ${result.cls.code}.`,
+            ? `Đã thêm lại sinh viên ${result.student.fullName} (${result.student.username}) vào lớp ${result.cls.code}.`
+            : `Đã thêm sinh viên ${result.student.fullName} (${result.student.username}) vào lớp ${result.cls.code}.`,
       });
     }
 
-    // Chuyển học sinh sang lớp khác
+    // Chuyển sinh viên sang lớp khác
     const { studentId, targetClassId } = parsed.data;
     if (targetClassId === classId) {
       return NextResponse.json(
@@ -257,18 +257,18 @@ export async function POST(
       if (!sourceCls) throw new DomainError(404, "Không tìm thấy lớp nguồn.");
       if (!targetCls) throw new DomainError(404, "Không tìm thấy lớp đích.");
       if (!student || student.role !== "STUDENT") {
-        throw new DomainError(404, "Không tìm thấy tài khoản học sinh.");
+        throw new DomainError(404, "Không tìm thấy tài khoản sinh viên.");
       }
       if (!canUserManageClass(guard.user, sourceCls) || !canUserManageClass(guard.user, targetCls)) {
         throw new DomainError(
           403,
-          "Bạn chỉ được chuyển học sinh giữa các lớp học phần bạn phụ trách."
+          "Bạn chỉ được chuyển sinh viên giữa các lớp học phần bạn phụ trách."
         );
       }
       if (!existingSource) {
         throw new DomainError(
           404,
-          `Học sinh ${student.username} hiện không thuộc lớp ${sourceCls.code}.`
+          `Sinh viên ${student.username} hiện không thuộc lớp ${sourceCls.code}.`
         );
       }
 
@@ -287,7 +287,7 @@ export async function POST(
         });
         if (joinError) throw new DomainError(409, joinError);
 
-        // Giữ nguyên STT gốc của học sinh khi chuyển lớp, không tự đổi hay chặn trùng.
+        // Giữ nguyên STT gốc của sinh viên khi chuyển lớp, không tự đổi hay chặn trùng.
         assignedOrder = existingSource.studentOrder ?? null;
 
         await tx.classEnrollment.create({
@@ -370,7 +370,7 @@ export async function POST(
     }
     console.error("Teacher class student action error:", err);
     return NextResponse.json(
-      { error: "Không thể cập nhật học sinh trong lớp lúc này." },
+      { error: "Không thể cập nhật sinh viên trong lớp lúc này." },
       { status: 500 }
     );
   }
@@ -393,7 +393,7 @@ export async function DELETE(
 
   if (!studentId) {
     return NextResponse.json(
-      { error: "Thiếu thông tin học sinh cần xóa khỏi lớp." },
+      { error: "Thiếu thông tin sinh viên cần xóa khỏi lớp." },
       { status: 400 }
     );
   }
@@ -412,7 +412,7 @@ export async function DELETE(
 
   if (!canUserManageClass(guard.user, cls)) {
     return NextResponse.json(
-      { error: "Bạn chỉ được xóa học sinh khỏi lớp do mình phụ trách." },
+      { error: "Bạn chỉ được xóa sinh viên khỏi lớp do mình phụ trách." },
       { status: 403 }
     );
   }
@@ -455,7 +455,7 @@ export async function DELETE(
 
   if (!result) {
     return NextResponse.json(
-      { error: "Học sinh không nằm trong lớp này." },
+      { error: "Sinh viên không nằm trong lớp này." },
       { status: 404 }
     );
   }
@@ -497,8 +497,8 @@ export async function DELETE(
     },
     message:
       result.submittedCount > 0
-        ? `Đã xóa học sinh khỏi lớp ${cls.code} (trạng thái: Đã rời lớp). Lưu ý: ${result.submittedCount} lượt làm bài lịch sử của sinh viên vẫn được giữ nguyên trên Bảng Phong Thần.`
-        : `Đã xóa học sinh khỏi lớp ${cls.code} (trạng thái: Đã rời lớp).`,
+        ? `Đã xóa sinh viên khỏi lớp ${cls.code} (trạng thái: Đã rời lớp). Lưu ý: ${result.submittedCount} lượt làm bài lịch sử của sinh viên vẫn được giữ nguyên trên Bảng Phong Thần.`
+        : `Đã xóa sinh viên khỏi lớp ${cls.code} (trạng thái: Đã rời lớp).`,
   });
 }
 
@@ -545,13 +545,13 @@ export async function PATCH(
       if (!canUserManageClass(guard.user, cls)) {
         throw new DomainError(
           403,
-          "Bạn chỉ được sửa STT học sinh thuộc lớp do mình phụ trách."
+          "Bạn chỉ được sửa STT sinh viên thuộc lớp do mình phụ trách."
         );
       }
       if (!enrollment) {
         throw new DomainError(
           404,
-          "Học sinh không thuộc lớp học phần này."
+          "Sinh viên không thuộc lớp học phần này."
         );
       }
 

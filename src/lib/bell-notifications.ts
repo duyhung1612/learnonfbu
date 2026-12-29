@@ -110,7 +110,7 @@ export function buildBellActionItems(
         id: "admin-pending-orders",
         kind: "PENDING_ORDERS",
         title: `Có ${c.pendingOrders} đơn mua/đăng ký lớp chờ duyệt`,
-        description: "Bấm để mở danh sách đơn và xác nhận cho học sinh.",
+        description: "Bấm để mở danh sách đơn và xác nhận cho sinh viên.",
         count: c.pendingOrders,
         href: "/admin/feedback?tab=orders",
         tone: "amber",

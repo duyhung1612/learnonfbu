@@ -1182,7 +1182,7 @@ export function TeacherUploadWizard({
       const msg =
         "File này có sử dụng AI chuẩn hóa định dạng. Vui lòng rà soát các câu AI đã sửa và tích vào ô xác nhận bên dưới trước khi tiếp tục.";
       setErrorBanner(msg);
-      showToast(msg, "warn", "Cần giáo viên xác nhận bản chuẩn hóa AI");
+      showToast(msg, "warn", "Cần giảng viên xác nhận bản chuẩn hóa AI");
       return;
     }
     setStep3Confirmed(true);
@@ -1790,7 +1790,7 @@ export function TeacherUploadWizard({
                 thật. File phải có câu hỏi và đáp án{" "}
                 <strong>A, B, C, D</strong>; đáp án đúng{" "}
                 <strong>in đậm</strong> hoặc <strong>gạch chân</strong>. Tải
-                xong học sinh vào làm bài, web tự chấm điểm. Chọn nhầm{" "}
+                xong sinh viên vào làm bài, web tự chấm điểm. Chọn nhầm{" "}
                 <span className="font-mono text-xs">.pptx / .xlsx / .csv</span>{" "}
                 hãy chuyển sang thẻ Bài giảng PowerPoint hoặc Bài thực hành
                 Excel ở phía trên. Giới hạn: <strong>tối đa 4 MB</strong> và{" "}
@@ -2517,7 +2517,7 @@ export function TeacherUploadWizard({
 
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
-                  Mô tả / Ghi chú cho học sinh
+                  Mô tả / Ghi chú cho sinh viên
                 </label>
                 <textarea
                   rows={2}
@@ -2694,7 +2694,7 @@ export function TeacherUploadWizard({
                 />
                 <span>
                   Đánh dấu là <strong>Mini Test</strong> (hiển thị nổi bật để
-                  học sinh luyện nhanh & tích chuỗi hằng ngày)
+                  sinh viên luyện nhanh & tích chuỗi hằng ngày)
                 </span>
               </label>
             </div>
@@ -2858,7 +2858,7 @@ export function TeacherUploadWizard({
             {publishedExam.status === "PUBLISHED" && (
               <div className="mx-auto mt-5 max-w-lg rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <div className="mb-1.5 text-xs font-semibold text-slate-500">
-                  Link bài kiểm tra gửi học sinh:
+                  Link bài kiểm tra gửi sinh viên:
                 </div>
                 <div className="flex items-center gap-2">
                   <input

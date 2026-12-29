@@ -24,7 +24,7 @@ export default async function TeacherSettingsPage() {
             Cấu hình Bảng Phong Thần &amp; Lời cô
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Giáo viên chủ động chỉnh mức điểm cộng Top 1/2/3 trên Bảng Phong Thần và Lời cô gửi các em (cấu hình hệ thống &amp; CSKH do Quản trị viên quản lý).
+            Giảng viên chủ động chỉnh mức điểm cộng Top 1/2/3 trên Bảng Phong Thần và Lời cô gửi các em (cấu hình hệ thống &amp; CSKH do Quản trị viên quản lý).
           </p>
         </div>
 

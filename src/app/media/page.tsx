@@ -139,10 +139,10 @@ export default async function MediaLibraryPage() {
             Kho link giải trí gợi ý (Nhạc &amp; Phim)
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Chỉ lưu đường dẫn giải trí ngoài (YouTube, TikTok...) do giáo viên và sinh viên gợi ý để tự luyện nghe theo 4 bước —{" "}
+            Chỉ lưu đường dẫn giải trí ngoài (YouTube, TikTok...) do giảng viên và sinh viên gợi ý để tự luyện nghe theo 4 bước —{" "}
             <strong>không phải kho lưu file nghe .mp3/.wav của bài kiểm tra</strong>.
             {isStaff
-              ? ' Giáo viên có thể mở tab "File nghe đã tải lên" bên dưới để xem danh sách file .mp3/.wav/.m4a đã gắn vào các đề thi.'
+              ? ' Giảng viên có thể mở tab "File nghe đã tải lên" bên dưới để xem danh sách file .mp3/.wav/.m4a đã gắn vào các đề thi.'
               : ""}
           </p>
         </div>

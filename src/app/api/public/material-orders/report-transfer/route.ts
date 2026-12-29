@@ -213,7 +213,7 @@ export async function POST(request: Request) {
     paymentConfirmed: true,
     hasLinkedStudent: Boolean(linkedUserId),
     message: existing.billFileKey
-      ? "Đã gửi thông tin & ảnh bill cho giáo viên kiểm tra. Nếu chuyển đúng QR SePay, hệ thống cũng sẽ tự mở sau vài giây."
-      : "Đã ghi nhận xác nhận chuyển khoản của bạn. Bạn có thể đính kèm ảnh bill để giáo viên đối chiếu nhanh hơn.",
+      ? "Đã gửi thông tin & ảnh bill cho giảng viên kiểm tra. Nếu chuyển đúng QR SePay, hệ thống cũng sẽ tự mở sau vài giây."
+      : "Đã ghi nhận xác nhận chuyển khoản của bạn. Bạn có thể đính kèm ảnh bill để giảng viên đối chiếu nhanh hơn.",
   });
 }

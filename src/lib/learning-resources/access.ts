@@ -147,7 +147,7 @@ export async function canStudentAccessLearningResource(params: {
     return {
       allowed: false,
       statusCode: 403,
-      reason: "Giáo viên hiện đang đóng quyền xem tài liệu này.",
+      reason: "Giảng viên hiện đang đóng quyền xem tài liệu này.",
       resource,
     };
   }

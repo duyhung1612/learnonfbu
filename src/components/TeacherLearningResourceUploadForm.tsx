@@ -51,8 +51,8 @@ export function TeacherLearningResourceUploadForm({
   const acceptAttr = isPptx ? ".pptx" : ".xlsx";
   const kindTitle = isPptx ? "Bài giảng PowerPoint (.pptx)" : "Bài thực hành Excel (.xlsx)";
   const kindDesc = isPptx
-    ? "File là slide bài giảng, không cần câu hỏi, không cần đáp án. Sau khi đăng, học sinh chỉ xem slide trên web, không làm bài và không tải xuống."
-    : "File là bài thực hành mẫu, không cần câu hỏi, không cần đáp án. Sau khi đăng, học sinh chỉ xem sheet trên web, không làm bài và không tải xuống.";
+    ? "File là slide bài giảng, không cần câu hỏi, không cần đáp án. Sau khi đăng, sinh viên chỉ xem slide trên web, không làm bài và không tải xuống."
+    : "File là bài thực hành mẫu, không cần câu hỏi, không cần đáp án. Sau khi đăng, sinh viên chỉ xem sheet trên web, không làm bài và không tải xuống.";
 
   const [classId, setClassId] = useState(
     (defaultClassId && classes.some((c) => c.id === defaultClassId)
@@ -223,7 +223,7 @@ export function TeacherLearningResourceUploadForm({
           <strong>
             {createdResource.renderedItemCount} {isPptx ? "slide" : "sheet"}
           </strong>{" "}
-          (học sinh mở xem trực tiếp, chuyển slide/sheet không gọi lại API).
+          (sinh viên mở xem trực tiếp, chuyển slide/sheet không gọi lại API).
         </p>
         {createdResource.warnings.length > 0 && (
           <div className="mx-auto max-w-xl rounded-xl border border-amber-200 bg-amber-50 p-3 text-left text-xs text-amber-900 space-y-1">
@@ -343,7 +343,7 @@ export function TeacherLearningResourceUploadForm({
                 {isPptx
                   ? "File slide bài giảng — không cần câu hỏi/đáp án. VD: Bai-giang-Chuong1.pptx."
                   : "File bài thực hành mẫu — không cần câu hỏi/đáp án. VD: Thuc-hanh-VLOOKUP.xlsx."}{" "}
-                Hệ thống chuyển đổi 1 lần để học sinh xem nhanh, không tải xuống.
+                Hệ thống chuyển đổi 1 lần để sinh viên xem nhanh, không tải xuống.
               </p>
             </div>
           ) : (
@@ -501,7 +501,7 @@ export function TeacherLearningResourceUploadForm({
               maxLength={600}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Ghi chú nội dung hoặc yêu cầu xem bài cho học sinh..."
+              placeholder="Ghi chú nội dung hoặc yêu cầu xem bài cho sinh viên..."
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
             />
           </div>
@@ -514,7 +514,7 @@ export function TeacherLearningResourceUploadForm({
             onChange={(e) => setIsOpen(e.target.checked)}
             className="h-4 w-4 accent-blue-700"
           />
-          <span>Mở cho học sinh trong lớp xem ngay sau khi đăng</span>
+          <span>Mở cho sinh viên trong lớp xem ngay sau khi đăng</span>
         </label>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">

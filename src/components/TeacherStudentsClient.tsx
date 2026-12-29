@@ -186,7 +186,7 @@ export function TeacherStudentsClient(props: {
         const data = await res.json().catch(() => null);
         if (!res.ok || !data) {
           setLoadError(
-            data?.error || "Không thể tải danh sách học sinh. Vui lòng thử lại."
+            data?.error || "Không thể tải danh sách sinh viên. Vui lòng thử lại."
           );
           return;
         }
@@ -194,7 +194,7 @@ export function TeacherStudentsClient(props: {
         setSelectedPendingIds([]);
       } catch (err) {
         if ((err as { name?: string })?.name === "AbortError") return;
-        setLoadError("Lỗi kết nối máy chủ khi tải danh sách học sinh.");
+        setLoadError("Lỗi kết nối máy chủ khi tải danh sách sinh viên.");
       } finally {
         if (abortRef.current === controller) {
           setLoading(false);
@@ -427,13 +427,13 @@ export function TeacherStudentsClient(props: {
       },
       ...props.classes.map((cls) => ({
         value: cls.id,
-        label: `${cls.code} — ${cls.name} (${cls.studentCount} HS)`,
+        label: `${cls.code} — ${cls.name} (${cls.studentCount} SV)`,
       })),
     ];
     if (props.isAdmin && props.unenrolledCount > 0) {
       opts.push({
         value: "__UNENROLLED__",
-        label: `Chưa xếp lớp (${props.unenrolledCount} HS)`,
+        label: `Chưa xếp lớp (${props.unenrolledCount} SV)`,
       });
     }
     return opts;
@@ -536,7 +536,7 @@ export function TeacherStudentsClient(props: {
               void fetchPage({ sort: v, page: 1 });
             }}
             options={[
-              { value: "ORDER", label: "Sắp xếp: STT học sinh tự khai" },
+              { value: "ORDER", label: "Sắp xếp: STT sinh viên tự khai" },
               { value: "AVG_DESC", label: "Sắp xếp: TB mọi lượt cao → thấp" },
               { value: "AVG_ASC", label: "Sắp xếp: TB mọi lượt thấp → cao" },
               {
@@ -640,7 +640,7 @@ export function TeacherStudentsClient(props: {
                 ? "Sinh viên chưa xếp lớp"
                 : selectedClassMeta
                 ? `${selectedClassMeta.code} — ${selectedClassMeta.name}`
-                : "Tất cả học sinh trong các lớp"}
+                : "Tất cả sinh viên trong các lớp"}
             </h2>
             {selectedClassMeta && (
               <div className="text-xs text-slate-500">
@@ -667,7 +667,7 @@ export function TeacherStudentsClient(props: {
               </span>
             )}
             <span className="whitespace-nowrap rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
-              {pageData.totalCount.toLocaleString("vi-VN")} học sinh
+              {pageData.totalCount.toLocaleString("vi-VN")} sinh viên
               {selectedClassMeta
                 ? ` · tối đa ${selectedClassMeta.maxCapacity}`
                 : ""}
@@ -962,7 +962,7 @@ export function TeacherStudentsClient(props: {
                 )}
                 <th
                   className="py-2 pr-3 whitespace-nowrap"
-                  title="STT do học sinh tự khai khi đăng ký (giữ nguyên số gốc, không tự đổi số)"
+                  title="STT do sinh viên tự khai khi đăng ký (giữ nguyên số gốc, không tự đổi số)"
                 >
                   STT tự khai
                 </th>
@@ -1072,7 +1072,7 @@ export function TeacherStudentsClient(props: {
                           {st.showOnLeaderboard === false && (
                             <span
                               data-testid={`teacher-student-hidden-bpt-${st.id}`}
-                              title="Học sinh đang tắt hiển thị tên trên Bảng Phong Thần công khai"
+                              title="Sinh viên đang tắt hiển thị tên trên Bảng Phong Thần công khai"
                               className="inline-flex items-center gap-0.5 rounded-full border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700"
                             >
                               <EyeOff className="h-2.5 w-2.5" />
@@ -1270,7 +1270,7 @@ export function TeacherStudentsClient(props: {
           totalPages={pageData.totalPages}
           totalItems={pageData.totalCount}
           pageSize={pageData.pageSize}
-          itemLabel="học sinh"
+          itemLabel="sinh viên"
           onPageChange={(nextPage) => void fetchPage({ page: nextPage })}
         />
       </section>

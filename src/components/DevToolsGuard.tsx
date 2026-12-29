@@ -146,8 +146,8 @@ function isCopyProtectedHere(pathname?: string | null): boolean {
 
 /**
  * Chặn phím tắt kiểm tra mã nguồn (F12 / DevTools / View Source), chặn Ctrl+A/C/X/copy/cut
- * trên nội dung lớp/đề/câu hỏi/đáp án đối với khách và học sinh (luôn cho phép ô nhập liệu/tìm kiếm/tự luận),
- * giữ nguyên toàn quyền copy/in PDF/tải file gốc/xuất Excel cho Giáo viên và Admin.
+ * trên nội dung lớp/đề/câu hỏi/đáp án đối với khách và sinh viên (luôn cho phép ô nhập liệu/tìm kiếm/tự luận),
+ * giữ nguyên toàn quyền copy/in PDF/tải file gốc/xuất Excel cho Giảng viên và Admin.
  */
 export function DevToolsGuard({
   userRole = null,
@@ -195,7 +195,7 @@ export function DevToolsGuard({
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      // Giáo viên và Admin giữ nguyên toàn quyền copy/chọn/in PDF/chụp/tải tài liệu.
+      // Giảng viên và Admin giữ nguyên toàn quyền copy/chọn/in PDF/chụp/tải tài liệu.
       if (isStaff) return;
 
       const path = window.location.pathname || "/";

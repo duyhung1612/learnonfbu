@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata = buildPageMetadata({
   title: "Thống kê bài giảng / bài thực hành",
-  description: "Xem danh sách học sinh đã xem, chưa xem, số lần xem và thời lượng xem.",
+  description: "Xem danh sách sinh viên đã xem, chưa xem, số lần xem và thời lượng xem.",
   canonicalPath: "/teacher/resources",
   noIndex: true,
 });

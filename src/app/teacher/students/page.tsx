@@ -19,8 +19,8 @@ import { TeacherStudentsClient } from "@/components/TeacherStudentsClient";
 export const dynamic = "force-dynamic";
 
 export const metadata = buildPageMetadata({
-  title: "Danh sách Học sinh",
-  description: "Theo dõi hồ sơ học sinh, lịch sử làm bài và tiến độ theo lớp.",
+  title: "Danh sách Sinh viên",
+  description: "Theo dõi hồ sơ sinh viên, lịch sử làm bài và tiến độ theo lớp.",
   canonicalPath: "/teacher/students",
   noIndex: true,
 });
@@ -173,7 +173,7 @@ export default async function TeacherStudentsPage({
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-8 pb-24 sm:px-6 space-y-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">
-            Danh sách học sinh theo lớp
+            Danh sách sinh viên theo lớp
           </h1>
           <p className="mt-1 text-sm text-slate-600">
             Theo dõi tổng hợp kết quả học tập, duyệt đăng ký chờ, chuyển lớp, quản lý STT và khóa/mở tài khoản sinh viên.

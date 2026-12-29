@@ -343,7 +343,7 @@ export function AppSettingsClient({
     }
   }
 
-  // Giao diện riêng cho Giáo viên (/teacher/settings)
+  // Giao diện riêng cho Giảng viên (/teacher/settings)
   if (!isAdmin) {
     return (
       <form onSubmit={handleSave} className="space-y-6">
@@ -578,7 +578,7 @@ export function AppSettingsClient({
                       Chế độ màu giao diện 3 mức (Sáng / Tối / Bảo vệ mắt)
                     </h3>
                     <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                      Cho phép giáo viên và học sinh chuyển đổi giữa nền Trắng (mặc định), Tối (Dark) và Bảo vệ mắt (Warm Paper). Nếu tắt, toàn bộ web tự đưa về nền Trắng tiêu chuẩn.
+                      Cho phép giảng viên và sinh viên chuyển đổi giữa nền Trắng (mặc định), Tối (Dark) và Bảo vệ mắt (Warm Paper). Nếu tắt, toàn bộ web tự đưa về nền Trắng tiêu chuẩn.
                     </p>
                   </div>
                 </div>
@@ -610,7 +610,7 @@ export function AppSettingsClient({
                         Thông báo kiểm tra thông tin cá nhân toàn web
                       </h3>
                       <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                        Bắt buộc sinh viên chưa xác nhận trong đợt hiện tại kiểm tra họ tên, Gmail, ngành học và SĐT Zalo (không chặn lúc đang làm bài thi). Giáo viên/Admin chỉ thấy nhắc nhẹ.
+                        Bắt buộc sinh viên chưa xác nhận trong đợt hiện tại kiểm tra họ tên, Gmail, ngành học và SĐT Zalo (không chặn lúc đang làm bài thi). Giảng viên/Admin chỉ thấy nhắc nhẹ.
                       </p>
                     </div>
                   </div>
@@ -687,7 +687,7 @@ export function AppSettingsClient({
                         Chế độ giới hạn Premium (Tùy chọn — Không thanh toán)
                       </h3>
                       <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                        Mặc định <strong>TẮT</strong> để toàn bộ học sinh &amp; giáo viên sử dụng đầy đủ miễn phí. Điều chỉnh trực tiếp giới hạn lượt làm bài/ngày của sinh viên Free, sinh viên Premium (mặc định {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} và {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS}) và số bài Giáo viên Free tạo mỗi ngày (không tích hợp thu/chi tiền trên web).
+                        Mặc định <strong>TẮT</strong> để toàn bộ sinh viên &amp; giảng viên sử dụng đầy đủ miễn phí. Điều chỉnh trực tiếp giới hạn lượt làm bài/ngày của sinh viên Free, sinh viên Premium (mặc định {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} và {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS}) và số bài Giảng viên Free tạo mỗi ngày (không tích hợp thu/chi tiền trên web).
                       </p>
                     </div>
                   </div>
@@ -805,14 +805,14 @@ export function AppSettingsClient({
                     </div>
                   </div>
 
-                  {/* Giáo viên Free tạo bài */}
+                  {/* Giảng viên Free tạo bài */}
                   <div className="flex flex-col justify-between rounded-xl border border-blue-200 bg-blue-50/55 p-3.5 space-y-2.5">
                     <div>
                       <label
                         htmlFor="free-teacher-max-uploads"
                         className="block text-xs font-extrabold text-blue-950"
                       >
-                        Giáo viên Free tạo bài
+                        Giảng viên Free tạo bài
                       </label>
                       <p className="mt-0.5 text-[11px] text-blue-800/80">
                         Áp dụng khi bật công tắc Premium
@@ -1003,7 +1003,7 @@ export function AppSettingsClient({
                     CSKH trực tuyến (Messenger · Zalo · Nhắn tin mua lớp)
                   </h2>
                   <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                    Hiển thị nút CSKH nổi ở các trang công khai và khu vực học sinh (tự động ẩn trong phòng thi, trang Giáo viên và trang Admin).
+                    Hiển thị nút CSKH nổi ở các trang công khai và khu vực sinh viên (tự động ẩn trong phòng thi, trang Giảng viên và trang Admin).
                   </p>
                 </div>
               </div>
@@ -1090,7 +1090,7 @@ export function AppSettingsClient({
                 onChange={(e) =>
                   setSettings((s) => ({ ...s, supportBankInfo: e.target.value }))
                 }
-                placeholder="VD: MB Bank - STK của giáo viên - NGUYEN VAN A; chuyển khoản xong nhắn Zalo để duyệt vào lớp"
+                placeholder="VD: MB Bank - STK của giảng viên - NGUYEN VAN A; chuyển khoản xong nhắn Zalo để duyệt vào lớp"
                 className="w-full rounded-xl border border-slate-300 bg-white p-3 text-sm text-slate-900 outline-none transition focus:border-blue-600 focus:ring-2 focus:ring-blue-500/15"
               />
             </div>

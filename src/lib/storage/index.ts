@@ -119,7 +119,7 @@ export function hasStorageObjectPrefix(
 }
 
 /**
- * Kiểm tra khóa tệp nguồn draft/tài khoản thuộc quyền sở hữu của giáo viên:
+ * Kiểm tra khóa tệp nguồn draft/tài khoản thuộc quyền sở hữu của giảng viên:
  * - Định dạng cũ: `exams/draft-<userId>-.../<file>`
  * - Định dạng chống trùng mới: `exams/u-<userId>/<sha256>.<ext>[.gz]`
  */

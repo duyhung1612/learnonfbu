@@ -879,7 +879,7 @@ export function AdminAnnouncementsClient({
                   <p className="text-xs text-slate-600 leading-relaxed">
                     Sinh viên chưa lưu/xác nhận sẽ được nhắc vào trang cá nhân
                     kiểm tra họ tên, Gmail, ngành học (11 ngành FBU) và SĐT Zalo
-                    (không bắt buộc nhập). Giáo viên/Admin chỉ hiện nhắc nhẹ.
+                    (không bắt buộc nhập). Giảng viên/Admin chỉ hiện nhắc nhẹ.
                   </p>
                 </div>
               </div>
@@ -975,7 +975,7 @@ export function AdminAnnouncementsClient({
               </div>
               <p className="text-xs text-slate-500">
                 Bấm “Tạo thông báo mới” để gửi thông báo ngay trên web cho sinh
-                viên hoặc giáo viên.
+                viên hoặc giảng viên.
               </p>
             </div>
           ) : (
@@ -1310,7 +1310,7 @@ export function AdminAnnouncementsClient({
                 onChange={(e) =>
                   setAnnForm((f) => ({ ...f, content: e.target.value }))
                 }
-                placeholder="Nhập nội dung chi tiết hiển thị cho sinh viên / giáo viên..."
+                placeholder="Nhập nội dung chi tiết hiển thị cho sinh viên / giảng viên..."
                 className="w-full rounded-xl border border-slate-300 p-3 text-sm outline-none focus:border-blue-600"
               />
             </div>

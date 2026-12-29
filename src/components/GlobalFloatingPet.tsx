@@ -796,7 +796,7 @@ export function GlobalFloatingPet({
     };
   }, [hasCustomPos, allowBottomNav]);
 
-  // Theo dõi thay đổi kích thước/cuộn trang & đổi đường dẫn (đặc biệt trang giáo viên/admin) để giữ pet luôn gọn trong màn hình
+  // Theo dõi thay đổi kích thước/cuộn trang & đổi đường dẫn (đặc biệt trang giảng viên/admin) để giữ pet luôn gọn trong màn hình
   useEffect(() => {
     if (!mounted) return;
     const m0 = getViewportMetrics(allowBottomNav);
@@ -2328,7 +2328,7 @@ export function GlobalFloatingPet({
         </div>
       </div>
 
-      {/* Bong bóng câu động viên tự căn trong màn hình (ở trang quản trị/giáo viên/bảng dày chỉ hiện khi người dùng chủ động chạm/rê chuột vào pet để không che tiêu đề hay huy hiệu) */}
+      {/* Bong bóng câu động viên tự căn trong màn hình (ở trang quản trị/giảng viên/bảng dày chỉ hiện khi người dùng chủ động chạm/rê chuột vào pet để không che tiêu đề hay huy hiệu) */}
       {speech && !isDragging && !settingsOpen && !(isDenseWorkbench && !controlsOpen) && (
         <div
           data-testid="floating-pet-bubble"

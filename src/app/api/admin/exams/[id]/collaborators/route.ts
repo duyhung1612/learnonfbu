@@ -21,7 +21,7 @@ export async function POST(
   const parsed = collabSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Thông tin giáo viên cộng tác không hợp lệ." },
+      { error: "Thông tin giảng viên cộng tác không hợp lệ." },
       { status: 400 }
     );
   }
@@ -35,10 +35,10 @@ export async function POST(
     return NextResponse.json({ error: "Không tìm thấy bài kiểm tra." }, { status: 404 });
   }
   if (!teacher || teacher.role !== "TEACHER") {
-    return NextResponse.json({ error: "Người được chọn không phải Giáo viên." }, { status: 400 });
+    return NextResponse.json({ error: "Người được chọn không phải Giảng viên." }, { status: 400 });
   }
   if (exam.creatorId === teacher.id) {
-    return NextResponse.json({ error: "Giáo viên này đã là người tạo bài." }, { status: 400 });
+    return NextResponse.json({ error: "Giảng viên này đã là người tạo bài." }, { status: 400 });
   }
 
   const collaborator = await prisma.examCollaborator.upsert({

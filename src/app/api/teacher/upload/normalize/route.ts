@@ -148,7 +148,7 @@ export async function POST(request: Request) {
         )
       ) {
         return NextResponse.json(
-          { error: "Không có quyền truy cập file nguồn tạm của giáo viên khác." },
+          { error: "Không có quyền truy cập file nguồn tạm của giảng viên khác." },
           { status: 403 }
         );
       }

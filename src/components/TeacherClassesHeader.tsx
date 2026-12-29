@@ -12,7 +12,7 @@ export function TeacherClassesHeader() {
       </LineMaskReveal>
       <LineMaskReveal delay={0.05} className="mt-1">
         <p className="text-sm text-slate-600">
-          Tạo lớp học phần, giới hạn sĩ số tối đa, đóng/mở lớp và thêm, xóa hoặc chuyển học sinh giữa các lớp.
+          Tạo lớp học phần, giới hạn sĩ số tối đa, đóng/mở lớp và thêm, xóa hoặc chuyển sinh viên giữa các lớp.
         </p>
       </LineMaskReveal>
     </div>

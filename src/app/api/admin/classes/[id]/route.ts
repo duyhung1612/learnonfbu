@@ -81,7 +81,7 @@ export async function PATCH(
     });
     if (activeStudents.length !== uniqueStudentIds.length) {
       return NextResponse.json(
-        { error: "Chỉ được xếp các tài khoản học sinh đang hoạt động (ACTIVE) vào lớp." },
+        { error: "Chỉ được xếp các tài khoản sinh viên đang hoạt động (ACTIVE) vào lớp." },
         { status: 400 }
       );
     }
@@ -94,7 +94,7 @@ export async function PATCH(
   if (targetCount > targetMaxCapacity) {
     return NextResponse.json(
       {
-        error: `Lớp đã đủ sĩ số (${targetCount}/${targetMaxCapacity}). Vui lòng tăng sĩ số tối đa hoặc giảm số học sinh.`,
+        error: `Lớp đã đủ sĩ số (${targetCount}/${targetMaxCapacity}). Vui lòng tăng sĩ số tối đa hoặc giảm số sinh viên.`,
       },
       { status: 400 }
     );
@@ -259,7 +259,7 @@ export async function DELETE(
   if (existing._count.enrollments > 0) {
     return NextResponse.json(
       {
-        error: `Lớp ${existing.code} đang có ${existing._count.enrollments} học sinh. Vui lòng chuyển hết học sinh sang lớp khác trước khi xóa lớp.`,
+        error: `Lớp ${existing.code} đang có ${existing._count.enrollments} sinh viên. Vui lòng chuyển hết sinh viên sang lớp khác trước khi xóa lớp.`,
       },
       { status: 400 }
     );

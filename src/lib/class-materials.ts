@@ -382,7 +382,7 @@ export function resolveOrderSourceMeta(o: {
     o.user?.role === "TEACHER" ||
     o.user?.role === "ADMIN"
   ) {
-    return { sourceKind: "ADMIN", sourceLabel: "Admin/giáo viên cấp" };
+    return { sourceKind: "ADMIN", sourceLabel: "Admin/giảng viên cấp" };
   }
   if (
     o.status === "PENDING" ||

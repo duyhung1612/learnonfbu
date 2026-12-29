@@ -41,7 +41,7 @@ export async function POST(
     titleForStudent: "Tài khoản đã được khôi phục",
     messageForStudent:
       "Quản trị viên đã khôi phục tài khoản của bạn từ thùng rác. Toàn bộ lớp học và lịch sử làm bài đã được giữ nguyên.",
-    titleForTeacher: `HS được khôi phục: ${restored.fullName} (${restored.username})`,
+    titleForTeacher: `SV được khôi phục: ${restored.fullName} (${restored.username})`,
     messageForTeacher: `Tài khoản ${restored.fullName} (${restored.username}) đã được khôi phục từ thùng rác.`,
     actionUrlForStudent: "/student/classes",
     actionUrlForTeacher: "/teacher/students",

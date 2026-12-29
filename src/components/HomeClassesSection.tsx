@@ -1024,7 +1024,7 @@ export function HomeClassesSection({
           >
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
             <span>
-              <strong className="text-slate-700">Lưu ý về sĩ số:</strong> Một học sinh có thể học nhiều lớp nên tổng sĩ số các lớp có thể lớn hơn tổng số học sinh.
+              <strong className="text-slate-700">Lưu ý về sĩ số:</strong> Một sinh viên có thể học nhiều lớp nên tổng sĩ số các lớp có thể lớn hơn tổng số sinh viên.
             </span>
           </p>
           </>
@@ -1101,7 +1101,7 @@ export function HomeClassesSection({
                         {isSelectedClassManaged ? "Vào lớp" : "Quản lý"}
                       </strong>
                       {isSelectedClassManaged
-                        ? " để quản lý học sinh, tài liệu và duyệt đơn."
+                        ? " để quản lý sinh viên, tài liệu và duyệt đơn."
                         : " để mở trang chi tiết lớp."}
                     </div>
                   ) : isSelectedClassEnrolled ? (
@@ -1110,7 +1110,7 @@ export function HomeClassesSection({
                     </div>
                   ) : isSelectedClassPending ? (
                     <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
-                      Yêu cầu vào lớp của bạn đang chờ Admin hoặc giáo viên duyệt.
+                      Yêu cầu vào lớp của bạn đang chờ Admin hoặc giảng viên duyệt.
                     </div>
                   ) : isSelectedClassFree ? (
                     <div className="grid gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 sm:grid-cols-3 text-xs">
@@ -1433,7 +1433,7 @@ export function HomeClassesSection({
                     </div>
                   ) : isSelectedClassPending ? (
                     <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
-                      Yêu cầu vào lớp của bạn đang chờ Admin hoặc giáo viên duyệt.
+                      Yêu cầu vào lớp của bạn đang chờ Admin hoặc giảng viên duyệt.
                     </div>
                   ) : isSelectedClassFree ? (
                     <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 p-4 space-y-2">
@@ -1458,7 +1458,7 @@ export function HomeClassesSection({
                         {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài ·
                         Premium {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} lượt/ngày/bài).
                         Không cần chuyển khoản, nhưng yêu cầu của bạn cần{" "}
-                        <strong>Admin hoặc giáo viên lớp duyệt</strong> trước khi vào lớp làm bài.
+                        <strong>Admin hoặc giảng viên lớp duyệt</strong> trước khi vào lớp làm bài.
                       </p>
                     </div>
                   ) : (
@@ -1600,7 +1600,7 @@ export function HomeClassesSection({
                         <strong>Gửi yêu cầu vào lớp miễn phí (chờ duyệt):</strong> Điền đủ{" "}
                         <strong>Họ tên, Số điện thoại, Gmail</strong> rồi bấm{" "}
                         <strong>Gửi yêu cầu vào lớp</strong>. Không cần chuyển khoản hay quét QR. Tài khoản và lớp sẽ ở trạng thái{" "}
-                        <strong>Chờ Admin/giáo viên duyệt</strong> — khi được duyệt bạn mới vào lớp làm bài và nhận thư xác nhận qua Gmail. Nếu chưa thấy thư, hãy kiểm tra mục <strong>Spam/Thư rác</strong>.
+                        <strong>Chờ Admin/giảng viên duyệt</strong> — khi được duyệt bạn mới vào lớp làm bài và nhận thư xác nhận qua Gmail. Nếu chưa thấy thư, hãy kiểm tra mục <strong>Spam/Thư rác</strong>.
                       </div>
                     ) : (
                       <div className="rounded-xl border border-blue-200 bg-blue-50/80 px-4 py-3 text-xs leading-relaxed text-blue-950">
@@ -1786,7 +1786,7 @@ export function HomeClassesSection({
                       </span>
                     ) : isSelectedClassPending ? (
                       <span className="font-semibold text-amber-800">
-                        Yêu cầu đang chờ Admin/giáo viên duyệt.
+                        Yêu cầu đang chờ Admin/giảng viên duyệt.
                       </span>
                     ) : selectedClass.materialPurchaseEnabled &&
                       (selectedClass.materials.length > 0 ||
@@ -1899,7 +1899,7 @@ export function HomeClassesSection({
                 <>
                   <span className="text-[11px] text-slate-500">
                     {isSelectedClassFree
-                      ? "Bấm Gửi yêu cầu vào lớp để đăng ký. Admin hoặc giáo viên duyệt xong bạn mới vào học được."
+                      ? "Bấm Gửi yêu cầu vào lớp để đăng ký. Admin hoặc giảng viên duyệt xong bạn mới vào học được."
                       : "Bấm Tiếp tục để lưu thông tin đơn và hiện mã QR VietQR thanh toán (chuyển khoản đúng hệ thống tự duyệt và mở lớp)."}
                   </span>
                   <div className="flex items-center gap-2">
@@ -1946,7 +1946,7 @@ export function HomeClassesSection({
                   <span className="text-[11px] font-semibold text-amber-800">
                     {createdOrder?.requiresApproval ||
                     createdOrder?.approvalStatus === "PENDING"
-                      ? "Yêu cầu đang chờ Admin hoặc giáo viên lớp duyệt trước khi mở lớp."
+                      ? "Yêu cầu đang chờ Admin hoặc giảng viên lớp duyệt trước khi mở lớp."
                       : createdOrder?.approvalStatus === "REJECTED"
                       ? "Yêu cầu chưa được duyệt — liên hệ CSKH/Zalo 0356458178."
                       : createdOrder?.isFreeEnrollment || createdOrder?.amountVnd === 0

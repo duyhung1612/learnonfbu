@@ -20,7 +20,7 @@ export interface ShuffleableQuestionMeta {
  * - Sinh viên thường: luôn false (không thấy nút, không gọi được API).
  * - Bài ôn tập (PRACTICE_IMMEDIATE): Premium được tráo mặc định.
  * - Bài kiểm tra chính thức (EXAM_AFTER_SUBMIT / EXAM_AFTER_CLOSE):
- *   chỉ cho phép khi giáo viên/Admin bật `allowPremiumShuffle`.
+ *   chỉ cho phép khi giảng viên/Admin bật `allowPremiumShuffle`.
  */
 export function canPremiumShuffleExam(params: {
   isPremium: boolean;

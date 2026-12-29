@@ -122,7 +122,7 @@ export async function parseUploadedExamFile(params: {
         questions: [],
         warnings: [],
         fatalError:
-          "File PowerPoint (.pptx) chỉ dùng để tải lên Bài giảng PowerPoint (cho học sinh xem slide), không dùng để tạo bộ câu hỏi. Vui lòng chọn loại nội dung 'Bài giảng PowerPoint'.",
+          "File PowerPoint (.pptx) chỉ dùng để tải lên Bài giảng PowerPoint (cho sinh viên xem slide), không dùng để tạo bộ câu hỏi. Vui lòng chọn loại nội dung 'Bài giảng PowerPoint'.",
       };
     case "xlsx":
     case "xls":
@@ -133,7 +133,7 @@ export async function parseUploadedExamFile(params: {
         questions: [],
         warnings: [],
         fatalError:
-          "File Excel (.xlsx) chỉ dùng để tải lên Bài thực hành Excel (cho học sinh xem bảng tính), không dùng để tạo bộ câu hỏi. Vui lòng chọn loại nội dung 'Bài thực hành Excel'.",
+          "File Excel (.xlsx) chỉ dùng để tải lên Bài thực hành Excel (cho sinh viên xem bảng tính), không dùng để tạo bộ câu hỏi. Vui lòng chọn loại nội dung 'Bài thực hành Excel'.",
       };
     case "doc":
       return {

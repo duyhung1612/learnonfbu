@@ -35,7 +35,7 @@ export async function GET(
     return NextResponse.json(
       {
         error:
-          "Bạn không có quyền xem kết quả bài làm của học sinh khác.",
+          "Bạn không có quyền xem kết quả bài làm của sinh viên khác.",
       },
       { status: 403 }
     );

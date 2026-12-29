@@ -2712,7 +2712,7 @@ export async function testEmailDelivery(
         greeting: "Chào bạn (thư thử nghiệm),",
         paragraphs: [
           "Learn on FBU đã nhận được yêu cầu đăng ký thử nghiệm của bạn.",
-          "Yêu cầu đăng ký trên web hiện ở trạng thái đang chờ Admin hoặc giáo viên duyệt.",
+          "Yêu cầu đăng ký trên web hiện ở trạng thái đang chờ Admin hoặc giảng viên duyệt.",
         ],
         details: [
           { label: "MSV mẫu", value: "TEST0001" },
@@ -3386,7 +3386,7 @@ export async function sendGoogleFormRecoveryAccountEmail(params: {
 
 /**
  * Thư đầu tiên khi sinh viên gửi đăng ký (Google Form / Web / Lớp miễn phí):
- * CHỈ báo đã nhận đăng ký và đang chờ Admin/giáo viên duyệt.
+ * CHỈ báo đã nhận đăng ký và đang chờ Admin/giảng viên duyệt.
  * TUYỆT ĐỐI không gửi mật khẩu và không báo "vào lớp thành công".
  */
 export async function sendRegistrationReceivedPendingEmail(params: {
@@ -3427,7 +3427,7 @@ export async function sendRegistrationReceivedPendingEmail(params: {
   }
   details.push({
     label: "Trạng thái",
-    value: "Đang chờ Admin hoặc giáo viên duyệt",
+    value: "Đang chờ Admin hoặc giảng viên duyệt",
   });
 
   const built = buildSupportEmailPair({
@@ -3435,7 +3435,7 @@ export async function sendRegistrationReceivedPendingEmail(params: {
     greeting: `Chào bạn ${params.fullName},`,
     paragraphs: [
       "Learn on FBU đã nhận được yêu cầu đăng ký của bạn.",
-      "Hiện tài khoản hoặc yêu cầu vào lớp của bạn đang chờ duyệt. Bạn chưa thể vào lớp làm bài cho đến khi Admin hoặc giáo viên phê duyệt.",
+      "Hiện tài khoản hoặc yêu cầu vào lớp của bạn đang chờ duyệt. Bạn chưa thể vào lớp làm bài cho đến khi Admin hoặc giảng viên phê duyệt.",
       "Khi có kết quả duyệt, hệ thống sẽ gửi thông báo qua Gmail này.",
     ],
     details,
@@ -3488,14 +3488,14 @@ export async function sendPaymentReceivedPendingApprovalEmail(params: {
     greeting: `Chào bạn ${params.recipientName},`,
     paragraphs: [
       `Learn on FBU đã ghi nhận thanh toán cho đơn ${params.orderCode} (${params.classNameOrCode}).`,
-      "Lớp học phần sẽ được mở sau khi Admin hoặc giáo viên phê duyệt. Lịch sử thanh toán của bạn được lưu đầy đủ để đối chiếu.",
+      "Lớp học phần sẽ được mở sau khi Admin hoặc giảng viên phê duyệt. Lịch sử thanh toán của bạn được lưu đầy đủ để đối chiếu.",
     ],
     details: [
       { label: "Mã đơn", value: params.orderCode },
       { label: "Học phần", value: params.classNameOrCode },
       { label: "Số tiền", value: amountText },
       { label: "Trạng thái thanh toán", value: "Đã thanh toán" },
-      { label: "Trạng thái mở lớp", value: "Đang chờ Admin / giáo viên duyệt" },
+      { label: "Trạng thái mở lớp", value: "Đang chờ Admin / giảng viên duyệt" },
     ],
     linkLabel: "Trang chủ Learn on FBU",
     linkUrl: baseUrl,
@@ -4442,7 +4442,7 @@ export async function processEmailQueueBatch(options?: {
               greeting: `Chào bạn ${ord.buyerName || "bạn"},`,
               paragraphs: [
                 `Learn on FBU đã ghi nhận thanh toán cho đơn ${ord.orderCode} (${clsText}).`,
-                "Lớp học phần sẽ được mở sau khi Admin hoặc giáo viên phê duyệt.",
+                "Lớp học phần sẽ được mở sau khi Admin hoặc giảng viên phê duyệt.",
               ],
               details: [
                 { label: "Mã đơn", value: ord.orderCode },
@@ -4465,7 +4465,7 @@ export async function processEmailQueueBatch(options?: {
           toEmail: cleanEmail,
           subject: row.subject,
           status: "SKIPPED",
-          errorDetail: "Thiếu mã đề/học sinh để tạo lại thư thông báo.",
+          errorDetail: "Thiếu mã đề/sinh viên để tạo lại thư thông báo.",
         });
         skipped++;
         continue;

@@ -35,7 +35,7 @@ export const ANNOUNCEMENT_TARGET_OPTIONS: Array<{
 }> = [
   { value: "ALL", label: "Toàn bộ tài khoản" },
   { value: "STUDENTS", label: "Chỉ sinh viên" },
-  { value: "TEACHERS", label: "Chỉ giáo viên" },
+  { value: "TEACHERS", label: "Chỉ giảng viên" },
   { value: "CLASS", label: "Một lớp cụ thể" },
   { value: "SUBJECT", label: "Một học phần cụ thể" },
 ];
@@ -275,7 +275,7 @@ export function getAnnouncementTargetBadgeLabel(item: {
     case "STUDENTS":
       return "Chỉ sinh viên";
     case "TEACHERS":
-      return "Chỉ giáo viên";
+      return "Chỉ giảng viên";
     case "CLASS":
       return item.targetClassLabel ? `Lớp ${item.targetClassLabel}` : "Theo lớp";
     case "SUBJECT":

@@ -221,7 +221,7 @@ export default async function AdminDashboardPage() {
             <DashboardStatCard
               index={0}
               href="/admin/users?role=STUDENT&status=ACTIVE"
-              title="Học sinh"
+              title="Sinh viên"
               value={studentCount}
               sublabel={[
                 "Đang hoạt động",
@@ -238,7 +238,7 @@ export default async function AdminDashboardPage() {
             <DashboardStatCard
               index={1}
               href="/admin/users?role=TEACHER"
-              title="Giáo viên"
+              title="Giảng viên"
               value={teacherCount}
               sublabel="Tài khoản giảng dạy"
               tone="emerald"

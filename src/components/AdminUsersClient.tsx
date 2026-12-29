@@ -3444,7 +3444,7 @@ export function AdminUsersClient(props: {
                             {u.role === "STUDENT" && u.showOnLeaderboard === false && (
                               <span
                                 data-testid={`admin-user-hidden-bpt-${u.id}`}
-                                title="Học sinh đang ẩn tên khỏi Bảng Phong Thần công khai"
+                                title="Sinh viên đang ẩn tên khỏi Bảng Phong Thần công khai"
                                 className="inline-flex shrink-0 items-center gap-0.5 rounded border border-slate-300 bg-slate-100 px-1 py-0.5 text-[9px] font-bold leading-none text-slate-700"
                               >
                                 <EyeOff className="h-2.5 w-2.5" />
@@ -3710,7 +3710,7 @@ export function AdminUsersClient(props: {
                           )}
                           {u.role === "STUDENT" && u.showOnLeaderboard === false && (
                             <span
-                              title="Học sinh đang ẩn tên khỏi Bảng Phong Thần công khai"
+                              title="Sinh viên đang ẩn tên khỏi Bảng Phong Thần công khai"
                               className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-slate-700"
                             >
                               <EyeOff className="h-2.5 w-2.5" />
@@ -5009,7 +5009,7 @@ export function AdminUsersClient(props: {
                       {menuUser.isTestAccount ? (
                         <>
                           <Eye className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                          <span>Hiện lại (HS thật)</span>
+                          <span>Hiện lại (SV thật)</span>
                         </>
                       ) : (
                         <>

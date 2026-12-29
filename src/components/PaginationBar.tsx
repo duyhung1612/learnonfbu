@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 /**
- * Thanh phân trang dùng chung cho các bảng danh sách dài (Quản trị & Giáo viên).
+ * Thanh phân trang dùng chung cho các bảng danh sách dài (Quản trị & Giảng viên).
  */
 export function PaginationBar(props: {
   page: number;

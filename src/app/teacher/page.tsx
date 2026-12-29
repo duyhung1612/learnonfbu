@@ -391,11 +391,11 @@ export default async function TeacherDashboardPage() {
             <DashboardStatCard
               index={1}
               href="/teacher/students"
-              title="Học sinh"
+              title="Sinh viên"
               value={studentCount}
               sublabel={
                 testSummary.testAccountCount > 0
-                  ? `HS thật (đã tách ${testSummary.testAccountCount} TK Test)`
+                  ? `SV thật (đã tách ${testSummary.testAccountCount} TK Test)`
                   : "Tài khoản đang hoạt động"
               }
               tone="emerald"
@@ -427,7 +427,7 @@ export default async function TeacherDashboardPage() {
 
           <TestAccountExclusionNotice
             summary={testSummary}
-            scopeLabel="bảng điều khiển giáo viên"
+            scopeLabel="bảng điều khiển giảng viên"
           />
 
           <DeferredTeacherDashboardCharts data={analyticsData} />

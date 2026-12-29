@@ -38,7 +38,7 @@ export async function PATCH(
   if (d.approvalStatus !== undefined) {
     if (guard.user.role === "STUDENT") {
       return NextResponse.json(
-        { error: "Chỉ giáo viên hoặc quản trị viên mới có quyền duyệt link chia sẻ." },
+        { error: "Chỉ giảng viên hoặc quản trị viên mới có quyền duyệt link chia sẻ." },
         { status: 403 }
       );
     }
@@ -48,7 +48,7 @@ export async function PATCH(
       media.creator.role !== "STUDENT"
     ) {
       return NextResponse.json(
-        { error: "Bạn không có quyền thay đổi trạng thái tài liệu do Quản trị viên hoặc giáo viên khác tạo." },
+        { error: "Bạn không có quyền thay đổi trạng thái tài liệu do Quản trị viên hoặc giảng viên khác tạo." },
         { status: 403 }
       );
     }
@@ -66,7 +66,7 @@ export async function PATCH(
     return NextResponse.json(
       {
         error:
-          "Tài liệu này cần được giáo viên duyệt hiển thị trước khi luyện tập và nhận Điểm Chăm.",
+          "Tài liệu này cần được giảng viên duyệt hiển thị trước khi luyện tập và nhận Điểm Chăm.",
       },
       { status: 400 }
     );

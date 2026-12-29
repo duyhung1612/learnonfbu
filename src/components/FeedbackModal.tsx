@@ -65,7 +65,7 @@ export function FeedbackComposerModal({
             Gửi Góp ý · Báo lỗi hệ thống
           </h2>
           <p className="text-xs text-slate-500">
-            Giáo viên / Quản trị viên sẽ tiếp nhận và phản hồi trực tiếp
+            Giảng viên / Quản trị viên sẽ tiếp nhận và phản hồi trực tiếp
           </p>
         </div>
         <button

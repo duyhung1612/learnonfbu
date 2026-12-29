@@ -273,7 +273,7 @@ export function AdminClassesClient(props: {
             className="rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-600"
           />
           <AnimatedSelect
-            ariaLabel="Giáo viên phụ trách"
+            ariaLabel="Giảng viên phụ trách"
             size="md"
             value={teacherId}
             onChange={setTeacherId}
@@ -324,7 +324,7 @@ export function AdminClassesClient(props: {
               <tr>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Mã lớp</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Tên lớp</th>
-                <th className="py-2.5 pr-3 whitespace-nowrap">Giáo viên phụ trách</th>
+                <th className="py-2.5 pr-3 whitespace-nowrap">Giảng viên phụ trách</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Sĩ số</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Giá lớp</th>
                 <th className="py-2.5 pr-3 whitespace-nowrap">Bài được giao</th>
@@ -354,7 +354,7 @@ export function AdminClassesClient(props: {
                       : "Chưa gán"}
                   </td>
                   <td className="py-3 pr-3 align-middle text-xs font-semibold whitespace-nowrap">
-                    {c.students.length} / {c.maxCapacity} học sinh
+                    {c.students.length} / {c.maxCapacity} sinh viên
                     {!c.isOpen && (
                       <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-semibold text-slate-700">
                         Đóng
@@ -394,7 +394,7 @@ export function AdminClassesClient(props: {
                       className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
                     >
                       <Users className="h-3.5 w-3.5 shrink-0" />
-                      <span>Sửa lớp &amp; xếp HS</span>
+                      <span>Sửa lớp &amp; xếp SV</span>
                     </button>
                   </td>
                 </tr>
@@ -457,7 +457,7 @@ export function AdminClassesClient(props: {
                 <span>
                   Sĩ số:{" "}
                   <strong className="text-slate-800">
-                    {c.students.length} / {c.maxCapacity} HS
+                    {c.students.length} / {c.maxCapacity} SV
                   </strong>
                 </span>
                 <span>
@@ -474,7 +474,7 @@ export function AdminClassesClient(props: {
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-50 px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-100"
               >
                 <Users className="h-3.5 w-3.5 shrink-0" />
-                <span>Sửa lớp &amp; xếp HS</span>
+                <span>Sửa lớp &amp; xếp SV</span>
               </button>
             </div>
           ))}
@@ -517,10 +517,10 @@ export function AdminClassesClient(props: {
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Giáo viên phụ trách
+                  Giảng viên phụ trách
                 </label>
                 <AnimatedSelect
-                  ariaLabel="Giáo viên phụ trách"
+                  ariaLabel="Giảng viên phụ trách"
                   size="md"
                   value={editTeacherId}
                   onChange={setEditTeacherId}
@@ -616,7 +616,7 @@ export function AdminClassesClient(props: {
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                 <label className="text-xs font-semibold text-slate-700">
-                  Danh sách học sinh trong lớp ({editStudentIds.length} đã chọn)
+                  Danh sách sinh viên trong lớp ({editStudentIds.length} đã chọn)
                   {Boolean(editingClass.excludedEnrollmentCount && editingClass.excludedEnrollmentCount > 0) && (
                     <span className="block text-[10.5px] font-normal text-amber-700">
                       Đang tách riêng {editingClass.excludedEnrollmentCount} tài khoản không ở trạng thái SV hoạt động (giữ nguyên dữ liệu, không xóa).

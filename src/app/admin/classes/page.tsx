@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata = buildPageMetadata({
   title: "Quản lý Lớp học",
-  description: "Quản lý lớp học phần, đợt ôn thi và sĩ số học sinh.",
+  description: "Quản lý lớp học phần, đợt ôn thi và sĩ số sinh viên.",
   canonicalPath: "/admin/classes",
   noIndex: true,
 });
@@ -159,7 +159,7 @@ export default async function AdminClassesPage() {
           <div>
             <h1 className="text-2xl font-bold text-slate-900">Quản lý lớp học &amp; Đợt bán</h1>
             <p className="mt-1 text-sm text-slate-600">
-              Cấu hình đợt ôn thi (20 ngày, bảng giá học phần), xuất Excel &amp; dọn tài khoản sinh viên hết hạn, tạo lớp và xếp học sinh.
+              Cấu hình đợt ôn thi (20 ngày, bảng giá học phần), xuất Excel &amp; dọn tài khoản sinh viên hết hạn, tạo lớp và xếp sinh viên.
             </p>
           </div>
           {(workCounts?.pendingEnrollments ?? 0) > 0 && (

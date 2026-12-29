@@ -182,7 +182,7 @@ export async function buildAvatarShopState(userId: string) {
 
 /**
  * Kiểm tra quyền sở hữu thật (mua/cấp trong UserAvatarPurchase hoặc đạt mốc)
- * cho các trang hiển thị nhanh (Trang chủ HS, Ôn tập, Phòng thi) mà không xóa DB.
+ * cho các trang hiển thị nhanh (Trang chủ SV, Ôn tập, Phòng thi) mà không xóa DB.
  */
 export async function resolveStudentEffectiveEquippedCharacter(params: {
   userId: string;

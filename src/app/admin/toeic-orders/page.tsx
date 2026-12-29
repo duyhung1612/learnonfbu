@@ -27,7 +27,7 @@ export default async function AdminToeicOrdersPage() {
             Đơn đăng ký lớp TOEIC (30.000đ)
           </h1>
           <p className="text-sm text-slate-600">
-            Theo dõi luồng Google Form TOEIC + SePay tự động đối soát. MSV/Gmail mặc định được che; giáo viên không xem được mục này.
+            Theo dõi luồng Google Form TOEIC + SePay tự động đối soát. MSV/Gmail mặc định được che; giảng viên không xem được mục này.
           </p>
         </div>
 

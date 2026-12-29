@@ -398,7 +398,7 @@ export function TeacherClassMaterialsSection({
             />
             {priceRaw.trim() === "0" ? (
               <p className="mt-1 text-[11px] font-semibold text-emerald-700">
-                Đang đặt: Miễn phí (sinh viên gửi yêu cầu và chờ Admin/giáo viên duyệt trước khi vào lớp)
+                Đang đặt: Miễn phí (sinh viên gửi yêu cầu và chờ Admin/giảng viên duyệt trước khi vào lớp)
               </p>
             ) : !priceRaw.trim() ? (
               <p className="mt-1 text-[11px] text-slate-500">
@@ -416,7 +416,7 @@ export function TeacherClassMaterialsSection({
               disabled={!canEdit}
               value={paymentNote}
               onChange={(e) => setPaymentNote(e.target.value)}
-              placeholder="VD: MB Bank - STK của giáo viên - NGUYEN VAN A; chuyển khoản xong nhắn Zalo để duyệt vào lớp"
+              placeholder="VD: MB Bank - STK của giảng viên - NGUYEN VAN A; chuyển khoản xong nhắn Zalo để duyệt vào lớp"
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-blue-600"
             />
           </div>

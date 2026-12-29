@@ -88,15 +88,15 @@ export function ExamAudiencePicker(props: {
   return (
     <div className="space-y-4">
       <ClassCheckboxGroup
-        label="Chọn lớp học phần được phép làm bài (có thể chọn nhiều lớp — kể cả lớp chưa có học sinh) *"
+        label="Chọn lớp học phần được phép làm bài (có thể chọn nhiều lớp — kể cả lớp chưa có sinh viên) *"
         classes={props.classes}
         selectedClassIds={props.selectedClassIds}
         onChange={props.onClassesChange}
         disabled={props.disabled}
-        emptyText="Chưa có lớp học phần nào trong hệ thống. Vui lòng tạo lớp ở mục Lớp học phần hoặc chọn học sinh cụ thể bên dưới."
+        emptyText="Chưa có lớp học phần nào trong hệ thống. Vui lòng tạo lớp ở mục Lớp học phần hoặc chọn sinh viên cụ thể bên dưới."
       />
       <p className="text-[11px] text-slate-500">
-        Ghi chú: Bạn có thể giao bài ngay cho lớp mới chưa có học sinh (0 HS) — sinh viên tham gia lớp sau này sẽ tự động thấy bài kiểm tra.
+        Ghi chú: Bạn có thể giao bài ngay cho lớp mới chưa có sinh viên (0 SV) — sinh viên tham gia lớp sau này sẽ tự động thấy bài kiểm tra.
       </p>
 
       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
@@ -108,8 +108,8 @@ export function ExamAudiencePicker(props: {
           >
             <Users className="h-3.5 w-3.5" />
             <span>
-              {showStudents ? "Ẩn" : "Mở"} chọn danh sách học sinh cụ thể (đã chọn{" "}
-              {props.selectedStudentIds.length} HS)
+              {showStudents ? "Ẩn" : "Mở"} chọn danh sách sinh viên cụ thể (đã chọn{" "}
+              {props.selectedStudentIds.length} SV)
             </span>
           </button>
         </div>
@@ -130,7 +130,7 @@ export function ExamAudiencePicker(props: {
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Tìm MSV hoặc họ tên học sinh..."
+                  placeholder="Tìm MSV hoặc họ tên sinh viên..."
                   className="w-full rounded-lg border border-slate-300 bg-white pl-8 pr-8 py-1.5 text-xs outline-none focus:border-blue-600"
                 />
                 {remoteLoading && (
@@ -141,11 +141,11 @@ export function ExamAudiencePicker(props: {
               <div className="max-h-44 overflow-y-auto rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
                 {remoteLoading && filteredStudents.length === 0 ? (
                   <div className="p-3 text-center text-xs text-slate-500">
-                    Đang tải danh sách học sinh...
+                    Đang tải danh sách sinh viên...
                   </div>
                 ) : filteredStudents.length === 0 ? (
                   <div className="p-3 text-center text-xs text-slate-500">
-                    Không tìm thấy học sinh phù hợp.
+                    Không tìm thấy sinh viên phù hợp.
                   </div>
                 ) : (
                   <>
@@ -180,7 +180,7 @@ export function ExamAudiencePicker(props: {
                     })}
                     {props.lazyLoadStudents && remoteTruncated && (
                       <div className="bg-slate-50 px-3 py-1.5 text-center text-[11px] text-slate-500">
-                        Đang hiện 50 học sinh đầu tiên — hãy gõ thêm MSV hoặc họ tên để lọc chính xác.
+                        Đang hiện 50 sinh viên đầu tiên — hãy gõ thêm MSV hoặc họ tên để lọc chính xác.
                       </div>
                     )}
                   </>

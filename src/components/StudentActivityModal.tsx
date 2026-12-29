@@ -834,7 +834,7 @@ export function StudentActivityModal({
 
                                 <div className="mt-2 grid gap-1.5 sm:grid-cols-2">
                                   <div className="rounded-lg bg-white/80 px-2.5 py-1.5 border border-slate-200/80">
-                                    <span className="text-slate-500">HS chọn: </span>
+                                    <span className="text-slate-500">SV chọn: </span>
                                     <span
                                       className={`font-semibold ${
                                         q.status === "CORRECT"

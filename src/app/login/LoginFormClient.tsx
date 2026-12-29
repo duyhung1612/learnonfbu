@@ -317,7 +317,7 @@ export function LoginFormClient({
 
           <p className="mt-4 rounded-xl border border-amber-200/90 bg-amber-50/80 px-3 py-2.5 text-[11px] leading-relaxed text-amber-950">
             <strong>Lưu ý cho sinh viên mới:</strong> Đăng ký <strong>trực tiếp qua web</strong> cần chờ{" "}
-            <strong>Admin hoặc giáo viên duyệt</strong> mới vào lớp và làm bài được (<strong>kể cả lớp miễn phí</strong>). Nếu đăng ký qua <strong>Google Form hợp lệ</strong>, tài khoản đã được tự duyệt và gửi Gmail kèm mật khẩu tạm để vào học ngay. Nếu chưa thấy thư, hãy kiểm tra cả <strong>Hộp thư chính</strong> và <strong>Spam/Thư rác</strong>, bấm &ldquo;Không phải thư rác&rdquo; và thêm{" "}
+            <strong>Admin hoặc giảng viên duyệt</strong> mới vào lớp và làm bài được (<strong>kể cả lớp miễn phí</strong>). Nếu đăng ký qua <strong>Google Form hợp lệ</strong>, tài khoản đã được tự duyệt và gửi Gmail kèm mật khẩu tạm để vào học ngay. Nếu chưa thấy thư, hãy kiểm tra cả <strong>Hộp thư chính</strong> và <strong>Spam/Thư rác</strong>, bấm &ldquo;Không phải thư rác&rdquo; và thêm{" "}
             <strong>{senderEmail || "địa chỉ Gmail hỗ trợ của Learn on FBU"}</strong> vào danh bạ để lần sau vào hộp thư chính. Cần hỗ trợ nhắn Zalo CSKH:{" "}
             <a
               href={zaloSupport.zaloHref}

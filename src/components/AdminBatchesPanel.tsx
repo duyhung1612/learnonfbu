@@ -511,7 +511,7 @@ export function AdminBatchesPanel({
             <p className="text-xs text-slate-700 leading-relaxed">
               Thao tác này sẽ xóa vĩnh viễn các <strong>tài khoản Sinh viên</strong> thuộc đợt{" "}
               <strong>{purgeTarget.code}</strong> (không còn gói nào còn hạn ở đợt khác).{" "}
-              <strong>Giáo viên, Admin, Đề thi và Tài liệu lớp đều được giữ nguyên 100%.</strong>
+              <strong>Giảng viên, Admin, Đề thi và Tài liệu lớp đều được giữ nguyên 100%.</strong>
             </p>
 
             {!purgeTarget.isExpired && purgeTarget.isActive && (

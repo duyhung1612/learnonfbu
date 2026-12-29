@@ -1402,7 +1402,7 @@ function hasLeaderboardActivity(entry: {
 }
 
 /**
- * Xây dựng danh sách công khai đã loại bỏ học sinh tắt "Hiển thị tên trên Bảng Phong Thần"
+ * Xây dựng danh sách công khai đã loại bỏ sinh viên tắt "Hiển thị tên trên Bảng Phong Thần"
  * và đánh lại thứ hạng 1..N để người xếp sau được đẩy lên lấp đủ Top 20.
  */
 export function buildPublicVisibleRanking<
@@ -1437,7 +1437,7 @@ export function buildPublicVisibleRanking<
 }
 
 /**
- * Lấy hạng hiển thị nhất quán cho chính học sinh đó trên Hồ sơ / Tiến độ / Bảng Phong Thần:
+ * Lấy hạng hiển thị nhất quán cho chính sinh viên đó trên Hồ sơ / Tiến độ / Bảng Phong Thần:
  * - Nếu đang bật hiển thị công khai: khớp với thứ hạng trên bảng công khai (đã đẩy người sau lên).
  * - Nếu đang tắt hiển thị công khai: vẫn thấy hạng tổng thể thật của chính mình (không bị mất hạng).
  */
@@ -1488,7 +1488,7 @@ export function buildLeaderboardViewerPayload<
     return publicSafe;
   };
 
-  // Giáo viên/Admin luôn thấy cả họ tên thật + MSV + biệt danh để quản lý, chống mạo danh
+  // Giảng viên/Admin luôn thấy cả họ tên thật + MSV + biệt danh để quản lý, chống mạo danh
   const mapStaffEntry = (entry: TData["ranked"][number]) => ({
     ...stripInternalFields(entry),
     username: entry.username,
@@ -1541,7 +1541,7 @@ export function buildLeaderboardViewerPayload<
     };
   }
 
-  // Khách & Học sinh: khóa cứng Top 20 người cho phép hiển thị, không phân trang, không lộ tổng sĩ số (883) hay người ẩn tên
+  // Khách & Sinh viên: khóa cứng Top 20 người cho phép hiển thị, không phân trang, không lộ tổng sĩ số (883) hay người ẩn tên
   const visibleAll = buildPublicVisibleRanking(params.data);
   const visibleTop20 = visibleAll.slice(0, LEADERBOARD_TOP_LIMIT);
 

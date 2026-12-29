@@ -197,7 +197,7 @@ export async function canStudentAccessExam(params: {
         allowed: false,
         expiredByBatch: false,
         reason:
-          "Yêu cầu vào lớp của bạn đang chờ Admin hoặc giáo viên phụ trách duyệt. Bạn chưa thể làm bài cho đến khi được duyệt.",
+          "Yêu cầu vào lớp của bạn đang chờ Admin hoặc giảng viên phụ trách duyệt. Bạn chưa thể làm bài cho đến khi được duyệt.",
       };
     }
     if (pendingOrRejected?.approvalStatus === "REJECTED") {

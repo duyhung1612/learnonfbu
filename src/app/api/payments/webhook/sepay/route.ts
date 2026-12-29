@@ -722,7 +722,7 @@ export async function POST(request: Request) {
         result.alreadyFulfilled
           ? "nhắc lại"
           : result.pendingApproval
-          ? "ghi nhận đã thanh toán (chờ Admin/giáo viên duyệt mở lớp)"
+          ? "ghi nhận đã thanh toán (chờ Admin/giảng viên duyệt mở lớp)"
           : "tự duyệt"
       } đơn ${result.orderCode} (${Math.round(transferAmount)}đ) [${
         sigVerify.mode || "verified"

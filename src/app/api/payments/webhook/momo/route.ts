@@ -120,7 +120,7 @@ export async function POST(request: Request) {
         res.alreadyFulfilled
           ? "IPN trùng"
           : res.pendingApproval
-          ? "ghi nhận đã thanh toán (chờ Admin/giáo viên duyệt mở lớp)"
+          ? "ghi nhận đã thanh toán (chờ Admin/giảng viên duyệt mở lớp)"
           : "tự duyệt"
       } đơn ${res.orderCode} (${Math.round(amount)}đ)`,
       ipAddress: ip === "unknown" ? null : ip,

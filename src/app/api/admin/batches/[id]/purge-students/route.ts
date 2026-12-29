@@ -177,13 +177,13 @@ export async function POST(
     userId: guard.user.id,
     username: guard.user.username,
     action: "ADMIN_PURGE_EXPIRED_BATCH_STUDENTS",
-    detail: `Xóa ${deletedResult} tài khoản sinh viên hết hạn của đợt ${batch.code} (đã giữ nguyên Giáo viên, Admin, bài thi và tài liệu).`,
+    detail: `Xóa ${deletedResult} tài khoản sinh viên hết hạn của đợt ${batch.code} (đã giữ nguyên Giảng viên, Admin, bài thi và tài liệu).`,
     ...extractClientIpInfo(request),
   });
 
   return NextResponse.json({
     ok: true,
     deletedCount: deletedResult,
-    message: `Đã xóa ${deletedResult} tài khoản sinh viên hết hạn của đợt ${batch.code}. Tài khoản Giáo viên, Admin, bài thi và tài liệu đều được giữ nguyên.`,
+    message: `Đã xóa ${deletedResult} tài khoản sinh viên hết hạn của đợt ${batch.code}. Tài khoản Giảng viên, Admin, bài thi và tài liệu đều được giữ nguyên.`,
   });
 }

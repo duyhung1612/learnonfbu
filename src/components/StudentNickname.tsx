@@ -10,7 +10,7 @@ import {
  * Hiển thị biệt danh sinh viên (tối đa 20 ký tự):
  * - Sinh viên thường: chữ gọn sạch, không tràn.
  * - Sinh viên Premium: màu chữ theo lựa chọn, hiệu ứng lấp lánh nhẹ và biểu tượng nhỏ cạnh biệt danh.
- * - Khi `staffMode={true}` (giáo viên/Admin): luôn hiện nhãn "Biệt danh: ..." rõ ràng để tránh mạo danh.
+ * - Khi `staffMode={true}` (giảng viên/Admin): luôn hiện nhãn "Biệt danh: ..." rõ ràng để tránh mạo danh.
  */
 export function StudentNickname({
   nickname,

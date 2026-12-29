@@ -195,7 +195,7 @@ export async function convertXlsxBufferToWorkbook(
 
     if (truncated) {
       warnings.push(
-        `Sheet "${ws.name}" lớn hơn ${MAX_XLSX_ROWS_PER_SHEET} dòng × ${MAX_XLSX_COLS_PER_SHEET} cột nên đã rút gọn hiển thị trên web (giáo viên vẫn tải được file gốc đầy đủ).`
+        `Sheet "${ws.name}" lớn hơn ${MAX_XLSX_ROWS_PER_SHEET} dòng × ${MAX_XLSX_COLS_PER_SHEET} cột nên đã rút gọn hiển thị trên web (giảng viên vẫn tải được file gốc đầy đủ).`
       );
     }
 

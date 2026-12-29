@@ -188,7 +188,7 @@ export async function POST(
     }
   }
 
-  // Lưu thứ tự gốc ban đầu (sau thiết lập trộn mặc định của giáo viên nếu có)
+  // Lưu thứ tự gốc ban đầu (sau thiết lập trộn mặc định của giảng viên nếu có)
   const originalQuestionOrder = [...orderedQuestionIds];
   const originalChoiceOrders: Record<string, string[]> = {};
   for (const [k, v] of Object.entries(choiceOrders)) {

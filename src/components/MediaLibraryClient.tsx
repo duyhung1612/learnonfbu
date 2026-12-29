@@ -323,7 +323,7 @@ export function MediaLibraryClient(props: {
                 <span>File nghe đề thi đã tải lên (.mp3 / .wav / .m4a)</span>
               </h2>
               <p className="mt-1 text-xs text-slate-600">
-                Đây là các file âm thanh thực tế giáo viên đã tải lên trực tiếp trong câu hỏi Nghe của từng đề kiểm tra (tách biệt với Kho link giải trí YouTube/TikTok). Để tải thêm file nghe mới, hãy vào{" "}
+                Đây là các file âm thanh thực tế giảng viên đã tải lên trực tiếp trong câu hỏi Nghe của từng đề kiểm tra (tách biệt với Kho link giải trí YouTube/TikTok). Để tải thêm file nghe mới, hãy vào{" "}
                 <Link
                   href="/teacher/upload"
                   className="font-semibold text-blue-700 underline hover:text-blue-800"
@@ -564,7 +564,7 @@ export function MediaLibraryClient(props: {
         </AnimatePresence>
       </div>
 
-      {/* Hàng đợi duyệt cho giáo viên */}
+      {/* Hàng đợi duyệt cho giảng viên */}
       {props.isStaff && pendingItems.length > 0 && (
         <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 space-y-3">
           <div className="text-sm font-bold text-amber-950">

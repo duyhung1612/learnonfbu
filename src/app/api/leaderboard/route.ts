@@ -35,7 +35,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const period = parsePeriod(searchParams.get("period"));
   const sortBy = parseSortBy(searchParams.get("sortBy"));
-  // Khách và học sinh bị khóa cứng toàn trường Top 20, bỏ qua mọi tham số classId/page/limit/pageSize/q/search
+  // Khách và sinh viên bị khóa cứng toàn trường Top 20, bỏ qua mọi tham số classId/page/limit/pageSize/q/search
   const classId = isStaff ? searchParams.get("classId")?.trim() || undefined : undefined;
   const rawLimit = Number(
     searchParams.get("limit") ?? searchParams.get("pageSize")
@@ -131,7 +131,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Chưa có học sinh nào có điểm bài kiểm tra hoặc Điểm Chăm trong kỳ này để chốt bằng khen.",
+          "Chưa có sinh viên nào có điểm bài kiểm tra hoặc Điểm Chăm trong kỳ này để chốt bằng khen.",
       },
       { status: 400 }
     );

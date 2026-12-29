@@ -178,7 +178,7 @@ export function mergeTabSwitchLogs(params: {
       if (returnedMs < leftMs) {
         returnedMs = leftMs;
       }
-      // Nếu đồng hồ thiết bị học sinh bị lệch so với server khiến kẹp biên làm hiệu (returnedAt - leftAt) về 0s,
+      // Nếu đồng hồ thiết bị sinh viên bị lệch so với server khiến kẹp biên làm hiệu (returnedAt - leftAt) về 0s,
       // dịch mốc trong phạm vi hợp lệ [minMs, maxMs] để giữ đúng thời lượng rời thực tế.
       if (
         desiredDurSec !== null &&
@@ -283,7 +283,7 @@ export function mergeTabSwitchLogs(params: {
 }
 
 /**
- * Chốt toàn bộ các mốc thoát trang/rời tab đang mở (`returnedAt === null`) khi học sinh quay lại làm bài.
+ * Chốt toàn bộ các mốc thoát trang/rời tab đang mở (`returnedAt === null`) khi sinh viên quay lại làm bài.
  */
 export function closeOpenTabLeaveEvents(params: {
   existingRaw: unknown;

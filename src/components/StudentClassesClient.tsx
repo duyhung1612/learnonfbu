@@ -253,7 +253,7 @@ export function StudentClassesClient({
                   >
                     {isRejected
                       ? "Yêu cầu chưa được duyệt"
-                      : "Đang chờ Admin/giáo viên duyệt"}
+                      : "Đang chờ Admin/giảng viên duyệt"}
                   </span>
                 </div>
                 <div className="font-semibold text-slate-900">{req.name}</div>
@@ -281,7 +281,7 @@ export function StudentClassesClient({
                 ) : (
                   <p className="text-[11px] leading-relaxed">
                     {req.hasPaidOrder
-                      ? "Đã ghi nhận thanh toán — chờ Admin/giáo viên duyệt mở lớp."
+                      ? "Đã ghi nhận thanh toán — chờ Admin/giảng viên duyệt mở lớp."
                       : "Yêu cầu đang chờ duyệt. Sau khi được duyệt bạn sẽ thấy nút vào học và làm bài tại đây."}
                   </p>
                 )}
@@ -304,7 +304,7 @@ export function StudentClassesClient({
               <span>Bạn chưa có lớp học phần nào được duyệt</span>
             </div>
             <p className="text-xs text-amber-900">
-              Sau khi Admin hoặc giáo viên phụ trách duyệt yêu cầu vào lớp, toàn bộ bài kiểm
+              Sau khi Admin hoặc giảng viên phụ trách duyệt yêu cầu vào lớp, toàn bộ bài kiểm
               tra, bài ôn tập và tiến độ của lớp sẽ hiển thị ngay tại đây. Cần hỗ trợ nhắn Zalo{" "}
               <a
                 href="https://zalo.me/0356458178"

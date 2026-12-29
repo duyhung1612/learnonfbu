@@ -358,7 +358,7 @@ export async function GET(
             status,
             timeSpentSeconds: spent,
             studentAnswer: text || "Chưa trả lời",
-            correctAnswer: q.essaySampleAnswer || "Theo chấm của giáo viên",
+            correctAnswer: q.essaySampleAnswer || "Theo chấm của giảng viên",
           };
         }
 

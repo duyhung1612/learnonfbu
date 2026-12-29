@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata = buildPageMetadata({
   title: "Bài giảng PowerPoint & Thực hành Excel",
-  description: "Quản lý bài giảng slide, bài thực hành Excel và theo dõi thống kê học sinh xem.",
+  description: "Quản lý bài giảng slide, bài thực hành Excel và theo dõi thống kê sinh viên xem.",
   canonicalPath: "/teacher/resources",
   noIndex: true,
 });
@@ -79,7 +79,7 @@ export default async function TeacherResourcesPage() {
             Bài giảng PowerPoint &amp; Bài thực hành Excel
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Theo dõi số lượng học sinh đã xem / chưa xem, tải file gốc và xuất danh sách chưa xem theo từng bài.
+            Theo dõi số lượng sinh viên đã xem / chưa xem, tải file gốc và xuất danh sách chưa xem theo từng bài.
           </p>
         </div>
 

@@ -100,8 +100,8 @@ export function TeacherDashboardOrdersBanner({
             <div>
               Có{" "}
               <strong>{pendingOrdersCount} đơn đăng ký mua học phần mới</strong>{" "}
-              đang chờ bạn kiểm tra / duyệt tay 1 chạm — bấm thẳng vào từng học
-              sinh để mở đúng lớp &amp; đơn đó:
+              đang chờ bạn kiểm tra / duyệt tay 1 chạm — bấm thẳng vào từng sinh
+              viên để mở đúng lớp &amp; đơn đó:
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <AdminPiiMaskToggle iconOnly className="h-8 w-8 rounded-lg" />

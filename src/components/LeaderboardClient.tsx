@@ -667,7 +667,7 @@ export function LeaderboardClient(props: Props) {
           className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-200 bg-indigo-50/85 px-4 py-2.5 text-xs text-indigo-950"
         >
           <span>
-            Chế độ quản lý ({props.isAdmin ? "Admin" : "Giáo viên"}): xem đầy đủ toàn bộ sinh viên, lọc theo lớp và phân trang. Các tài khoản có nhãn <strong>Đang ẩn tên</strong> đã tắt hiển thị khỏi Top 20 công khai.
+            Chế độ quản lý ({props.isAdmin ? "Admin" : "Giảng viên"}): xem đầy đủ toàn bộ sinh viên, lọc theo lớp và phân trang. Các tài khoản có nhãn <strong>Đang ẩn tên</strong> đã tắt hiển thị khỏi Top 20 công khai.
           </span>
           {hiddenCount > 0 && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-[11px] font-bold text-slate-700">
@@ -909,7 +909,7 @@ export function LeaderboardClient(props: Props) {
                         )}
                         {props.isStaff && aw.user.showOnLeaderboard === false && (
                           <span
-                            title="Học sinh đã tắt hiển thị tên trên Bảng Phong Thần công khai"
+                            title="Sinh viên đã tắt hiển thị tên trên Bảng Phong Thần công khai"
                             className="inline-flex items-center gap-0.5 rounded-full border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700"
                           >
                             <EyeOff className="h-2.5 w-2.5" />
@@ -1243,7 +1243,7 @@ export function LeaderboardClient(props: Props) {
                           )}
                           {props.isStaff && item.showOnLeaderboard === false && (
                             <span
-                              title="Học sinh đã tắt hiển thị tên trên Bảng Phong Thần công khai"
+                              title="Sinh viên đã tắt hiển thị tên trên Bảng Phong Thần công khai"
                               className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 font-sans text-[10px] font-bold text-slate-700"
                             >
                               <EyeOff className="h-3 w-3" />
@@ -1318,7 +1318,7 @@ export function LeaderboardClient(props: Props) {
         </LeaderboardStageWrapper>
       )}
 
-      {/* Bảng cấu hình Điểm cộng Top 1/2/3 & nút chốt tháng dành cho Giáo viên / Admin */}
+      {/* Bảng cấu hình Điểm cộng Top 1/2/3 & nút chốt tháng dành cho Giảng viên / Admin */}
       {props.canConfigure && (
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1569,7 +1569,7 @@ export function LeaderboardClient(props: Props) {
                         )}
                         {props.isStaff && r.showOnLeaderboard === false && (
                           <span
-                            title="Học sinh đã tắt hiển thị tên trên Bảng Phong Thần công khai"
+                            title="Sinh viên đã tắt hiển thị tên trên Bảng Phong Thần công khai"
                             className="inline-flex items-center gap-0.5 rounded-full border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-700"
                           >
                             <EyeOff className="h-2.5 w-2.5" />
@@ -1785,7 +1785,7 @@ export function LeaderboardClient(props: Props) {
                             )}
                             {props.isStaff && r.showOnLeaderboard === false && (
                               <span
-                                title="Học sinh đã tắt hiển thị tên trên Bảng Phong Thần công khai"
+                                title="Sinh viên đã tắt hiển thị tên trên Bảng Phong Thần công khai"
                                 className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700"
                               >
                                 <EyeOff className="h-3 w-3" />

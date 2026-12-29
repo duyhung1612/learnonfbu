@@ -1521,7 +1521,7 @@ export function QuestionListEditor(props: {
 
                       <div>
                         <label className="mb-1 block text-xs font-semibold text-slate-700">
-                          Câu gốc / Gợi ý cho học sinh (tùy chọn)
+                          Câu gốc / Gợi ý cho sinh viên (tùy chọn)
                         </label>
                         <input
                           type="text"

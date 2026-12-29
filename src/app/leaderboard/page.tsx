@@ -43,7 +43,7 @@ export default async function LeaderboardPage({
       : null;
   const sortBy: LeaderboardSortBy =
     resolvedParams.sortBy === "avg" ? "avg" : "diligence";
-  // Khách và học sinh bị khóa cứng toàn trường Top 20, bỏ qua classId/page trên URL
+  // Khách và sinh viên bị khóa cứng toàn trường Top 20, bỏ qua classId/page trên URL
   const classId = isStaff ? resolvedParams.classId?.trim() || undefined : undefined;
   const rawPage = Number(resolvedParams.page);
   const page =

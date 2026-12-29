@@ -155,7 +155,7 @@ export async function GET(
     );
   }
 
-  // Tổng hợp danh sách tất cả học sinh được giao bài (kể cả chưa làm)
+  // Tổng hợp danh sách tất cả sinh viên được giao bài (kể cả chưa làm)
   const studentMap = new Map<
     string,
     {

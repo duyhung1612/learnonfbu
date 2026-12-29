@@ -232,7 +232,7 @@ function SignupTooltip(props: {
     <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-lg">
       <div className="font-semibold text-slate-900">Ngày {item.fullDate}</div>
       <div className="mt-0.5 font-bold text-emerald-700">
-        +{item.count} học sinh mới
+        +{item.count} sinh viên mới
       </div>
     </div>
   );
@@ -322,10 +322,10 @@ function ClassEnrollmentTooltip(props: {
         {item.code} - {item.name}
       </div>
       <div className="mt-1 font-semibold text-amber-700">
-        Vào lớp trong kỳ: {item.studentCount} học sinh
+        Vào lớp trong kỳ: {item.studentCount} sinh viên
       </div>
       <div className="text-slate-600">
-        Sĩ số hiện tại: {item.totalStudentCount} học sinh
+        Sĩ số hiện tại: {item.totalStudentCount} sinh viên
       </div>
       <div className="text-slate-600">Số bài kiểm tra: {item.examCount} bài</div>
     </div>
@@ -798,7 +798,7 @@ export function AdminDashboardCharts({
   const hasAnySubmissions = visibleSubmissions.some((pt) => pt.count > 0);
   const totalSubmissionsInRange = submissionsRange.data.submissions.total;
 
-  // 2. Học sinh đăng ký mới
+  // 2. Sinh viên đăng ký mới
   const signupSeries = signupRange.data.studentGrowth.series;
   const hasAnySignups = signupSeries.some((pt) => pt.count > 0);
   const totalSignupsInRange = signupRange.data.studentGrowth.total;
@@ -840,7 +840,7 @@ export function AdminDashboardCharts({
       ? `${hourly.totalAttempts} lượt · Cao điểm ${hourly.peakSlot}`
       : "0 lượt bắt đầu";
 
-  // 6. Học sinh mới theo lớp
+  // 6. Sinh viên mới theo lớp
   const enrollment = enrollmentRange.data.classEnrollments;
   const classEnrollmentChartData = enrollment.items.map((item) => ({
     ...item,
@@ -876,7 +876,7 @@ export function AdminDashboardCharts({
 
   return (
     <div className="space-y-5 sm:space-y-6">
-      {/* HÀNG 1: Lượt làm bài gần đây + Học sinh đăng ký mới */}
+      {/* HÀNG 1: Lượt làm bài gần đây + Sinh viên đăng ký mới */}
       <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
         <AnalyticsCard
           title="Lượt làm bài gần đây"
@@ -976,8 +976,8 @@ export function AdminDashboardCharts({
         </AnalyticsCard>
 
         <AnalyticsCard
-          title="Học sinh đăng ký mới"
-          metric={`${totalSignupsInRange} học sinh mới`}
+          title="Sinh viên đăng ký mới"
+          metric={`${totalSignupsInRange} sinh viên mới`}
           range={signupRange}
           maxDateKey={effectiveTodayKey}
           delay={0.1}
@@ -989,7 +989,7 @@ export function AdminDashboardCharts({
           ) : !hasAnySignups ? (
             <EmptyChartState
               icon={<UserPlus className="h-8 w-8" />}
-              title="Chưa có học sinh mới"
+              title="Chưa có sinh viên mới"
             />
           ) : (
             <div className="h-[240px] w-full">
@@ -1269,7 +1269,7 @@ export function AdminDashboardCharts({
         </AnalyticsCard>
       </div>
 
-      {/* HÀNG 3: Khung giờ làm bài + Học sinh mới theo lớp */}
+      {/* HÀNG 3: Khung giờ làm bài + Sinh viên mới theo lớp */}
       <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
         <AnalyticsCard
           title="Khung giờ làm bài"
@@ -1341,8 +1341,8 @@ export function AdminDashboardCharts({
         </AnalyticsCard>
 
         <AnalyticsCard
-          title="Học sinh mới theo lớp"
-          metric={`${enrollment.totalNewStudents} học sinh mới`}
+          title="Sinh viên mới theo lớp"
+          metric={`${enrollment.totalNewStudents} sinh viên mới`}
           range={enrollmentRange}
           maxDateKey={effectiveTodayKey}
           delay={0.18}
@@ -1354,7 +1354,7 @@ export function AdminDashboardCharts({
           ) : enrollment.items.length === 0 ? (
             <EmptyChartState
               icon={<GraduationCap className="h-8 w-8" />}
-              title="Chưa có học sinh mới"
+              title="Chưa có sinh viên mới"
             />
           ) : (
             <div className="w-full" style={{ height: `${classChartHeight}px` }}>

@@ -54,8 +54,8 @@ export async function cleanupUnusedExamAssets(params: {
 /**
  * Xóa vĩnh viễn các bài kiểm tra đã nằm trong thùng rác quá 30 ngày (mặc định).
  * Lưu ý nghiệp vụ: trong 30 ngày nằm trong thùng rác (`deletedAt != null`),
- * toàn bộ điểm và lượt làm bài của học sinh vẫn được giữ nguyên để phòng giáo viên khôi phục;
- * chỉ khi hết hạn 30 ngày hoặc giáo viên bấm "Xóa vĩnh viễn" thì bài và dữ liệu liên quan mới bị xóa hẳn.
+ * toàn bộ điểm và lượt làm bài của sinh viên vẫn được giữ nguyên để phòng giảng viên khôi phục;
+ * chỉ khi hết hạn 30 ngày hoặc giảng viên bấm "Xóa vĩnh viễn" thì bài và dữ liệu liên quan mới bị xóa hẳn.
  */
 export async function purgeExpiredTrashedExams(params?: {
   now?: Date;

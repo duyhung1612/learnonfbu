@@ -249,7 +249,7 @@ export function TeacherResourceStatsClient({
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
             <Users className="h-3.5 w-3.5" />
-            <span>Tổng học sinh</span>
+            <span>Tổng sinh viên</span>
           </div>
           <div className="mt-1 text-2xl font-bold text-slate-900 tabular-nums">
             {students.length}
@@ -314,7 +314,7 @@ export function TeacherResourceStatsClient({
               onChange={(e) => setIsOpen(e.target.checked)}
               className="h-4 w-4 accent-blue-700"
             />
-            <span>{isOpen ? "Đang mở cho học sinh xem" : "Đang đóng xem"}</span>
+            <span>{isOpen ? "Đang mở cho sinh viên xem" : "Đang đóng xem"}</span>
           </label>
         </div>
 
@@ -410,11 +410,11 @@ export function TeacherResourceStatsClient({
         </div>
       </form>
 
-      {/* Bảng chi tiết học sinh */}
+      {/* Bảng chi tiết sinh viên */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-base font-bold text-slate-900">
-            Chi tiết lượt xem học sinh ({filteredStudents.length})
+            Chi tiết lượt xem sinh viên ({filteredStudents.length})
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
@@ -510,7 +510,7 @@ export function TeacherResourceStatsClient({
               {filteredStudents.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-3 py-8 text-center text-slate-400">
-                    Không có học sinh nào khớp bộ lọc.
+                    Không có sinh viên nào khớp bộ lọc.
                   </td>
                 </tr>
               )}

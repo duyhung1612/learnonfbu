@@ -71,14 +71,14 @@ export async function PATCH(
 
   if (!target) {
     return NextResponse.json(
-      { error: "Không tìm thấy tài khoản học sinh." },
+      { error: "Không tìm thấy tài khoản sinh viên." },
       { status: 404 }
     );
   }
 
   if (target.role !== "STUDENT") {
     return NextResponse.json(
-      { error: "Chỉ được phép khóa hoặc mở khóa tài khoản học sinh." },
+      { error: "Chỉ được phép khóa hoặc mở khóa tài khoản sinh viên." },
       { status: 403 }
     );
   }
@@ -89,7 +89,7 @@ export async function PATCH(
     );
     if (!canManage) {
       return NextResponse.json(
-        { error: "Bạn chỉ có thể khóa/mở khóa học sinh thuộc lớp do mình phụ trách." },
+        { error: "Bạn chỉ có thể khóa/mở khóa sinh viên thuộc lớp do mình phụ trách." },
         { status: 403 }
       );
     }
@@ -238,7 +238,7 @@ export async function PATCH(
         : nextStatus === "LOCKED"
         ? "Khóa"
         : "Mở khóa"
-    } học sinh ${updated.username} (${updated.fullName})`,
+    } sinh viên ${updated.username} (${updated.fullName})`,
     ...extractClientIpInfo(request),
   });
 
@@ -311,7 +311,7 @@ export async function DELETE(
 
   if (!target) {
     return NextResponse.json(
-      { error: "Không tìm thấy tài khoản học sinh." },
+      { error: "Không tìm thấy tài khoản sinh viên." },
       { status: 404 }
     );
   }
@@ -334,7 +334,7 @@ export async function DELETE(
       return NextResponse.json(
         {
           error:
-            "Bạn chỉ có thể từ chối học sinh đăng ký vào lớp do mình phụ trách.",
+            "Bạn chỉ có thể từ chối sinh viên đăng ký vào lớp do mình phụ trách.",
         },
         { status: 403 }
       );

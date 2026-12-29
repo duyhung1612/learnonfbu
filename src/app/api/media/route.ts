@@ -166,7 +166,7 @@ export async function POST(request: Request) {
       item: created,
       message: isStaff
         ? "Đã thêm bài học mới vào Kho nhạc & phim!"
-        : "Đã gửi link chia sẻ! Giáo viên sẽ duyệt trước khi hiển thị cho cả lớp.",
+        : "Đã gửi link chia sẻ! Giảng viên sẽ duyệt trước khi hiển thị cho cả lớp.",
     },
     { status: 201 }
   );

@@ -509,7 +509,7 @@ export function StudentLearningResourceViewer({
         <p className="text-sm text-slate-600">{blockedError}</p>
         {blockedReason === "MAX_VIEWS_EXCEEDED" && resource.maxViews !== null && (
           <p className="text-xs font-semibold text-rose-700">
-            Số lần đã xem: {viewCount}/{resource.maxViews} lần. Vui lòng liên hệ giáo viên nếu cần mở thêm lượt xem.
+            Số lần đã xem: {viewCount}/{resource.maxViews} lần. Vui lòng liên hệ giảng viên nếu cần mở thêm lượt xem.
           </p>
         )}
         <div className="pt-2">

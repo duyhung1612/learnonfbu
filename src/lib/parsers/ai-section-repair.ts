@@ -265,7 +265,7 @@ function repairMatchingSnippet(params: {
       }
       uncertain = true;
       uncertaintyReason =
-        "Đoạn văn chưa ghi rõ dòng đáp án ghép cặp (VD: 1-B), AI đã ghép tuần tự cột trái – phải; giáo viên vui lòng kiểm tra lại nếu cần đảo thứ tự.";
+        "Đoạn văn chưa ghi rõ dòng đáp án ghép cặp (VD: 1-B), AI đã ghép tuần tự cột trái – phải; giảng viên vui lòng kiểm tra lại nếu cần đảo thứ tự.";
       changes.push("Ghép tuần tự 2 danh sách cột trái & cột phải thành cặp Matching");
     }
   } else if (inlinePairs.length === 1) {
@@ -408,7 +408,7 @@ function repairMcqOrListeningSnippet(params: {
         aiChanges: Array.from(new Set(qChanges)),
         aiUncertain: !correctOption,
         aiUncertaintyReason: !correctOption
-          ? "Đoạn dữ liệu chưa ghi rõ Đáp án đúng (A/B/C/D) — giáo viên vui lòng tích chọn đáp án đúng."
+          ? "Đoạn dữ liệu chưa ghi rõ Đáp án đúng (A/B/C/D) — giảng viên vui lòng tích chọn đáp án đúng."
           : undefined,
       });
       return rebuilt;
@@ -601,7 +601,7 @@ function repairEssaySnippet(params: {
     aiChanges: changes,
     aiUncertain: !sample,
     aiUncertaintyReason: !sample
-      ? "Chưa có đáp án mẫu trong đoạn văn — giáo viên nhập thêm đáp án chuẩn để chấm tự động."
+      ? "Chưa có đáp án mẫu trong đoạn văn — giảng viên nhập thêm đáp án chuẩn để chấm tự động."
       : undefined,
   });
 

@@ -231,7 +231,7 @@ export async function POST(
       typeForStudent: "CLASS_REMOVED",
       titleForStudent: `Bạn đã bị xóa khỏi lớp ${kickedCodesText}`,
       messageForStudent: `Quản trị viên đã hủy yêu cầu quên mật khẩu của bạn và gỡ bạn khỏi lớp ${kickedCodesText}.`,
-      titleForTeacher: `HS bị gỡ khỏi lớp ${kickedCodesText}: ${student.fullName} (${student.username})`,
+      titleForTeacher: `SV bị gỡ khỏi lớp ${kickedCodesText}: ${student.fullName} (${student.username})`,
       messageForTeacher: `Quản trị viên đã hủy yêu cầu quên mật khẩu của ${student.fullName} (${student.username}) và gỡ sinh viên khỏi lớp ${kickedCodesText}.`,
       actionUrlForStudent: "/student/classes",
       actionUrlForTeacher: "/teacher/students",

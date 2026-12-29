@@ -255,7 +255,7 @@ export async function POST(request: Request) {
             403,
             order.approvalStatus === "REJECTED"
               ? "Yêu cầu mở lớp cho đơn này chưa được duyệt. Đơn thanh toán vẫn được giữ nguyên — vui lòng liên hệ CSKH/Zalo 0356458178 để được hỗ trợ hoàn hoặc đổi lớp."
-              : "Đơn hàng đã ghi nhận thanh toán nhưng đang chờ Admin hoặc giáo viên phụ trách duyệt mở lớp. Vui lòng chờ thông báo qua Gmail hoặc liên hệ CSKH/Zalo 0356458178."
+              : "Đơn hàng đã ghi nhận thanh toán nhưng đang chờ Admin hoặc giảng viên phụ trách duyệt mở lớp. Vui lòng chờ thông báo qua Gmail hoặc liên hệ CSKH/Zalo 0356458178."
           );
         }
 

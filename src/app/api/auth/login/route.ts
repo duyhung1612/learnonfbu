@@ -188,7 +188,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Tài khoản của bạn đang ở trạng thái chờ duyệt. Khi Admin hoặc giáo viên duyệt xong bạn mới có thể đăng nhập, vào lớp và làm bài. Cần hỗ trợ vui lòng liên hệ CSKH/Zalo 0356458178.",
+            "Tài khoản của bạn đang ở trạng thái chờ duyệt. Khi Admin hoặc giảng viên duyệt xong bạn mới có thể đăng nhập, vào lớp và làm bài. Cần hỗ trợ vui lòng liên hệ CSKH/Zalo 0356458178.",
         },
         { status: 403 }
       );

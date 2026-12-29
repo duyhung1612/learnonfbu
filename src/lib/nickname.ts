@@ -307,7 +307,7 @@ const PROFANITY_RAW_SUBSTRINGS = [
   "conmemay",
 ];
 
-// Riêng "cô" chỉ chặn khi ghép với từ mạo danh vai trò giáo viên để tránh chặn tên/biệt danh vô hại như "Cỏ Xanh", "Cô Đơn"
+// Riêng "cô" chỉ chặn khi ghép với từ mạo danh vai trò giảng viên để tránh chặn tên/biệt danh vô hại như "Cỏ Xanh", "Cô Đơn"
 const TEACHER_TITLE_IMPER_RE =
   /\b(?:thay|co)\s*(?:giao|gv|admin|fbu|tieng\s*anh|anh|han|trung|day|lop)\b/i;
 
@@ -359,7 +359,7 @@ export interface NicknameValidationResult {
  * - Chặn SĐT (kể cả chèn dấu chấm/cách/gạch ngang/+84)
  * - Chặn Gmail / email / @ / link / tên miền / MXH
  * - Chặn từ tục tiếng Việt & tiếng Anh (không chặn nhầm tên thường như Phúc, Cúc, Đức, Mèo...)
- * - Chặn mạo danh Admin / Giáo viên / CSKH / tên & mã tài khoản giáo viên/Admin thật trong hệ thống
+ * - Chặn mạo danh Admin / Giảng viên / CSKH / tên & mã tài khoản giảng viên/Admin thật trong hệ thống
  */
 export function validateStudentNickname(
   rawInput: string | null | undefined,
@@ -536,12 +536,12 @@ export function validateStudentNickname(
     };
   }
 
-  // 4. Chặn mạo danh vai trò hệ thống / Admin / Giáo viên
+  // 4. Chặn mạo danh vai trò hệ thống / Admin / Giảng viên
   if (TEACHER_TITLE_IMPER_RE.test(folded)) {
     return {
       ok: false,
       value: null,
-      error: "Biệt danh không được mạo danh giáo viên, Admin hoặc hệ thống.",
+      error: "Biệt danh không được mạo danh giảng viên, Admin hoặc hệ thống.",
     };
   }
   for (const term of IMPERSONATION_SUBSTRINGS) {
@@ -553,7 +553,7 @@ export function validateStudentNickname(
       return {
         ok: false,
         value: null,
-        error: "Biệt danh không được mạo danh giáo viên, Admin hoặc hệ thống.",
+        error: "Biệt danh không được mạo danh giảng viên, Admin hoặc hệ thống.",
       };
     }
   }
@@ -562,12 +562,12 @@ export function validateStudentNickname(
       return {
         ok: false,
         value: null,
-        error: "Biệt danh không được mạo danh giáo viên, Admin hoặc hệ thống.",
+        error: "Biệt danh không được mạo danh giảng viên, Admin hoặc hệ thống.",
       };
     }
   }
 
-  // 5. Chặn trùng tên thật / username của giáo viên và Admin trong hệ thống
+  // 5. Chặn trùng tên thật / username của giảng viên và Admin trong hệ thống
   const staffIdentifiers = options?.staffIdentifiers ?? [];
   for (const staff of staffIdentifiers) {
     const staffUsername = (staff.username || "").trim();
@@ -577,7 +577,7 @@ export function validateStudentNickname(
         return {
           ok: false,
           value: null,
-          error: "Biệt danh không được trùng mã tài khoản giáo viên/Admin.",
+          error: "Biệt danh không được trùng mã tài khoản giảng viên/Admin.",
         };
       }
     }
@@ -590,19 +590,19 @@ export function validateStudentNickname(
       return {
         ok: false,
         value: null,
-        error: "Biệt danh không được chứa tên giáo viên hoặc Admin.",
+        error: "Biệt danh không được chứa tên giảng viên hoặc Admin.",
       };
     }
 
     const nameParts = foldedStaff.split(/\s+/).filter(Boolean);
     if (nameParts.length >= 2) {
-      // Chặn ghép 2 chữ cuối của tên giáo viên/Admin (VD: "duyhung", "thay duyhung") để chống mạo danh
+      // Chặn ghép 2 chữ cuối của tên giảng viên/Admin (VD: "duyhung", "thay duyhung") để chống mạo danh
       const lastTwo = nameParts.slice(-2).join("");
       if (lastTwo.length >= 6 && compactFolded.includes(lastTwo)) {
         return {
           ok: false,
           value: null,
-          error: "Biệt danh không được chứa tên giáo viên hoặc Admin.",
+          error: "Biệt danh không được chứa tên giảng viên hoặc Admin.",
         };
       }
       const lastOne = nameParts[nameParts.length - 1];
@@ -614,7 +614,7 @@ export function validateStudentNickname(
         return {
           ok: false,
           value: null,
-          error: "Biệt danh không được mạo danh giáo viên hoặc Admin.",
+          error: "Biệt danh không được mạo danh giảng viên hoặc Admin.",
         };
       }
     }

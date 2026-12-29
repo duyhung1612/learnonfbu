@@ -852,7 +852,7 @@ export async function PATCH(
             ? `Ngày nhận: ${grantedAtText}. Thời hạn: ${durationText} (gói theo ngày không tặng kèm Xu).`
             : `Ngày nhận: ${grantedAtText}. Thời hạn: Vĩnh viễn.`,
         amountCoinsForStudent: bonusCoinsAwarded > 0 ? bonusCoinsAwarded : null,
-        titleForTeacher: `HS được tặng Premium: ${updated.fullName} (${updated.username})`,
+        titleForTeacher: `SV được tặng Premium: ${updated.fullName} (${updated.username})`,
         messageForTeacher:
           bonusCoinsAwarded > 0
             ? `Tài khoản ${updated.fullName} (${updated.username}) vừa nhận Premium Vĩnh viễn (+${formattedBonusCoins} Xu Chăm) từ ${grantedAtText}.`
@@ -891,7 +891,7 @@ export async function PATCH(
         typeForStudent: "ACCOUNT_LOCKED",
         titleForStudent: "Tài khoản của bạn đang bị khóa",
         messageForStudent: `Ngày khóa: ${lockedAtText}. Thời hạn: ${lockDurationText}. Lý do: ${effectiveLockReason}.`,
-        titleForTeacher: `HS bị khóa tài khoản: ${updated.fullName} (${updated.username})`,
+        titleForTeacher: `SV bị khóa tài khoản: ${updated.fullName} (${updated.username})`,
         messageForTeacher: `Tài khoản ${updated.fullName} (${updated.username}) bị khóa ngày ${lockedAtText} (${lockDurationText}). Lý do: ${effectiveLockReason}.`,
         actionUrlForStudent: "/login",
         actionUrlForTeacher: "/teacher/students",
@@ -922,7 +922,7 @@ export async function PATCH(
         typeForStudent: "ACCOUNT_UNLOCKED",
         titleForStudent: "Tài khoản đã được mở khóa",
         messageForStudent: `Quản trị viên đã mở khóa tài khoản của bạn lúc ${unlockedAtText}. Bạn có thể đăng nhập lại bình thường.`,
-        titleForTeacher: `HS được mở khóa: ${updated.fullName} (${updated.username})`,
+        titleForTeacher: `SV được mở khóa: ${updated.fullName} (${updated.username})`,
         messageForTeacher: `Tài khoản ${updated.fullName} (${updated.username}) đã được mở khóa lúc ${unlockedAtText}.`,
         actionUrlForStudent: "/student/classes",
         actionUrlForTeacher: "/teacher/students",
@@ -1016,7 +1016,7 @@ export async function PATCH(
       if (err.message.startsWith("CLASS_FULL:")) {
         const [, code, cap] = err.message.split(":");
         return NextResponse.json(
-          { error: `Lớp ${code} đã đạt sĩ số tối đa (${cap} học sinh).` },
+          { error: `Lớp ${code} đã đạt sĩ số tối đa (${cap} sinh viên).` },
           { status: 409 }
         );
       }
@@ -1082,7 +1082,7 @@ export async function DELETE(
     messageForStudent: `Ngày xóa: ${deletedAtText}. Tự xóa vĩnh viễn: ${purgeAtText}.${
       trashed.reason ? ` Lý do: ${trashed.reason}.` : ""
     } Bạn có thể liên hệ Admin khôi phục trong 30 ngày hoặc đăng ký lại bằng MSV cũ.`,
-    titleForTeacher: `HS bị xóa vào thùng rác: ${trashed.fullName} (${trashed.originalUsername})`,
+    titleForTeacher: `SV bị xóa vào thùng rác: ${trashed.fullName} (${trashed.originalUsername})`,
     messageForTeacher: `Tài khoản ${trashed.fullName} (${trashed.originalUsername}) đã chuyển vào thùng rác ngày ${deletedAtText}, tự xóa vĩnh viễn ngày ${purgeAtText}.${
       trashed.reason ? ` Lý do: ${trashed.reason}.` : ""
     }`,

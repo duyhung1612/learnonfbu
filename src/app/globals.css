@@ -1761,8 +1761,8 @@ body {
   }
 }
 
-/* Chống kéo chuột bôi đen / nhấn giữ chọn / copy nội dung với khách & học sinh
-   (Giáo viên / Admin có data-copy-role="staff" nên không bị chặn);
+/* Chống kéo chuột bôi đen / nhấn giữ chọn / copy nội dung với khách & sinh viên
+   (Giảng viên / Admin có data-copy-role="staff" nên không bị chặn);
    luôn cho phép gõ và chọn chữ bình thường trong ô nhập liệu / tự luận / tìm kiếm. */
 html[data-copy-role="restricted"] body.fbu-copy-locked,
 html[data-copy-role="restricted"] body.fbu-copy-locked *:not(input):not(textarea):not(select):not([contenteditable="true"]):not([contenteditable="true"] *) {

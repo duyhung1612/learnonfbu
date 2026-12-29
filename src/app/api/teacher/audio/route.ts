@@ -115,7 +115,7 @@ export async function DELETE(request: Request) {
     );
   }
 
-  // Cho phép giáo viên xóa file draft của chính mình; file đã gắn vào DB có thể cập nhật trong đề
+  // Cho phép giảng viên xóa file draft của chính mình; file đã gắn vào DB có thể cập nhật trong đề
   if (
     guard.user.role !== "ADMIN" &&
     !hasStorageObjectPrefix(key, "audio", `${guard.user.id}/`)

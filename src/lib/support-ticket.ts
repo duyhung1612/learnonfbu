@@ -19,7 +19,7 @@ const patchSupportSchema = z.object({
 });
 
 /**
- * Handler dùng chung để Admin hoặc Giáo viên phụ trách lớp cập nhật trạng thái tin nhắn CSKH.
+ * Handler dùng chung để Admin hoặc Giảng viên phụ trách lớp cập nhật trạng thái tin nhắn CSKH.
  */
 export async function handlePatchSupportTicket(
   request: Request,

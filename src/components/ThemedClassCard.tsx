@@ -969,7 +969,7 @@ export function ThemedClassCard({
               {typeof studentCount === "number" &&
                 typeof maxCapacity === "number" && (
                   <span
-                    title="Một học sinh có thể học nhiều lớp nên tổng sĩ số các lớp có thể lớn hơn tổng số học sinh."
+                    title="Một sinh viên có thể học nhiều lớp nên tổng sĩ số các lớp có thể lớn hơn tổng số sinh viên."
                     className="fbu-ct-muted text-xs font-medium opacity-80"
                   >
                     · {studentCount}/{maxCapacity}

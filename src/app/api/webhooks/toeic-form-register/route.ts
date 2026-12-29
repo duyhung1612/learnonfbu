@@ -329,7 +329,7 @@ export async function POST(request: Request) {
             toeicStatus: "NEEDS_SUPPORT",
             accountAction: "ACCOUNT_LOCKED",
             lastError:
-              "MSV trùng tài khoản Giáo viên/Admin trên hệ thống — cần Admin kiểm tra, không tự duyệt.",
+              "MSV trùng tài khoản Giảng viên/Admin trên hệ thống — cần Admin kiểm tra, không tự duyệt.",
             amountVnd: TOEIC_ORDER_AMOUNT_VND,
             orderStatus: MaterialOrderStatus.PENDING,
             approvalStatus: "PENDING",
@@ -341,7 +341,7 @@ export async function POST(request: Request) {
             orderCode: special.order.orderCode,
             toeicStatus: "NEEDS_SUPPORT",
             message:
-              "MSV trùng tài khoản quản trị/giáo viên. Đã lưu đơn để Admin kiểm tra.",
+              "MSV trùng tài khoản quản trị/giảng viên. Đã lưu đơn để Admin kiểm tra.",
           };
         }
 

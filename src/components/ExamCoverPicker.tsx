@@ -163,7 +163,7 @@ export function ExamCoverPicker({
         <div>
           <label className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
             <ImagePlus className="h-4 w-4 text-blue-600" />
-            <span>Ảnh bìa bài kiểm tra (hiển thị ở trang chủ, lớp &amp; bài kiểm tra học sinh)</span>
+            <span>Ảnh bìa bài kiểm tra (hiển thị ở trang chủ, lớp &amp; bài kiểm tra sinh viên)</span>
           </label>
           <p className="mt-0.5 text-[11px] text-slate-500">
             Chọn mẫu chủ đề có sẵn hoặc tải ảnh riêng từ máy (tự nén &amp; căn khung 2:1). Nếu để mặc định, hệ thống tự chọn ảnh theo nội dung bài.

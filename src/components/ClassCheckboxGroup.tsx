@@ -52,8 +52,8 @@ export function ClassCheckboxGroup(props: {
             const checked = props.selectedClassIds.includes(cls.id);
             const countText =
               cls.maxCapacity !== undefined
-                ? `${cls.studentCount}/${cls.maxCapacity} HS`
-                : `${cls.studentCount} HS`;
+                ? `${cls.studentCount}/${cls.maxCapacity} SV`
+                : `${cls.studentCount} SV`;
 
             return (
               <label

@@ -375,7 +375,7 @@ export default async function TeacherAttemptDetailPage({
             full.status === "AUTO_SUBMITTED"
               ? "Tự nộp do hết giờ"
               : full.status === "SUBMITTED"
-              ? "Học sinh bấm nộp"
+              ? "Sinh viên bấm nộp"
               : "Đang làm bài";
           return (
             <div
@@ -452,7 +452,7 @@ export default async function TeacherAttemptDetailPage({
               )}
 
               <p className="rounded-xl border border-amber-200/80 bg-white/80 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
-                Lưu ý bảo mật trình duyệt: web không biết học sinh chuyển sang
+                Lưu ý bảo mật trình duyệt: web không biết sinh viên chuyển sang
                 tab, ứng dụng hay trang web nào, và không ghi tên tab/trang khác.
                 Hệ thống chỉ ghi nhận thời điểm rời trang, thời điểm quay lại và
                 thời lượng rời trang.
@@ -719,7 +719,7 @@ export default async function TeacherAttemptDetailPage({
                             {pIdx + 1}. {p.left}
                           </div>
                           <div>
-                            HS chọn: <strong>{picked || "—"}</strong>
+                            SV chọn: <strong>{picked || "—"}</strong>
                           </div>
                           <div>
                             Đáp án đúng: <strong>{p.right}</strong>
@@ -753,7 +753,7 @@ export default async function TeacherAttemptDetailPage({
                   <div className="flex flex-wrap shrink-0 items-center gap-1.5">
                     {q.questionType === "LISTENING" && listenCount !== null && (
                       <span
-                        title="Số lần học sinh đã bật file nghe này"
+                        title="Số lần sinh viên đã bật file nghe này"
                         className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[11px] font-bold text-indigo-800"
                       >
                         {`🔊 Đã nghe: ${listenCount}/2 lượt`}
@@ -823,7 +823,7 @@ export default async function TeacherAttemptDetailPage({
                         </span>
                         {isPicked && (
                           <span className="ml-2 text-[11px] underline">
-                            (Học sinh chọn)
+                            (Sinh viên chọn)
                           </span>
                         )}
                         {c.isCorrect && (

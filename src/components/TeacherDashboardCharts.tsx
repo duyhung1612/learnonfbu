@@ -307,10 +307,10 @@ function ClassEnrollmentTooltip(props: {
         {item.code} - {item.name}
       </div>
       <div className="mt-1 font-semibold text-amber-700">
-        Vào lớp trong kỳ: {item.studentCount} học sinh
+        Vào lớp trong kỳ: {item.studentCount} sinh viên
       </div>
       <div className="text-slate-600">
-        Sĩ số hiện tại: {item.totalStudentCount} học sinh
+        Sĩ số hiện tại: {item.totalStudentCount} sinh viên
       </div>
       <div className="text-slate-600">Số bài kiểm tra: {item.examCount} bài</div>
     </div>
@@ -863,7 +863,7 @@ export function TeacherDashboardCharts({
     40
   );
 
-  // 6. Học sinh mới theo lớp
+  // 6. Sinh viên mới theo lớp
   const enrollment = enrollmentRange.data.classEnrollments;
   const classEnrollmentChartData = enrollment.items.map((item) => ({
     ...item,
@@ -1348,11 +1348,11 @@ export function TeacherDashboardCharts({
         </AnalyticsCard>
       </div>
 
-      {/* HÀNG 4: Học sinh mới theo lớp + Đơn mua học phần */}
+      {/* HÀNG 4: Sinh viên mới theo lớp + Đơn mua học phần */}
       <div className="grid gap-5 sm:gap-6 lg:grid-cols-2">
         <AnalyticsCard
-          title="Học sinh mới theo lớp"
-          metric={`${enrollment.totalNewStudents} học sinh mới`}
+          title="Sinh viên mới theo lớp"
+          metric={`${enrollment.totalNewStudents} sinh viên mới`}
           range={enrollmentRange}
           maxDateKey={effectiveTodayKey}
           delay={0.2}
@@ -1364,7 +1364,7 @@ export function TeacherDashboardCharts({
           ) : enrollment.items.length === 0 ? (
             <EmptyChartState
               icon={<GraduationCap className="h-8 w-8" />}
-              title="Chưa có học sinh mới"
+              title="Chưa có sinh viên mới"
             />
           ) : (
             <div className="w-full" style={{ height: `${classChartHeight}px` }}>

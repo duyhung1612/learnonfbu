@@ -63,7 +63,7 @@ export function TeacherUploadHub({
       validExamples: ["De-thi-TA1.docx", "Bo-cau-hoi.pdf"],
       blockedFormats:
         ".pptx, .xlsx, .csv — báo chuyển sang Bài giảng PowerPoint / Bài thực hành Excel.",
-      afterUpload: "Học sinh vào làm bài, web tự chấm điểm.",
+      afterUpload: "Sinh viên vào làm bài, web tự chấm điểm.",
       icon: <FileText className="h-5 w-5" />,
       activeCls:
         "border-blue-600 bg-blue-50/75 text-blue-950 ring-2 ring-blue-200 shadow-sm",
@@ -83,7 +83,7 @@ export function TeacherUploadHub({
       validExamples: ["Bai-giang-Chuong1.pptx"],
       blockedFormats: ".docx, .pdf, .xlsx, .csv, .ppt",
       afterUpload:
-        "Học sinh chỉ xem slide trên web, không làm bài, không tải xuống. GV đặt tên bài, chương/mục, thứ tự, mở/đóng, giới hạn số lần xem và thời lượng mỗi lần xem.",
+        "Sinh viên chỉ xem slide trên web, không làm bài, không tải xuống. GV đặt tên bài, chương/mục, thứ tự, mở/đóng, giới hạn số lần xem và thời lượng mỗi lần xem.",
       icon: <Presentation className="h-5 w-5" />,
       activeCls:
         "border-amber-500 bg-amber-50/80 text-amber-950 ring-2 ring-amber-200 shadow-sm",
@@ -103,7 +103,7 @@ export function TeacherUploadHub({
       validExamples: ["Thuc-hanh-VLOOKUP.xlsx"],
       blockedFormats: ".docx, .pdf, .pptx, .csv, .xls",
       afterUpload:
-        "Học sinh chỉ xem sheet trên web, không làm bài, không tải xuống. GV đặt tên bài, chương/mục, thứ tự, mở/đóng, giới hạn số lần xem và thời lượng mỗi lần xem.",
+        "Sinh viên chỉ xem sheet trên web, không làm bài, không tải xuống. GV đặt tên bài, chương/mục, thứ tự, mở/đóng, giới hạn số lần xem và thời lượng mỗi lần xem.",
       icon: <FileSpreadsheet className="h-5 w-5" />,
       activeCls:
         "border-emerald-600 bg-emerald-50/75 text-emerald-950 ring-2 ring-emerald-200 shadow-sm",

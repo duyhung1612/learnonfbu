@@ -58,7 +58,7 @@ const createExamSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message:
-          "Vui lòng chọn ít nhất 1 lớp hoặc học sinh được giao bài (áp dụng cho cả bản nháp và xuất bản).",
+          "Vui lòng chọn ít nhất 1 lớp hoặc sinh viên được giao bài (áp dụng cho cả bản nháp và xuất bản).",
       });
     }
   });
@@ -141,7 +141,7 @@ export async function POST(request: Request) {
       if (todayCount >= settings.freeTeacherMaxUploadsPerDay) {
         return NextResponse.json(
           {
-            error: `Chế độ Premium đang bật: tài khoản giáo viên miễn phí chỉ được tạo tối đa ${settings.freeTeacherMaxUploadsPerDay} bài kiểm tra mỗi ngày.`,
+            error: `Chế độ Premium đang bật: tài khoản giảng viên miễn phí chỉ được tạo tối đa ${settings.freeTeacherMaxUploadsPerDay} bài kiểm tra mỗi ngày.`,
           },
           { status: 403 }
         );
@@ -301,7 +301,7 @@ export async function POST(request: Request) {
     }
 
     const exam = await prisma.$transaction(async (tx) => {
-      // Chống xuất bản trùng khi giáo viên tiếp tục từ bản nháp Upload đề
+      // Chống xuất bản trùng khi giảng viên tiếp tục từ bản nháp Upload đề
       if (d.uploadDraftId) {
         const lockedDrafts = await tx.$queryRaw<
           Array<{ id: string; teacherId: string; publishedExamId: string | null }>

@@ -475,7 +475,7 @@ async function repairBatchWithGemini(params: {
     const meta = byOrder.get(orderIdx);
     if (!meta) continue;
 
-    // Ép giữ đúng questionType mà giáo viên đã duyệt
+    // Ép giữ đúng questionType mà giảng viên đã duyệt
     const forcedObj = {
       ...obj,
       questionType: meta.targetType,
@@ -786,7 +786,7 @@ async function reconstructQuestionsFromRawLines(params: {
         chosen = geminiFull;
         usedGemini = true;
         warnings.push(
-          `AI Gemini đã đọc lại toàn bộ nội dung file gốc và tự tìm, ghép lại từng câu hỏi (${geminiFull.length} câu). Giáo viên vui lòng kiểm tra lại các câu có gắn nhãn "Cần xem kỹ".`
+          `AI Gemini đã đọc lại toàn bộ nội dung file gốc và tự tìm, ghép lại từng câu hỏi (${geminiFull.length} câu). Giảng viên vui lòng kiểm tra lại các câu có gắn nhãn "Cần xem kỹ".`
         );
       }
     }
@@ -837,7 +837,7 @@ export async function normalizeClassifiedQuestions(params: {
     }
   }
 
-  // Kiểm tra xem giáo viên có đồng loạt gán toàn bộ file về 1 loại duy nhất ở Bước 2 không
+  // Kiểm tra xem giảng viên có đồng loạt gán toàn bộ file về 1 loại duy nhất ở Bước 2 không
   const distinctInputCategories = Array.from(
     new Set(params.items.map((it) => it.importCategory))
   );
@@ -1006,7 +1006,7 @@ export async function normalizeClassifiedQuestions(params: {
       const optLabel =
         IMPORT_CATEGORY_OPTIONS.find((o) => o.value === item.importCategory)
           ?.label || item.importCategory;
-      changes.push(`Chuyển phân loại theo giáo viên duyệt → ${optLabel}`);
+      changes.push(`Chuyển phân loại theo giảng viên duyệt → ${optLabel}`);
     }
 
     // Đối chiếu lại bảng đáp án cuối file theo phân loại mới
@@ -1230,7 +1230,7 @@ export async function normalizeClassifiedQuestions(params: {
   ).filter((c) => c.total > 0);
 
   const checksSummary: string[] = [
-    `Đã kiểm tra cấu trúc dữ liệu chuẩn web cho ${totalCount} câu theo từng phần giáo viên đã duyệt.`,
+    `Đã kiểm tra cấu trúc dữ liệu chuẩn web cho ${totalCount} câu theo từng phần giảng viên đã duyệt.`,
     ...categories.map(
       (c) =>
         `${c.label}: ${c.valid}/${c.total} câu đạt chuẩn dữ liệu${
@@ -1251,7 +1251,7 @@ export async function normalizeClassifiedQuestions(params: {
   }
   if (uncertainCount > 0) {
     checksSummary.push(
-      `Có ${uncertainCount} câu hệ thống/AI tự suy luận sửa hoặc thiếu đáp án được đánh dấu "Cần giáo viên xem kỹ" — vui lòng rà soát trước khi xuất bản.`
+      `Có ${uncertainCount} câu hệ thống/AI tự suy luận sửa hoặc thiếu đáp án được đánh dấu "Cần giảng viên xem kỹ" — vui lòng rà soát trước khi xuất bản.`
     );
   }
 
@@ -1269,7 +1269,7 @@ export async function normalizeClassifiedQuestions(params: {
     summary:
       errorCount === 0
         ? `AI & Web đã chuẩn hóa và kiểm tra xong ${totalCount}/${totalCount} câu hỏi đạt chuẩn dữ liệu để import vào bài kiểm tra.`
-        : `AI & Web đã xử lý ${totalCount} câu: ${validCount} câu đạt chuẩn web, còn ${errorCount} câu thiếu dữ liệu hoặc chưa đúng định dạng cần giáo viên bổ sung.`,
+        : `AI & Web đã xử lý ${totalCount} câu: ${validCount} câu đạt chuẩn web, còn ${errorCount} câu thiếu dữ liệu hoặc chưa đúng định dạng cần giảng viên bổ sung.`,
     originalStrictCount: params.items.length,
     normalizedCount: totalCount,
     validCount,

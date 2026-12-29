@@ -376,7 +376,7 @@ export function RegisterForm({
       setConfirmPassword("");
       setTurnstileReset((k) => k + 1);
       showToast(
-        "Đăng ký tài khoản thành công! Yêu cầu của bạn đang chờ Admin/giáo viên duyệt.",
+        "Đăng ký tài khoản thành công! Yêu cầu của bạn đang chờ Admin/giảng viên duyệt.",
         "ok",
         "Đăng ký thành công",
         { important: true }
@@ -463,7 +463,7 @@ export function RegisterForm({
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
               <span>
                 <strong>Lưu ý quan trọng:</strong> Đăng ký <strong>trực tiếp trên web</strong> (và mọi yêu cầu vào lớp trên web, <strong>kể cả lớp miễn phí</strong>) đều ở trạng thái{" "}
-                <strong>Đang chờ Admin/giáo viên duyệt</strong> — được duyệt xong bạn mới vào lớp và làm bài được. (Sinh viên đăng ký qua Google Form hợp lệ sẽ được tự duyệt và nhận Gmail vào học ngay.) Cần hỗ trợ nhắn Zalo:{" "}
+                <strong>Đang chờ Admin/giảng viên duyệt</strong> — được duyệt xong bạn mới vào lớp và làm bài được. (Sinh viên đăng ký qua Google Form hợp lệ sẽ được tự duyệt và nhận Gmail vào học ngay.) Cần hỗ trợ nhắn Zalo:{" "}
                 <a
                   href={zaloSupport.zaloHref}
                   target="_blank"
@@ -663,7 +663,7 @@ export function RegisterForm({
                         side="left"
                         htmlFor="reg-classId"
                         label="Lớp học phần *"
-                        hint="Chọn đúng lớp bạn muốn đăng ký theo học. Các lớp có phí sẽ ghi rõ mức giá ngay cạnh tên lớp; mọi yêu cầu đăng ký qua web đều cần Admin hoặc giáo viên duyệt."
+                        hint="Chọn đúng lớp bạn muốn đăng ký theo học. Các lớp có phí sẽ ghi rõ mức giá ngay cạnh tên lớp; mọi yêu cầu đăng ký qua web đều cần Admin hoặc giảng viên duyệt."
                         activeHintKey={activeHintKey}
                         onOpenHint={openFieldHint}
                         onCloseHint={closeFieldHint}
@@ -1084,7 +1084,7 @@ export function RegisterForm({
                   {selectedClassIsPaid
                     ? ` (lớp có phí ${Math.round(selectedClass.materialPrice!).toLocaleString("vi-VN")}đ)`
                     : " (miễn phí)"}
-                  . Yêu cầu vào lớp trực tiếp trên web cần Admin hoặc giáo viên duyệt.
+                  . Yêu cầu vào lớp trực tiếp trên web cần Admin hoặc giảng viên duyệt.
                 </>
               ) : (
                 <>

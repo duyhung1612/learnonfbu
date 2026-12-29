@@ -418,7 +418,7 @@ export function canRevealFullResult(params: {
 /**
  * Chuẩn hóa thời gian làm từng câu sao cho tổng thời gian tất cả các câu
  * khớp chính xác với tổng thời gian làm bài (durationSeconds) mà vẫn giữ đúng
- * tỷ lệ thời gian thực tế học sinh đã dành cho từng câu.
+ * tỷ lệ thời gian thực tế sinh viên đã dành cho từng câu.
  */
 export function reconcileQuestionTimings(
   questionIds: string[],

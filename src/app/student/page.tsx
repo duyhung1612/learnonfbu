@@ -258,7 +258,7 @@ export default async function StudentHomePage({
                           >
                             {isRejected
                               ? "Yêu cầu chưa được duyệt"
-                              : "Đang chờ Admin/giáo viên duyệt"}
+                              : "Đang chờ Admin/giảng viên duyệt"}
                           </span>
                         </div>
                         {isRejected ? (
@@ -285,8 +285,8 @@ export default async function StudentHomePage({
                         ) : (
                           <p className="text-[11px] leading-relaxed">
                             {req.hasPaidOrder
-                              ? "Đã ghi nhận thanh toán — chờ Admin/giáo viên duyệt mở lớp."
-                              : "Chưa mở quyền làm bài cho đến khi Admin hoặc giáo viên lớp duyệt."}
+                              ? "Đã ghi nhận thanh toán — chờ Admin/giảng viên duyệt mở lớp."
+                              : "Chưa mở quyền làm bài cho đến khi Admin hoặc giảng viên lớp duyệt."}
                           </p>
                         )}
                       </div>

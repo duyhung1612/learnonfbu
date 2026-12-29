@@ -158,7 +158,7 @@ export function StudentClassmatesProgress({
         </div>
       )}
 
-      {/* Kết quả của riêng học sinh hiện tại */}
+      {/* Kết quả của riêng sinh viên hiện tại */}
       {selfRow && (
         <div
           data-testid="exam-self-progress-card"

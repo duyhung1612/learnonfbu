@@ -567,7 +567,7 @@ export function TeacherExamEditClient({
               disabled={!canEdit}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Mô tả ngắn cho học sinh…"
+              placeholder="Mô tả ngắn cho sinh viên…"
               className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-blue-600"
             />
           </div>
@@ -648,7 +648,7 @@ export function TeacherExamEditClient({
               value={status}
               onChange={setStatus}
               options={[
-                { value: "DRAFT", label: "Nháp (học sinh chưa thấy)" },
+                { value: "DRAFT", label: "Nháp (sinh viên chưa thấy)" },
                 { value: "PUBLISHED", label: "Đã xuất bản (đang mở)" },
                 { value: "CLOSED", label: "Đã đóng" },
               ]}

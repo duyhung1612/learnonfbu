@@ -187,7 +187,7 @@ export async function PATCH(
     return NextResponse.json(
       {
         error:
-          "Bài kiểm tra đã có học sinh làm bài, không thể thay đổi danh sách câu hỏi hoặc thang điểm phần để tránh sai lệch kết quả cũ. Bạn vẫn có thể sửa thông tin cơ bản hoặc nhân bản bài mới.",
+          "Bài kiểm tra đã có sinh viên làm bài, không thể thay đổi danh sách câu hỏi hoặc thang điểm phần để tránh sai lệch kết quả cũ. Bạn vẫn có thể sửa thông tin cơ bản hoặc nhân bản bài mới.",
       },
       { status: 400 }
     );
@@ -240,7 +240,7 @@ export async function PATCH(
     return NextResponse.json(
       {
         error:
-          "Bài kiểm tra (kể cả bản nháp) cần giao cho ít nhất 1 lớp hoặc học sinh.",
+          "Bài kiểm tra (kể cả bản nháp) cần giao cho ít nhất 1 lớp hoặc sinh viên.",
       },
       { status: 400 }
     );
@@ -735,7 +735,7 @@ export async function DELETE(
     );
   }
 
-  // Xóa mềm: đưa vào thùng rác 30 ngày. Ẩn khỏi học sinh ngay nhưng giữ nguyên điểm và lượt làm bài cũ tới khi xóa vĩnh viễn.
+  // Xóa mềm: đưa vào thùng rác 30 ngày. Ẩn khỏi sinh viên ngay nhưng giữ nguyên điểm và lượt làm bài cũ tới khi xóa vĩnh viễn.
   const now = new Date();
   await prisma.exam.update({
     where: { id },

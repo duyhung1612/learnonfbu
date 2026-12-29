@@ -960,7 +960,7 @@ export async function fulfillToeicOrderTransaction(params: {
           if (existingUser.role !== Role.STUDENT) {
             return markNeedsSupport(
               "ACCOUNT_LOCKED",
-              "Đã xác nhận thanh toán nhưng MSV trùng tài khoản Giáo viên/Admin — cần Admin xử lý thủ công."
+              "Đã xác nhận thanh toán nhưng MSV trùng tài khoản Giảng viên/Admin — cần Admin xử lý thủ công."
             );
           }
 

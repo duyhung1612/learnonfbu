@@ -43,13 +43,13 @@ const MODE_COPY: Record<
 };
 
 /**
- * Lá chắn quyền riêng tư màn hình cho học sinh (máy tính & điện thoại):
+ * Lá chắn quyền riêng tư màn hình cho sinh viên (máy tính & điện thoại):
  * - Gắn sẵn lớp phủ che kín trong DOM, bật/tắt tức thì bằng CSS class `body.fbu-screen-shield-active`
  *   (không chờ React re-render) để kịp che ngay trong khung hình kế tiếp (<1ms).
  * - Kích hoạt trước khi OS chụp hình khi nhấn phím Windows/Meta (trên Windows/Linux trước khi ấn đủ Win+Shift+S,
  *   Win+G, Win+Alt+R, Win+PrtScn), Cmd+Shift (trên Mac trước khi ấn 3/4/5/S), Ctrl+Shift+S, PrintScreen,
  *   cùng các sự kiện blur / visibilitychange / pagehide / pageshow(bfcache).
- * - Không thêm API lặp, không tắt animation/pet, không chặn gõ tự luận, không gắn lên trang Giáo viên/Admin.
+ * - Không thêm API lặp, không tắt animation/pet, không chặn gõ tự luận, không gắn lên trang Giảng viên/Admin.
  */
 export function MobileScreenPrivacyGuard({ mode }: { mode: ShieldMode }) {
   const [reason, setReason] = useState<ShieldReason>(null);

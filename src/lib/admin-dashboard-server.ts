@@ -22,7 +22,7 @@ export async function loadAdminDashboardRangeData(params: {
     premiumStudentCount,
     supportStatusGroups,
   ] = await Promise.all([
-    // Tái sử dụng toàn bộ truy vấn gộp SQL đã tối ưu (Lượt nộp, Top đề/lớp, Phổ điểm, Khung giờ, Học sinh mới theo lớp, Đơn mua, Cơ cấu bài KT, Góp ý)
+    // Tái sử dụng toàn bộ truy vấn gộp SQL đã tối ưu (Lượt nộp, Top đề/lớp, Phổ điểm, Khung giờ, Sinh viên mới theo lớp, Đơn mua, Cơ cấu bài KT, Góp ý)
     loadTeacherDashboardRangeData({
       userId,
       isAdmin: true,
@@ -30,7 +30,7 @@ export async function loadAdminDashboardRangeData(params: {
       toKey,
     }),
 
-    // Học sinh đăng ký mới theo ngày trong khoảng ngày
+    // Sinh viên đăng ký mới theo ngày trong khoảng ngày
     prisma.$queryRaw<Array<{ dateKey: string; cnt: number }>>(Prisma.sql`
       SELECT
         TO_CHAR(u."createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD') AS "dateKey",
@@ -55,7 +55,7 @@ export async function loadAdminDashboardRangeData(params: {
       _count: { _all: true },
     }),
 
-    // Số học sinh Premium đang hoạt động trong khoảng ngày
+    // Số sinh viên Premium đang hoạt động trong khoảng ngày
     prisma.user.count({
       where: {
         role: "STUDENT",

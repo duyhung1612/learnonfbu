@@ -22,7 +22,7 @@ function extractReferencedDraftFolders(
 }
 
 /**
- * Dọn dẹp các file đề nháp (draft-*) mồ côi do giáo viên upload giữa chừng rồi bỏ wizard,
+ * Dọn dẹp các file đề nháp (draft-*) mồ côi do giảng viên upload giữa chừng rồi bỏ wizard,
  * chỉ xóa file đã tồn tại lâu hơn maxAgeMs VÀ không còn được bài kiểm tra nào tham chiếu.
  * Truy vấn danh sách thư mục đã gắn với đề thi trước để bỏ qua, tránh gọi Storage.list() lặp N+1 lần.
  */
@@ -79,7 +79,7 @@ let lastDraftSweepAtMs = 0;
 
 /**
  * Bản có chống gọi dồn (mỗi isolate tối đa 1 lần / 30 phút) để dùng trong after() của route upload,
- * tránh lặp N+1 lời gọi Storage.list() khi giáo viên tải nhiều đề liên tiếp.
+ * tránh lặp N+1 lời gọi Storage.list() khi giảng viên tải nhiều đề liên tiếp.
  */
 export async function sweepExpiredDraftFilesThrottled(
   maxAgeMs = 24 * 60 * 60 * 1000

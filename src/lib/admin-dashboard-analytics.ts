@@ -208,7 +208,7 @@ export function buildTopClassItems(
       code: cleanCode,
       attemptCount: Number(r.attemptCount) || 0,
       submittedCount: Number(r.submittedCount) || 0,
-      secondaryLabel: `${Number(r.studentCount) || 0} học sinh hoạt động`,
+      secondaryLabel: `${Number(r.studentCount) || 0} sinh viên hoạt động`,
       href: `/teacher/classes/summary?classId=${r.id}`,
     };
   });

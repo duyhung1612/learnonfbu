@@ -1109,7 +1109,7 @@ export function StudentExamRunner({
 
     if ((initialAttempt.exam.antiCheatMode || "WARN_ONLY") !== "OFF") {
       setAntiCheatWarning(
-        `Đã ghi nhận chuyển tab / rời trang (${durationSeconds}s) gửi kèm cho giáo viên. Bạn vẫn có thể tiếp tục làm bài bình thường.`
+        `Đã ghi nhận chuyển tab / rời trang (${durationSeconds}s) gửi kèm cho giảng viên. Bạn vẫn có thể tiếp tục làm bài bình thường.`
       );
     }
   }, [getServerNowMs, initialAttempt.exam.antiCheatMode, persistPendingTabEvents]);
@@ -1150,7 +1150,7 @@ export function StudentExamRunner({
       }
       if ((initialAttempt.exam.antiCheatMode || "WARN_ONLY") !== "OFF") {
         setAntiCheatWarning(
-          `Đã ghi nhận thao tác "${reason}" gửi kèm cho giáo viên.`
+          `Đã ghi nhận thao tác "${reason}" gửi kèm cho giảng viên.`
         );
       }
     },
@@ -3775,7 +3775,7 @@ export function StudentExamRunner({
       );
       const data = await res.json().catch(() => ({}));
       if (res.status === 403) {
-        // Premium hết hạn hoặc giáo viên vừa tắt quyền tráo giữa giờ: giữ nguyên bài làm & đáp án đã chọn!
+        // Premium hết hạn hoặc giảng viên vừa tắt quyền tráo giữa giờ: giữ nguyên bài làm & đáp án đã chọn!
         setPremiumShuffleEnabled(false);
         const msg =
           data?.error ||
@@ -4254,8 +4254,8 @@ export function StudentExamRunner({
               )}
               <p className="mt-1.5 text-[11px] text-slate-500">
                 {q.essaySubtype === "SENTENCE_REWRITE"
-                  ? "Tự động lưu · Giáo viên sẽ kiểm tra và chốt điểm Tự luận."
-                  : "Hệ thống tự động lưu khi bạn gõ. Giáo viên sẽ kiểm tra và chốt điểm Tự luận sau khi nộp bài."}
+                  ? "Tự động lưu · Giảng viên sẽ kiểm tra và chốt điểm Tự luận."
+                  : "Hệ thống tự động lưu khi bạn gõ. Giảng viên sẽ kiểm tra và chốt điểm Tự luận sau khi nộp bài."}
               </p>
             </div>
           </div>

@@ -284,7 +284,7 @@ function validateClassFormFields(
       options?.minCapacity !== undefined &&
       parsedCap < options.minCapacity
     ) {
-      errors.maxCapacity = `Sĩ số tối đa không được nhỏ hơn số học sinh hiện tại (${options.minCapacity})`;
+      errors.maxCapacity = `Sĩ số tối đa không được nhỏ hơn số sinh viên hiện tại (${options.minCapacity})`;
     }
   }
 
@@ -509,7 +509,7 @@ export function TeacherClassesClient(props: {
   const rejectOrderModalRef = useRef<HTMLDivElement | null>(null);
   const manageClassModalRef = useRef<HTMLDivElement | null>(null);
 
-  // Quản lý học sinh & bài giao trong lớp (mở bằng modal theo classId)
+  // Quản lý sinh viên & bài giao trong lớp (mở bằng modal theo classId)
   const [managingClassId, setManagingClassId] = useState<string | null>(
     initialTargetClass?.id ?? null
   );
@@ -919,7 +919,7 @@ export function TeacherClassesClient(props: {
   function handleRequestDelete(cls: CourseClassItem) {
     setBanner(null);
     if (cls.students.length > 0) {
-      const errText = `Lớp ${cls.code} hiện còn ${cls.students.length} học sinh. Vui lòng chuyển hết học sinh sang lớp khác trước khi xóa lớp.`;
+      const errText = `Lớp ${cls.code} hiện còn ${cls.students.length} sinh viên. Vui lòng chuyển hết sinh viên sang lớp khác trước khi xóa lớp.`;
       setBanner({ type: "err", text: errText });
       showToast(errText, "err");
       return;
@@ -1004,7 +1004,7 @@ export function TeacherClassesClient(props: {
       );
       const data = await res.json();
       if (!res.ok) {
-        setModalErr(data.error || "Không thể thêm học sinh vào lớp.");
+        setModalErr(data.error || "Không thể thêm sinh viên vào lớp.");
         return;
       }
 
@@ -1046,7 +1046,7 @@ export function TeacherClassesClient(props: {
       );
       const data = await res.json();
       if (!res.ok) {
-        setModalErr(data.error || "Không thể xóa học sinh khỏi lớp.");
+        setModalErr(data.error || "Không thể xóa sinh viên khỏi lớp.");
         return;
       }
 
@@ -1097,7 +1097,7 @@ export function TeacherClassesClient(props: {
       );
       const data = await res.json();
       if (!res.ok) {
-        setModalErr(data.error || "Không thể chuyển lớp cho học sinh.");
+        setModalErr(data.error || "Không thể chuyển lớp cho sinh viên.");
         return;
       }
 
@@ -1159,7 +1159,7 @@ export function TeacherClassesClient(props: {
       const data = await res.json();
       if (!res.ok) {
         const errText =
-          data.error || "Không thể cập nhật trạng thái duyệt học sinh.";
+          data.error || "Không thể cập nhật trạng thái duyệt sinh viên.";
         setModalErr(errText);
         showToast(errText, "err");
         return;
@@ -1191,7 +1191,7 @@ export function TeacherClassesClient(props: {
       const okMsg =
         data.message ||
         (updatedStatus === "ACTIVE"
-          ? `Đã duyệt học sinh ${student.fullName}.`
+          ? `Đã duyệt sinh viên ${student.fullName}.`
           : `Đã chuyển ${student.fullName} về trạng thái chờ duyệt.`);
       setBanner({ type: "ok", text: okMsg });
       showToast(okMsg, "ok");
@@ -1318,7 +1318,7 @@ export function TeacherClassesClient(props: {
           ),
         }))
       );
-      const okMsg = `Đã xuất bản "${exam.title}" thành bài làm cho học sinh!`;
+      const okMsg = `Đã xuất bản "${exam.title}" thành bài làm cho sinh viên!`;
       setBanner({ type: "ok", text: okMsg });
       showToast(okMsg, "ok");
       router.refresh();
@@ -1441,7 +1441,7 @@ export function TeacherClassesClient(props: {
     if (!canManage(cls)) continue;
     for (const order of cls.materialOrders ?? []) {
       // Loại bỏ hoàn toàn đơn miễn phí tự bấm qua web đã hủy/từ chối khỏi danh sách mới nhất
-      // (riêng đơn vừa bấm Từ chối ngay trong phiên này giữ hiển thị nhãn Đã từ chối để giáo viên thấy kết quả)
+      // (riêng đơn vừa bấm Từ chối ngay trong phiên này giữ hiển thị nhãn Đã từ chối để giảng viên thấy kết quả)
       if (
         (order.amountVnd ?? 0) === 0 &&
         (order.status === "CANCELLED" || order.approvalStatus === "REJECTED") &&
@@ -1767,7 +1767,7 @@ export function TeacherClassesClient(props: {
                         </div>
                       </div>
 
-                      {/* Col 2: Học sinh */}
+                      {/* Col 2: Sinh viên */}
                       <div className="min-w-0 space-y-1">
                         <div
                           className="flex items-center gap-1.5 min-w-0"
@@ -2214,7 +2214,7 @@ export function TeacherClassesClient(props: {
             href="/teacher/students"
             className="group inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:underline"
           >
-            <span>Xem danh sách học sinh theo lớp</span>
+            <span>Xem danh sách sinh viên theo lớp</span>
             <span
               aria-hidden="true"
               className="inline-block transition-transform duration-150 group-hover:translate-x-1"
@@ -2458,7 +2458,7 @@ export function TeacherClassesClient(props: {
                         className="inline-flex flex-1 min-w-[96px] items-center justify-center gap-1 rounded-lg bg-blue-50 px-2.5 py-2 text-[11px] font-semibold text-blue-700 hover:bg-blue-100"
                       >
                         <Users className="h-3.5 w-3.5 shrink-0" />
-                        <span>Học sinh</span>
+                        <span>Sinh viên</span>
                       </button>
                       <button
                         type="button"
@@ -2695,7 +2695,7 @@ export function TeacherClassesClient(props: {
                                 className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 transition-all duration-150 hover:bg-blue-100 hover:brightness-105 active:scale-[0.97]"
                               >
                                 <Users className="h-3.5 w-3.5" />
-                                <span>Học sinh</span>
+                                <span>Sinh viên</span>
                               </button>
                               <button
                                 type="button"
@@ -2849,7 +2849,7 @@ export function TeacherClassesClient(props: {
                     </motion.div>
                     <SlideErrorText message={editErrors.maxCapacity} />
                     <p className="mt-1 text-[11px] text-slate-500">
-                      Hiện có: {editingClass.students.length} học sinh
+                      Hiện có: {editingClass.students.length} sinh viên
                     </p>
                   </div>
 
@@ -3032,7 +3032,7 @@ export function TeacherClassesClient(props: {
                       {modalSectionMode === "exams"
                         ? `Quản lý bài giao lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`
                         : modalSectionMode === "students"
-                        ? `Học sinh lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`
+                        ? `Sinh viên lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`
                         : modalSectionMode === "materials"
                         ? `Tài liệu & Yêu cầu mua lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`
                         : `Lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`}
@@ -3251,12 +3251,12 @@ export function TeacherClassesClient(props: {
                       </div>
                     )}
 
-                    {/* Thêm học sinh vào lớp */}
+                    {/* Thêm sinh viên vào lớp */}
                     <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
                           <UserPlus className="h-4 w-4 text-blue-700" />
-                          Thêm học sinh vào lớp {managingClass.code}
+                          Thêm sinh viên vào lớp {managingClass.code}
                         </span>
                         {managingClass.students.length >=
                           managingClass.maxCapacity && (
@@ -3280,14 +3280,14 @@ export function TeacherClassesClient(props: {
 
                         <div className="sm:col-span-4">
                           <AnimatedSelect
-                            ariaLabel="Chọn học sinh cần thêm"
+                            ariaLabel="Chọn sinh viên cần thêm"
                             size="sm"
                             value={selectedStudentIdToAdd}
                             onChange={setSelectedStudentIdToAdd}
                             options={[
                               {
                                 value: "",
-                                label: `-- Chọn học sinh cần thêm (${candidateStudents.length} phù hợp) --`,
+                                label: `-- Chọn sinh viên cần thêm (${candidateStudents.length} phù hợp) --`,
                               },
                               ...candidateStudents.map((st) => {
                                 const curClasses =
@@ -3339,14 +3339,14 @@ export function TeacherClassesClient(props: {
                       </div>
                     </div>
 
-                    {/* Danh sách học sinh hiện có trong lớp */}
+                    {/* Danh sách sinh viên hiện có trong lớp */}
                     <div className="max-h-[340px] overflow-x-auto overflow-y-auto rounded-xl border border-slate-200 fbu-palette-scroll">
                       <table className="w-full text-left text-sm">
                         <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-xs uppercase text-slate-500">
                           <tr>
                             <th
                               className="px-3 py-2.5 whitespace-nowrap"
-                              title="STT do học sinh tự khai khi đăng ký (giữ nguyên số gốc, không tự đổi số)"
+                              title="STT do sinh viên tự khai khi đăng ký (giữ nguyên số gốc, không tự đổi số)"
                             >
                               STT tự khai
                             </th>
@@ -3365,8 +3365,8 @@ export function TeacherClassesClient(props: {
                                 className="px-4 py-6 text-center text-xs text-slate-500"
                               >
                                 {managingClass.students.length === 0
-                                  ? "Lớp học phần này chưa có học sinh nào."
-                                  : "Không có học sinh nào trong lớp khớp từ khóa tìm kiếm."}
+                                  ? "Lớp học phần này chưa có sinh viên nào."
+                                  : "Không có sinh viên nào trong lớp khớp từ khóa tìm kiếm."}
                               </td>
                             </tr>
                           ) : (
@@ -3821,7 +3821,7 @@ export function TeacherClassesClient(props: {
                                         e.stopPropagation();
                                         setConfirmPublishExam(ex);
                                       }}
-                                      title="Chuyển bài nháp thành bài làm cho học sinh"
+                                      title="Chuyển bài nháp thành bài làm cho sinh viên"
                                       data-testid={`class-publish-draft-${ex.shareCode}`}
                                       className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-emerald-700"
                                     >
@@ -3935,7 +3935,7 @@ export function TeacherClassesClient(props: {
                         <span>
                           Chuyển bài nháp{" "}
                           <strong>{confirmPublishExam.title}</strong> (
-                          {confirmPublishExam.questionCount} câu) thành bài làm cho học sinh trong lớp{" "}
+                          {confirmPublishExam.questionCount} câu) thành bài làm cho sinh viên trong lớp{" "}
                           <strong>{managingClass.code}</strong> ngay?
                         </span>
                         <div className="flex items-center gap-2">
@@ -3967,7 +3967,7 @@ export function TeacherClassesClient(props: {
                         <span>
                           Bạn muốn gỡ bài{" "}
                           <strong>{confirmRemoveExam.title}</strong> khỏi danh sách bài giao của lớp{" "}
-                          <strong>{managingClass.code}</strong>? (Các lượt làm bài trước đó của học sinh vẫn được giữ nguyên).
+                          <strong>{managingClass.code}</strong>? (Các lượt làm bài trước đó của sinh viên vẫn được giữ nguyên).
                         </span>
                         <div className="flex items-center gap-2">
                           <button

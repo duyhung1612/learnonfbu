@@ -53,7 +53,7 @@ export async function POST(request: Request) {
       if (todayCount >= settings.freeTeacherMaxUploadsPerDay) {
         return NextResponse.json(
           {
-            error: `Chế độ Premium đang bật: tài khoản giáo viên miễn phí chỉ được tạo tối đa ${settings.freeTeacherMaxUploadsPerDay} bài kiểm tra mỗi ngày.`,
+            error: `Chế độ Premium đang bật: tài khoản giảng viên miễn phí chỉ được tạo tối đa ${settings.freeTeacherMaxUploadsPerDay} bài kiểm tra mỗi ngày.`,
           },
           { status: 403 }
         );
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
     if (ext === "pptx" || ext === "ppt") {
       return NextResponse.json(
         {
-          error: `File PowerPoint (.${ext}) không dùng cho Bộ câu hỏi Word/PDF. Vui lòng chuyển sang mục "Bài giảng PowerPoint" (cho học sinh xem slide).`,
+          error: `File PowerPoint (.${ext}) không dùng cho Bộ câu hỏi Word/PDF. Vui lòng chuyển sang mục "Bài giảng PowerPoint" (cho sinh viên xem slide).`,
         },
         { status: 400 }
       );
@@ -98,7 +98,7 @@ export async function POST(request: Request) {
     if (ext === "xlsx" || ext === "xls") {
       return NextResponse.json(
         {
-          error: `File Excel (.${ext}) không dùng cho Bộ câu hỏi Word/PDF. Vui lòng chuyển sang mục "Bài thực hành Excel" (cho học sinh xem bảng tính).`,
+          error: `File Excel (.${ext}) không dùng cho Bộ câu hỏi Word/PDF. Vui lòng chuyển sang mục "Bài thực hành Excel" (cho sinh viên xem bảng tính).`,
         },
         { status: 400 }
       );

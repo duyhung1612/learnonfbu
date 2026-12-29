@@ -1,5 +1,5 @@
 /**
- * Giữ nguyên thứ tự danh sách học sinh và giữ nguyên chính xác `studentOrder`
+ * Giữ nguyên thứ tự danh sách sinh viên và giữ nguyên chính xác `studentOrder`
  * mà người dùng đã nhập (không tự sắp xếp lại theo STT, không xóa trùng,
  * không ghi đè thành 1..N).
  */

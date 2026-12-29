@@ -80,7 +80,7 @@ async function verifyQuestionMediaPartition(params: {
 
 /**
  * Xác thực mọi khóa tệp đính kèm đề thi (tệp nguồn, audio, ảnh) đều hợp lệ,
- * không vượt phân vùng lưu trữ (cấm tham chiếu order-bills) và thuộc quyền sở hữu của giáo viên.
+ * không vượt phân vùng lưu trữ (cấm tham chiếu order-bills) và thuộc quyền sở hữu của giảng viên.
  */
 export async function verifyTeacherExamAssetKeys(params: {
   userId: string;

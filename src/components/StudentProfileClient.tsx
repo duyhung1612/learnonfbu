@@ -2117,7 +2117,7 @@ export function StudentProfileClient(props: ProfileProps) {
                 });
                 return (
                   <p className="text-[11px] leading-relaxed text-slate-500">
-                    Hiển thị trên Bảng Phong Thần, hồ sơ và khung nhân vật (nếu bạn ẩn tên trên Bảng Phong Thần thì cả họ tên lẫn biệt danh đều không hiện công khai). Không chứa SĐT, Gmail, link, từ tục hoặc tên giáo viên/Admin.{" "}
+                    Hiển thị trên Bảng Phong Thần, hồ sơ và khung nhân vật (nếu bạn ẩn tên trên Bảng Phong Thần thì cả họ tên lẫn biệt danh đều không hiện công khai). Không chứa SĐT, Gmail, link, từ tục hoặc tên giảng viên/Admin.{" "}
                     {isStudent && (
                       <strong className={cd.canChange ? "text-emerald-700" : "text-amber-800"}>
                         {cd.canChange
@@ -2689,7 +2689,7 @@ export function StudentProfileClient(props: ProfileProps) {
             </button>
           </div>
 
-          {/* 2b. Hiển thị tên trên Bảng Phong Thần (chỉ dành cho học sinh) */}
+          {/* 2b. Hiển thị tên trên Bảng Phong Thần (chỉ dành cho sinh viên) */}
           {isStudent && (
             <div className="flex w-full min-w-0 items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3">
               <div className="min-w-0 flex-1 space-y-0.5">
@@ -2730,7 +2730,7 @@ export function StudentProfileClient(props: ProfileProps) {
                 <div className="text-[11px] leading-snug text-slate-500 break-words">
                   {showOnLeaderboard
                     ? "Tên của bạn có thể xuất hiện trong Top 20 công khai trên Bảng Phong Thần và trang chủ (MSV, Gmail, SĐT luôn được ẩn với người khác)."
-                    : "Đang ẩn tên khỏi Top 20 công khai và trang chủ. Bạn vẫn xem được hạng và điểm của chính mình trong Hồ sơ và Tiến độ; giáo viên/Admin vẫn xem đầy đủ để quản lý."}
+                    : "Đang ẩn tên khỏi Top 20 công khai và trang chủ. Bạn vẫn xem được hạng và điểm của chính mình trong Hồ sơ và Tiến độ; giảng viên/Admin vẫn xem đầy đủ để quản lý."}
                 </div>
                 {leaderboardVisSaveError && (
                   <p

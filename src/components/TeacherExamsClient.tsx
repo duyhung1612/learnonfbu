@@ -236,7 +236,7 @@ export function TeacherExamsClient(props: {
         return;
       }
       showToast(
-        `Đã xuất bản "${publishTarget.title}" thành bài làm cho học sinh!`,
+        `Đã xuất bản "${publishTarget.title}" thành bài làm cho sinh viên!`,
         "ok"
       );
       setPublishTarget(null);
@@ -606,8 +606,8 @@ export function TeacherExamsClient(props: {
       {isTrashTab && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950">
           <div>
-            <strong>Thùng rác giữ bài trong 30 ngày:</strong> Bài trong thùng rác bị ẩn ngay khỏi học sinh nhưng{" "}
-            <strong>điểm số &amp; lượt đã nộp của học sinh vẫn được giữ nguyên</strong> để bạn có thể khôi phục bất kỳ lúc nào. Sau 30 ngày (quét định kỳ lúc 02:00 hằng ngày), bài sẽ tự động xóa vĩnh viễn.
+            <strong>Thùng rác giữ bài trong 30 ngày:</strong> Bài trong thùng rác bị ẩn ngay khỏi sinh viên nhưng{" "}
+            <strong>điểm số &amp; lượt đã nộp của sinh viên vẫn được giữ nguyên</strong> để bạn có thể khôi phục bất kỳ lúc nào. Sau 30 ngày (quét định kỳ lúc 02:00 hằng ngày), bài sẽ tự động xóa vĩnh viễn.
           </div>
         </div>
       )}
@@ -949,7 +949,7 @@ export function TeacherExamsClient(props: {
                             <button
                               type="button"
                               onClick={() => setPublishTarget(e)}
-                              title="Chuyển bài nháp thành bài làm cho học sinh"
+                              title="Chuyển bài nháp thành bài làm cho sinh viên"
                               data-testid={`publish-draft-exam-${e.shareCode}`}
                               className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-2.5 text-xs font-semibold text-white shadow-2xs transition-all duration-150 hover:bg-emerald-700 active:scale-[0.97]"
                             >
@@ -1144,7 +1144,7 @@ export function TeacherExamsClient(props: {
                     &quot;{publishTarget.title}&quot;
                   </strong>{" "}
                   ({publishTarget.questionCount} câu) sẽ chuyển sang trạng thái{" "}
-                  <strong>Đã xuất bản</strong> để học sinh trong lớp làm bài ngay.
+                  <strong>Đã xuất bản</strong> để sinh viên trong lớp làm bài ngay.
                 </p>
               </div>
             </div>
@@ -1217,7 +1217,7 @@ export function TeacherExamsClient(props: {
               </div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 space-y-1">
-              <div>• Học sinh sẽ không còn nhìn thấy hay làm tiếp bài này ngay lập tức.</div>
+              <div>• Sinh viên sẽ không còn nhìn thấy hay làm tiếp bài này ngay lập tức.</div>
               <div>
                 • Toàn bộ{" "}
                 <strong>{trashTarget.attemptCount} lượt làm &amp; điểm số đã nộp</strong>{" "}

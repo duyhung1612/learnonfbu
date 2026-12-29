@@ -355,7 +355,7 @@ export async function POST(request: Request) {
       const parsedRole = parseImportRoleValue(rawRole);
       if (!parsedRole) {
         rowErrors.push(
-          `Vai trò "${rawRole}" không hợp lệ (dùng Sinh viên/Học sinh, Giảng viên/Giáo viên hoặc Admin).`
+          `Vai trò "${rawRole}" không hợp lệ (dùng Sinh viên, Giảng viên hoặc Admin).`
         );
       }
 

@@ -1492,7 +1492,7 @@ export function parseQuestionTextLines(
 
   if (recoveredMisplacedAnswerCount > 0) {
     warnings.push(
-      `Hệ thống đã tự ghép lại ${recoveredMisplacedAnswerCount} dòng ĐÁP ÁN bị đặt lạc sau đoạn văn kế tiếp về đúng câu hỏi phía trước (giáo viên nên rà soát lại ở Bước duyệt).`
+      `Hệ thống đã tự ghép lại ${recoveredMisplacedAnswerCount} dòng ĐÁP ÁN bị đặt lạc sau đoạn văn kế tiếp về đúng câu hỏi phía trước (giảng viên nên rà soát lại ở Bước duyệt).`
     );
   }
 
@@ -1886,7 +1886,7 @@ export function parseQuestionTextLines(
       );
       autoUncertain = true;
       if (!autoUncertaintyReason) {
-        autoUncertaintyReason = `Phương án A của ${block.sourceLabel} bị thiếu ký hiệu "A." trong file gốc — giáo viên vui lòng kiểm tra lại.`;
+        autoUncertaintyReason = `Phương án A của ${block.sourceLabel} bị thiếu ký hiệu "A." trong file gốc — giảng viên vui lòng kiểm tra lại.`;
       }
     }
 
@@ -1909,7 +1909,7 @@ export function parseQuestionTextLines(
       duplicateChoiceRelabeledCount++;
       const msg = `Phát hiện nhãn lựa chọn bị trùng (${origLabels}) — đã tự đánh lại thành ${nextLabels.join(
         ", "
-      )}, cần giáo viên kiểm tra kỹ đáp án đúng.`;
+      )}, cần giảng viên kiểm tra kỹ đáp án đúng.`;
       autoChanges.push(msg);
       autoUncertain = true;
       autoUncertaintyReason = msg;
@@ -2003,7 +2003,7 @@ export function parseQuestionTextLines(
         aiNormalized: true,
         aiChanges: Array.from(new Set(prevChanges)),
         aiUncertain: true,
-        aiUncertaintyReason: `Đáp án ${movedOption} (${parenText}) bị đặt lệch sau câu kế tiếp trong file gốc — giáo viên vui lòng kiểm tra lại.`,
+        aiUncertaintyReason: `Đáp án ${movedOption} (${parenText}) bị đặt lệch sau câu kế tiếp trong file gốc — giảng viên vui lòng kiểm tra lại.`,
       });
 
       const curChanges = [
@@ -2017,17 +2017,17 @@ export function parseQuestionTextLines(
         aiNormalized: true,
         aiChanges: Array.from(new Set(curChanges)),
         aiUncertain: true,
-        aiUncertaintyReason: `File gốc không ghi đáp án riêng cho câu này (dòng ĐÁP ÁN đi kèm thuộc về câu trước) — cần giáo viên chọn đáp án đúng.`,
+        aiUncertaintyReason: `File gốc không ghi đáp án riêng cho câu này (dòng ĐÁP ÁN đi kèm thuộc về câu trước) — cần giảng viên chọn đáp án đúng.`,
       });
       warnings.push(
-        `Câu ${i} và Câu ${i + 1}: phát hiện dòng ĐÁP ÁN "${movedOption} (${parenText})" bị lệch vị trí, đã chuyển về đúng Câu ${i} và đánh dấu Câu ${i + 1} cần giáo viên bổ sung đáp án.`
+        `Câu ${i} và Câu ${i + 1}: phát hiện dòng ĐÁP ÁN "${movedOption} (${parenText})" bị lệch vị trí, đã chuyển về đúng Câu ${i} và đánh dấu Câu ${i + 1} cần giảng viên bổ sung đáp án.`
       );
     }
   }
 
   if (duplicateChoiceRelabeledCount > 0) {
     warnings.push(
-      `Có ${duplicateChoiceRelabeledCount} câu bị trùng nhãn lựa chọn (vd: 2 dòng cùng nhãn B.) đã được tự đánh lại A, B, C, D — giáo viên vui lòng kiểm tra kỹ đáp án đúng.`
+      `Có ${duplicateChoiceRelabeledCount} câu bị trùng nhãn lựa chọn (vd: 2 dòng cùng nhãn B.) đã được tự đánh lại A, B, C, D — giảng viên vui lòng kiểm tra kỹ đáp án đúng.`
     );
   }
 

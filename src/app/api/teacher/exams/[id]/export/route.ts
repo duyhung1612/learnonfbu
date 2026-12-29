@@ -266,7 +266,7 @@ export async function GET(
   wb.creator = "Learn on FBU";
   wb.created = new Date();
 
-  const sheet1 = wb.addWorksheet("KetQuaHocSinh");
+  const sheet1 = wb.addWorksheet("KetQuaSinhVien");
   sheet1.addRow(sanitizeExcelRow([`BẢNG KẾT QUẢ: ${exam.title}`]));
   sheet1.addRow(
     sanitizeExcelRow([

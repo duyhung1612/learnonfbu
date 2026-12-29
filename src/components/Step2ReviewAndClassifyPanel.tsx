@@ -325,7 +325,7 @@ export function Step2ReviewAndClassifyPanel(props: {
                   : "border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
               }`}
             >
-              Cần giáo viên xem kỹ ({uncertainCount})
+              Cần giảng viên xem kỹ ({uncertainCount})
             </button>
           )}
           {props.step2Validated && errorCount > 0 && (
@@ -732,7 +732,7 @@ export function Step2ReviewAndClassifyPanel(props: {
                       )}
                       {q.aiUncertain && q.aiUncertaintyReason && (
                         <div className="text-[11px] font-semibold text-amber-800">
-                          Cần giáo viên xem kỹ: {q.aiUncertaintyReason}
+                          Cần giảng viên xem kỹ: {q.aiUncertaintyReason}
                         </div>
                       )}
                       {q.aiChanges && q.aiChanges.length > 0 && (

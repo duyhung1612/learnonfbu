@@ -165,7 +165,7 @@ export function TeacherEssayGraderClient(props: {
                 ? isLockedForTeacher
                   ? "Đã chốt điểm · Đã khóa sửa"
                   : "Đã chốt điểm chính thức"
-                : "Chờ giáo viên xem & chốt điểm"}
+                : "Chờ giảng viên xem & chốt điểm"}
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-600">
@@ -175,7 +175,7 @@ export function TeacherEssayGraderClient(props: {
               </>
             ) : (
               <>
-                Web đã đối chiếu sơ bộ (không phân biệt hoa/thường &amp; khoảng trắng thừa). Giáo viên có thể sửa lại điểm bất kỳ câu nào trước khi bấm{" "}
+                Web đã đối chiếu sơ bộ (không phân biệt hoa/thường &amp; khoảng trắng thừa). Giảng viên có thể sửa lại điểm bất kỳ câu nào trước khi bấm{" "}
                 <strong>Chốt điểm Tự luận</strong> (điểm tạm chưa công bố hay ghi vào điểm chính thức cho đến khi chốt).
               </>
             )}
@@ -226,7 +226,7 @@ export function TeacherEssayGraderClient(props: {
               >
                 {item.autoMatched
                   ? "Web chấm: Khớp đáp án mẫu"
-                  : "Cần giáo viên xem lại"}
+                  : "Cần giảng viên xem lại"}
               </span>
             </div>
 
@@ -242,7 +242,7 @@ export function TeacherEssayGraderClient(props: {
             <div className="grid gap-3 sm:grid-cols-2 text-xs">
               <div className="rounded-xl border border-slate-200 bg-white p-3">
                 <div className="font-bold text-slate-700 mb-1">
-                  Bài làm của học sinh:
+                  Bài làm của sinh viên:
                 </div>
                 <div className="whitespace-pre-line text-sm text-slate-900">
                   {item.studentAnswer.trim() ? (
@@ -326,7 +326,7 @@ export function TeacherEssayGraderClient(props: {
 
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  Nhận xét / góp ý cho học sinh (tùy chọn)
+                  Nhận xét / góp ý cho sinh viên (tùy chọn)
                 </label>
                 <input
                   type="text"
@@ -395,7 +395,7 @@ export function TeacherEssayGraderClient(props: {
               >
                 <div className="text-slate-700">
                   <strong className="font-semibold text-slate-900">
-                    {h.byName || h.byUsername || "Giáo viên"}
+                    {h.byName || h.byUsername || "Giảng viên"}
                   </strong>{" "}
                   ({h.role || "TEACHER"}) ·{" "}
                   <span className="font-semibold text-blue-700">

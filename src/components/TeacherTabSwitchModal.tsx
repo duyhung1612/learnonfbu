@@ -144,7 +144,7 @@ export function TeacherTabSwitchModal({
           )}
 
           <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
-            Lưu ý bảo mật trình duyệt: web không biết học sinh chuyển sang tab,
+            Lưu ý bảo mật trình duyệt: web không biết sinh viên chuyển sang tab,
             ứng dụng hay trang web nào, và không ghi tên tab/trang khác. Hệ
             thống chỉ ghi thời điểm rời trang, thời điểm quay lại và thời lượng
             rời trang.

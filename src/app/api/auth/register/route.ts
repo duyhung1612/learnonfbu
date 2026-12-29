@@ -299,7 +299,7 @@ export async function POST(request: Request) {
       userId: created.id,
       username: created.username,
       action: "REGISTER_PENDING",
-      detail: `Học sinh tự đăng ký (${created.fullName}), đang chờ duyệt`,
+      detail: `Sinh viên tự đăng ký (${created.fullName}), đang chờ duyệt`,
       ipAddress,
       xffChain,
     });
@@ -309,7 +309,7 @@ export async function POST(request: Request) {
         user: created,
         requiresApproval: true,
         message:
-          "Đã nhận yêu cầu đăng ký! Tài khoản và yêu cầu vào lớp của bạn đang chờ Admin hoặc giáo viên phụ trách duyệt. Bạn chưa thể vào lớp/làm bài cho đến khi được duyệt. Cần hỗ trợ, liên hệ CSKH/Zalo 0356458178.",
+          "Đã nhận yêu cầu đăng ký! Tài khoản và yêu cầu vào lớp của bạn đang chờ Admin hoặc giảng viên phụ trách duyệt. Bạn chưa thể vào lớp/làm bài cho đến khi được duyệt. Cần hỗ trợ, liên hệ CSKH/Zalo 0356458178.",
       },
       { status: 201 }
     );

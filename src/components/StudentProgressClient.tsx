@@ -224,7 +224,7 @@ export function StudentProgressClient(props: ProgressProps) {
               </div>
               {props.showOnLeaderboard === false && (
                 <p className="text-[11px] text-slate-600">
-                  Tên của bạn đang được ẩn khỏi Top 20 công khai; chỉ bạn, giáo viên và Admin thấy thứ hạng này.
+                  Tên của bạn đang được ẩn khỏi Top 20 công khai; chỉ bạn, giảng viên và Admin thấy thứ hạng này.
                 </p>
               )}
             </div>

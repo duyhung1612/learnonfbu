@@ -323,7 +323,7 @@ async function generateUsersImportTemplates() {
     ["Gmail", "Địa chỉ Gmail nhận thông báo tài khoản & mật khẩu tạm tự động (không trùng)."],
     ["Ngành học", "VD: Công nghệ thông tin, Tài chính - Ngân hàng, Kế toán, Quản trị kinh doanh..."],
     ["Lớp tiếng Anh muốn chọn", "Ghi tên hoặc mã lớp; chọn nhiều lớp ngăn cách bằng dấu phẩy (,)."],
-    ["Vai trò", "Sinh viên (hoặc Học sinh), Giảng viên (hoặc Giáo viên), Admin. Để trống = Sinh viên."],
+    ["Vai trò", "Sinh viên, Giảng viên, Admin. Để trống = Sinh viên."],
     ["Tiếng Anh 1", "Khớp vào lớp TA1"],
     ["Tiếng Anh 2", "Khớp vào lớp TA2"],
     ["Tiếng Anh 3", "Khớp vào lớp TA3"],

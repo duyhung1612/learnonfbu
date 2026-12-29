@@ -388,7 +388,7 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                 isUnreadReply ||
                 recentlyViewedIds.includes(r.id));
             const replierRoleLabel =
-              r.replier?.role === "ADMIN" ? "Admin" : "Giáo viên";
+              r.replier?.role === "ADMIN" ? "Admin" : "Giảng viên";
             const quickEdit = props.canModerate ? buildQuickEditHref(r) : null;
 
             return (
@@ -540,7 +540,7 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                     )}
                     {r.questionSnapshot.studentAnswer && (
                       <div className="text-slate-700">
-                        <strong>HS trả lời:</strong>{" "}
+                        <strong>SV trả lời:</strong>{" "}
                         {masked
                           ? maskPiiInText(r.questionSnapshot.studentAnswer)
                           : r.questionSnapshot.studentAnswer}
@@ -585,7 +585,7 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                         Phản hồi từ{" "}
                         {r.replier?.role === "ADMIN"
                           ? "Quản trị viên"
-                          : "Giáo viên"}
+                          : "Giảng viên"}
                         {r.replier?.fullName
                           ? ` (${
                               masked

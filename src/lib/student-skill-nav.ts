@@ -403,7 +403,7 @@ export function toSkillNavExamSummary(
 
 /**
  * Thu hẹp danh sách bài ôn tập về đúng lớp học phần của bài hiện tại
- * (ví dụ học sinh học cả TA1 và TA2 thì khi đang ở trong TA1 chỉ hiện các phần của TA1).
+ * (ví dụ sinh viên học cả TA1 và TA2 thì khi đang ở trong TA1 chỉ hiện các phần của TA1).
  */
 export function scopeSkillNavSummariesForCurrentExam(
   summaries: StudentSkillNavExamSummary[],

@@ -455,7 +455,7 @@ export function OrderCheckoutPanel(props: {
       return;
     }
     if (transferBuyerContact.trim().length < 4) {
-      setTransferErr("Vui lòng nhập SĐT Zalo hoặc Email để giáo viên đối chiếu.");
+      setTransferErr("Vui lòng nhập SĐT Zalo hoặc Email để giảng viên đối chiếu.");
       return;
     }
 
@@ -510,7 +510,7 @@ export function OrderCheckoutPanel(props: {
       setPaymentConfirmed(true);
       setTransferMsg(
         data.message ||
-          "Đã gửi xác nhận chuyển khoản & thông tin cho giáo viên kiểm tra."
+          "Đã gửi xác nhận chuyển khoản & thông tin cho giảng viên kiểm tra."
       );
       if (data.hasLinkedStudent) {
         setHasLinkedStudent(true);
@@ -666,7 +666,7 @@ export function OrderCheckoutPanel(props: {
               Lý do: <strong>{rejectionReason}</strong>.
             </>
           ) : (
-            " Admin hoặc giáo viên chưa duyệt yêu cầu vào lớp này."
+            " Admin hoặc giảng viên chưa duyệt yêu cầu vào lớp này."
           )}
         </p>
         {isPaidPreserved && (
@@ -690,7 +690,7 @@ export function OrderCheckoutPanel(props: {
     );
   }
 
-  // TRẠNG THÁI 1 (MIỄN PHÍ): ĐANG CHỜ ADMIN/GIÁO VIÊN DUYỆT
+  // TRẠNG THÁI 1 (MIỄN PHÍ): ĐANG CHỜ ADMIN/GIẢNG VIÊN DUYỆT
   if (
     isFreeOrderCheck &&
     status === "PENDING" &&
@@ -703,12 +703,12 @@ export function OrderCheckoutPanel(props: {
       >
         <div className="flex items-center gap-2 font-extrabold text-base">
           <ShieldAlert className="h-6 w-6 text-amber-600 shrink-0" />
-          <span>Đang chờ Admin/giáo viên duyệt vào lớp {props.order.classCode}</span>
+          <span>Đang chờ Admin/giảng viên duyệt vào lớp {props.order.classCode}</span>
         </div>
         <p className="text-xs leading-relaxed">
           Mã yêu cầu: <strong className="font-mono">{props.order.orderCode}</strong> ·{" "}
           <strong className="text-emerald-700">Miễn phí</strong>. Hệ thống đã ghi nhận yêu cầu nhưng{" "}
-          <strong>chưa tự mở lớp</strong>. Chỉ khi Admin hoặc giáo viên phụ trách lớp duyệt xong, bạn mới vào lớp làm bài và nhận Gmail xác nhận.
+          <strong>chưa tự mở lớp</strong>. Chỉ khi Admin hoặc giảng viên phụ trách lớp duyệt xong, bạn mới vào lớp làm bài và nhận Gmail xác nhận.
         </p>
         <p className="text-[11px] leading-relaxed text-amber-900">
           Nếu chưa thấy thư báo đã tiếp nhận, kiểm tra mục <strong>Spam/Thư rác</strong> trong Gmail hoặc nhắn CSKH/Zalo:{" "}
@@ -771,7 +771,7 @@ export function OrderCheckoutPanel(props: {
             {props.order.classCode}
             {props.order.extraClassCode ? ` + ${props.order.extraClassCode}` : ""}
           </strong>
-          . Tuy nhiên hệ thống <strong>chưa tự mở lớp</strong> cho đến khi Admin hoặc giáo viên phụ trách duyệt xong.
+          . Tuy nhiên hệ thống <strong>chưa tự mở lớp</strong> cho đến khi Admin hoặc giảng viên phụ trách duyệt xong.
         </p>
         <p className="text-[11px] leading-relaxed text-amber-900">
           Sau khi được duyệt, bạn sẽ nhận thông báo qua Gmail và vào lớp học được ngay. Cần hỗ trợ gấp, liên hệ CSKH/Zalo:{" "}
@@ -1144,7 +1144,7 @@ export function OrderCheckoutPanel(props: {
                 href="/student"
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800"
               >
-                <span>Vào trang Học sinh học ngay →</span>
+                <span>Vào trang Sinh viên học ngay →</span>
               </a>
             </div>
           )}
@@ -1711,7 +1711,7 @@ export function OrderCheckoutPanel(props: {
                   <span>
                     {hasBill
                       ? "Tải lại ảnh bill khác (PNG/JPG/WebP)"
-                      : "Thêm ảnh bill cho giáo viên xem (tối đa 5MB)"}
+                      : "Thêm ảnh bill cho giảng viên xem (tối đa 5MB)"}
                   </span>
                   <input
                     type="file"
@@ -1761,7 +1761,7 @@ export function OrderCheckoutPanel(props: {
             <div className="space-y-0.5">
               <div className="text-xs font-bold text-slate-800">
                 {paymentConfirmed
-                  ? "✓ Bạn đã gửi xác nhận chuyển khoản — Giáo viên đã nhận thông tin."
+                  ? "✓ Bạn đã gửi xác nhận chuyển khoản — Giảng viên đã nhận thông tin."
                   : "Đã quét QR chuyển khoản xong nhưng sau 15 giây chưa tự mở?"}
               </div>
               {!transferBuyerContact.trim() && !paymentConfirmed && (

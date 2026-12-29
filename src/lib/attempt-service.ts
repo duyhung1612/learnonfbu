@@ -1041,7 +1041,7 @@ export async function buildActiveAttemptRunnerData(
 }
 
 /**
- * Đối soát trạng thái lượt làm khi học sinh quay lại:
+ * Đối soát trạng thái lượt làm khi sinh viên quay lại:
  * - Nếu đã hết giờ (theo hạn làm bài hoặc giờ đóng đề) → tự nộp ngay bằng đáp án đã lưu.
  * - Nếu còn giờ → chốt mốc quay lại & thời gian vắng cho mọi sự kiện thoát trang/rời tab đang mở.
  */

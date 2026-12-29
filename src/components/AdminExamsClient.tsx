@@ -163,7 +163,7 @@ export function AdminExamsClient(props: {
         )
       );
       showToast(
-        `Đã xuất bản "${publishTarget.title}" thành bài làm cho học sinh!`,
+        `Đã xuất bản "${publishTarget.title}" thành bài làm cho sinh viên!`,
         "ok"
       );
       setPublishTarget(null);
@@ -240,7 +240,7 @@ export function AdminExamsClient(props: {
             type="search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Tìm tên bài, môn, mã chia sẻ hoặc tên giáo viên..."
+            placeholder="Tìm tên bài, môn, mã chia sẻ hoặc tên giảng viên..."
             aria-label="Tìm kiếm bài kiểm tra"
             className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 outline-none focus:border-blue-600"
           />
@@ -308,7 +308,7 @@ export function AdminExamsClient(props: {
           <thead className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
             <tr>
               <th className="py-2.5 px-3 text-left whitespace-nowrap">Tên bài</th>
-              <th className="py-2.5 px-2.5 text-left whitespace-nowrap">Giáo viên tạo</th>
+              <th className="py-2.5 px-2.5 text-left whitespace-nowrap">Giảng viên tạo</th>
               <th className="py-2.5 px-2.5 text-center whitespace-nowrap">GV được chia sẻ</th>
               <th className="py-2.5 px-2.5 text-center whitespace-nowrap">Lớp áp dụng</th>
               <th className="py-2.5 px-2.5 text-center whitespace-nowrap">Câu / Lượt</th>
@@ -426,7 +426,7 @@ export function AdminExamsClient(props: {
                         <button
                           type="button"
                           onClick={() => setPublishTarget(e)}
-                          title="Chuyển bài nháp thành bài làm cho học sinh"
+                          title="Chuyển bài nháp thành bài làm cho sinh viên"
                           data-testid={`admin-publish-draft-${e.shareCode}`}
                           className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
                         >
@@ -437,7 +437,7 @@ export function AdminExamsClient(props: {
                       <button
                         type="button"
                         onClick={() => openShareModal(e)}
-                        title="Chia sẻ quyền xem/sửa cho giáo viên khác"
+                        title="Chia sẻ quyền xem/sửa cho giảng viên khác"
                         className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
                       >
                         <UserPlus className="h-3 w-3 shrink-0" />
@@ -571,7 +571,7 @@ export function AdminExamsClient(props: {
                   <button
                     type="button"
                     onClick={() => setPublishTarget(e)}
-                    title="Chuyển bài nháp thành bài làm cho học sinh"
+                    title="Chuyển bài nháp thành bài làm cho sinh viên"
                     data-testid={`admin-publish-draft-mobile-${e.shareCode}`}
                     className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
                   >
@@ -582,7 +582,7 @@ export function AdminExamsClient(props: {
                 <button
                   type="button"
                   onClick={() => openShareModal(e)}
-                  title="Chia sẻ quyền xem/sửa cho giáo viên khác"
+                  title="Chia sẻ quyền xem/sửa cho giảng viên khác"
                   className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
                 >
                   <UserPlus className="h-3 w-3 shrink-0" />
@@ -636,7 +636,7 @@ export function AdminExamsClient(props: {
           <>
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-bold text-slate-900">
-                Cấp quyền giáo viên khác xem/sửa bài
+                Cấp quyền giảng viên khác xem/sửa bài
               </h3>
               <button
                 type="button"
@@ -660,12 +660,12 @@ export function AdminExamsClient(props: {
 
             <form onSubmit={handleAddCollaborator} className="space-y-3">
               <AnimatedSelect
-                ariaLabel="Chọn giáo viên để cấp quyền"
+                ariaLabel="Chọn giảng viên để cấp quyền"
                 size="sm"
                 value={selectedTeacherId}
                 onChange={setSelectedTeacherId}
                 options={[
-                  { value: "", label: "-- Chọn giáo viên để cấp quyền --" },
+                  { value: "", label: "-- Chọn giảng viên để cấp quyền --" },
                   ...props.teachers
                     .filter((t) => t.id !== activeExam.creator.id)
                     .map((t) => ({
@@ -690,14 +690,14 @@ export function AdminExamsClient(props: {
                 disabled={saving || !selectedTeacherId}
                 className="w-full rounded-xl bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
               >
-                {saving ? "Đang lưu..." : "Cấp quyền giáo viên"}
+                {saving ? "Đang lưu..." : "Cấp quyền giảng viên"}
               </button>
             </form>
 
             {activeExam.collaborators.length > 0 && (
               <div className="border-t border-slate-200 pt-3">
                 <div className="text-xs font-semibold text-slate-700 mb-2">
-                  Giáo viên đang được cấp quyền:
+                  Giảng viên đang được cấp quyền:
                 </div>
                 <div className="space-y-1.5">
                   {activeExam.collaborators.map((c) => (
@@ -749,7 +749,7 @@ export function AdminExamsClient(props: {
                     &quot;{publishTarget.title}&quot;
                   </strong>{" "}
                   ({publishTarget._count.questions} câu) sẽ chuyển từ{" "}
-                  <strong>Nháp</strong> sang <strong>Đã xuất bản</strong> để học sinh làm bài ngay.
+                  <strong>Nháp</strong> sang <strong>Đã xuất bản</strong> để sinh viên làm bài ngay.
                 </p>
               </div>
             </div>

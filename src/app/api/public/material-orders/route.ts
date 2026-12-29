@@ -488,7 +488,7 @@ export async function POST(request: Request) {
 
   if (isFreeClassOrder) {
     // LUẬT MỚI: Lớp miễn phí KHÔNG tự mở lớp, KHÔNG tự kích hoạt tài khoản, KHÔNG tự đăng nhập,
-    // KHÔNG gửi thư "vào lớp thành công". Chỉ ghi nhận yêu cầu CHỜ DUYỆT để Admin/giáo viên lớp đó duyệt.
+    // KHÔNG gửi thư "vào lớp thành công". Chỉ ghi nhận yêu cầu CHỜ DUYỆT để Admin/giảng viên lớp đó duyệt.
     const now = new Date();
     let targetStudentId: string | null =
       currentUser?.role === "STUDENT" ? currentUser.id : null;
@@ -617,7 +617,7 @@ export async function POST(request: Request) {
           });
         }
       }
-      // Nếu đã trùng tài khoản sẵn có mà khách chưa đăng nhập: giữ nguyên đơn PENDING cho Admin/giáo viên kiểm tra,
+      // Nếu đã trùng tài khoản sẵn có mà khách chưa đăng nhập: giữ nguyên đơn PENDING cho Admin/giảng viên kiểm tra,
       // không tự gắn/kích hoạt/tiết lộ thông tin tài khoản.
     }
 
@@ -635,7 +635,7 @@ export async function POST(request: Request) {
           userId: targetStudentId,
           type: "CLASS_ENROLL_PENDING",
           title: `Đã gửi yêu cầu vào lớp ${cls.code}`,
-          message: `Yêu cầu vào lớp ${cls.code} (${cls.name}) đang chờ Admin hoặc giáo viên phụ trách duyệt.`,
+          message: `Yêu cầu vào lớp ${cls.code} (${cls.name}) đang chờ Admin hoặc giảng viên phụ trách duyệt.`,
           actionUrl: "/student/classes",
           refId: `free_enroll:${created.id}`,
         },
@@ -687,7 +687,7 @@ export async function POST(request: Request) {
         vietQrConfig: null,
         momoAvailable: false,
         statusToken,
-        message: `Đã gửi yêu cầu vào lớp ${cls.code}! Yêu cầu đang chờ Admin hoặc giáo viên phụ trách duyệt. Bạn chưa thể vào lớp/làm bài cho đến khi được duyệt.`,
+        message: `Đã gửi yêu cầu vào lớp ${cls.code}! Yêu cầu đang chờ Admin hoặc giảng viên phụ trách duyệt. Bạn chưa thể vào lớp/làm bài cho đến khi được duyệt.`,
       },
       { status: 201 }
     );

@@ -578,8 +578,8 @@ export async function findDuplicateOrderOrEnrollmentTx(
  * - Webhook thanh toán (SePay/MoMo) chỉ gọi approvalGranted: true khi ĐÃ xác thực chữ ký,
  *   số tài khoản/partner và khớp chính xác số tiền > 0 -> tự động duyệt mở lớp ngay.
  * - Đơn lớp miễn phí (amountVnd = 0) KHÔNG đi qua webhook thanh toán và bắt buộc approvalGranted
- *   từ Admin/Giáo viên (MANUAL).
- * - Admin/Giáo viên duyệt tay truyền approvalGranted: true (provider: MANUAL).
+ *   từ Admin/Giảng viên (MANUAL).
+ * - Admin/Giảng viên duyệt tay truyền approvalGranted: true (provider: MANUAL).
  */
 export async function fulfillOrderTransaction(params: {
   orderId?: string;
@@ -879,7 +879,7 @@ export async function fulfillOrderTransaction(params: {
           await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${student.id} FOR UPDATE`;
         }
 
-        // Nếu chưa có phê duyệt từ Admin/Giáo viên (vd webhook SePay/MoMo):
+        // Nếu chưa có phê duyệt từ Admin/Giảng viên (vd webhook SePay/MoMo):
         // CHỈ ghi nhận đã thanh toán, GIỮ approvalStatus = PENDING, KHÔNG mở lớp / KHÔNG kích hoạt tài khoản.
         if (!approvalGranted) {
           const pendingClaim = await tx.classMaterialOrder.updateMany({

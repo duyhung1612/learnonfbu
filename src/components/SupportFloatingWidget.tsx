@@ -892,7 +892,7 @@ export function SupportFloatingWidget({
                         </div>
                         {isSelectedClassFree ? (
                           <div className="text-[11px] text-emerald-700 border-t border-slate-100 pt-1">
-                            Lớp miễn phí — không cần chuyển khoản. Yêu cầu sẽ ở trạng thái chờ Admin hoặc giáo viên duyệt.
+                            Lớp miễn phí — không cần chuyển khoản. Yêu cầu sẽ ở trạng thái chờ Admin hoặc giảng viên duyệt.
                           </div>
                         ) : resolvedBankNote ? (
                           <div className="text-[11px] text-slate-600 whitespace-pre-line border-t border-slate-100 pt-1">

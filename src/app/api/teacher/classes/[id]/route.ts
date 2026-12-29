@@ -136,7 +136,7 @@ export async function PATCH(
   ) {
     return NextResponse.json(
       {
-        error: `Sĩ số tối đa không được nhỏ hơn số học sinh hiện tại (${existing._count.enrollments})`,
+        error: `Sĩ số tối đa không được nhỏ hơn số sinh viên hiện tại (${existing._count.enrollments})`,
         field: "maxCapacity",
       },
       { status: 400 }
@@ -275,7 +275,7 @@ export async function DELETE(
   if (existing._count.enrollments > 0) {
     return NextResponse.json(
       {
-        error: `Lớp ${existing.code} đang có ${existing._count.enrollments} học sinh. Vui lòng chuyển hết học sinh sang lớp khác hoặc xóa khỏi lớp trước khi xóa lớp học phần.`,
+        error: `Lớp ${existing.code} đang có ${existing._count.enrollments} sinh viên. Vui lòng chuyển hết sinh viên sang lớp khác hoặc xóa khỏi lớp trước khi xóa lớp học phần.`,
       },
       { status: 400 }
     );

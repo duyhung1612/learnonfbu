@@ -264,7 +264,7 @@ export async function POST(request: Request) {
     });
     if (!access.allowed) {
       return NextResponse.json(
-        { error: "Bạn không có quyền gửi phản hồi gắn bài kiểm tra của giáo viên khác." },
+        { error: "Bạn không có quyền gửi phản hồi gắn bài kiểm tra của giảng viên khác." },
         { status: 403 }
       );
     }
