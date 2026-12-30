@@ -75,3 +75,40 @@ Mỗi báo cáo kiểm tra điện thoại phải nêu ngữ cảnh (URL, local/
 2. **Đạt**: các hạng mục đã kiểm tra thực tế và đạt yêu cầu.
 3. **Lỗi (đúng màn hình - vị trí, kèm ảnh)**: ghi rõ đường dẫn, khổ giả lập, vị trí chính xác trên màn hình, mô tả lỗi và ảnh chụp.
 4. **Chưa test (kèm lý do)**: ghi rõ phần nào chưa kiểm tra được (vai trò khác, khổ màn hình khác, thao tác nhạy cảm bị chặn để bảo toàn dữ liệu...) và lý do cụ thể.
+
+## Thấy vỡ giao diện thì có tự sửa không
+
+### A. Phân loại nhiệm vụ
+
+- **Nhiệm vụ sửa, làm mới, hoàn thiện, tối ưu chức năng/giao diện, hoặc Hoàng Thượng nói "thấy lỗi thì sửa luôn"**: khi test điện thoại thấy vỡ giao diện thì **bắt buộc tự sửa ngay trong cùng nhiệm vụ**, rồi test lại đến khi đạt mới được báo xong.
+- **Nhiệm vụ chỉ test, kiểm tra, rà soát, xem, báo cáo**: **chỉ báo lỗi kèm ảnh, không tự sửa code**, trừ khi Hoàng Thượng nói rõ sửa luôn.
+- Không tự suy diễn việc chỉ kiểm tra thành việc sửa.
+
+### B. Vỡ giao diện điện thoại gồm
+
+- Tràn ngang, có thanh cuộn ngang.
+- Chữ chồng nhau, bị cắt cụt, ép dọc từng chữ, tràn khỏi thẻ/nút/modal.
+- Nút, ô nhập, thẻ, bảng, ảnh, slide vỡ khung hoặc không chạm được.
+- Thanh điều hướng dưới, thông báo nổi, nút hỗ trợ, pet, nút nổi che nội dung hoặc che nút chính.
+- Modal/hộp thoại không cuộn được, không đóng được, nút xác nhận nằm ngoài màn hình.
+- Bàn phím điện thoại mở lên che ô nhập hoặc nút gửi.
+- Màu Sáng/Tối/Bảo vệ mắt bị trắng trên trắng, đen trên đen, chữ/badge/thông báo không đọc được.
+- Slide/bài giảng chữ không đọc được, nút chuyển slide bị che, tên file/số slide chèn nhau.
+- Lỗi console hoặc request thất bại làm chức năng trên điện thoại không dùng được.
+
+### C. Quy trình tự sửa bắt buộc
+
+1. **Chụp màn hình trước khi sửa**, ghi đúng trang, vai trò (khách / sinh viên / giảng viên / Admin), khổ màn hình giả lập, chế độ màu và vị trí vỡ.
+2. **Tìm nguyên nhân gốc** trong CSS/component của đúng trang/chức năng đang làm. Sửa nhỏ nhất, đúng phạm vi lỗi. Không đổi thiết kế, màu chủ đạo, nội dung, giá, lớp, bài hay chức năng ngoài lỗi đang sửa.
+3. **Sửa xong test lại** đúng trang, đúng vai trò, đúng khổ `390x844`, đúng trạng thái đã vỡ. Giao diện chật/bảng/slide/modal thì test thêm `360x800`. Lỗi màu thì test đủ **Sáng / Tối / Bảo vệ mắt**.
+4. **Chụp màn hình sau khi sửa** để so sánh trước/sau.
+5. **Kiểm tra nhanh lại khổ laptop** của cùng trang nếu sửa CSS/component dùng chung. Sửa điện thoại không được làm vỡ laptop.
+6. **Giới hạn lặp**: chưa đạt thì lặp lại sửa -> test lại. Tối đa **3 vòng sửa** cho cùng một lỗi; sau 3 vòng vẫn vỡ thì dừng, báo rõ lỗi còn lại, nguyên nhân đã tìm được và chỗ đang vướng. Không sửa lan sang trang khác, không báo xong.
+7. **Lỗi phát hiện ngoài nhiệm vụ**: lỗi ở trang khác tình cờ thấy thì ghi vào báo cáo, không tự sửa lan, trừ khi cùng một component dùng chung và sửa một chỗ hết lỗi cả hai nơi — khi đó phải báo rõ đã sửa component nào.
+8. **Kiểm tra trước khi commit/push**: khi nhiệm vụ sửa code, chạy kiểm tra TypeScript/build theo quy trình repo và test điện thoại đạt rồi mới commit/push. Không báo xong, không push với lý do hoàn thành khi điện thoại còn vỡ chưa sửa.
+
+### D. An toàn
+
+- Chỉ dùng tài khoản test. Chỉ xem/hủy hộp thoại với khóa, xóa, duyệt, từ chối, tặng Premium, thanh toán, nộp bài thật.
+- Không xóa, khóa, duyệt hay sửa dữ liệu người dùng thật để test.
+- Không chụp hoặc báo cáo mật khẩu, khóa bí mật, token hay thông tin cá nhân không cần cho lỗi.
