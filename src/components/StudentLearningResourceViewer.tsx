@@ -683,11 +683,20 @@ export function StudentLearningResourceViewer({
     );
   }
 
+  const subtitleText = [resource.chapter, resource.description]
+    .map((v) => v?.trim() || "")
+    .filter(Boolean)
+    .join(" · ");
+
   return (
     <div
       ref={rootRef}
       data-testid="student-learning-resource-viewer"
-      className="select-none space-y-3 sm:space-y-4"
+      className={`select-none space-y-3 sm:space-y-4${
+        isPptx
+          ? " pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:pb-0"
+          : ""
+      }`}
     >
       {/* Thanh tiêu đề & điều khiển gọn gàng — tách dòng sạch trên điện thoại, thu gọn thông minh khi xoay ngang, KHÔNG bao giờ ép dọc chữ */}
       <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:p-4 [@media(max-height:520px)]:p-2 space-y-2 sm:space-y-2.5 [@media(max-height:520px)]:space-y-1.5">
@@ -741,10 +750,9 @@ export function StudentLearningResourceViewer({
           >
             {resource.title}
           </h1>
-          {(resource.chapter || resource.description) && (
+          {subtitleText && (
             <p className="line-clamp-1 sm:line-clamp-2 [@media(max-height:520px)]:hidden text-xs text-slate-600">
-              {resource.chapter ? `${resource.chapter} · ` : ""}
-              {resource.description || ""}
+              {subtitleText}
             </p>
           )}
         </div>
@@ -1130,8 +1138,8 @@ export function StudentLearningResourceViewer({
             </div>
           </div>
 
-          <p className="text-center text-[11px] text-slate-500 lg:hidden">
-            Mẹo: Vuốt trái / phải trên khung slide để chuyển nhanh · Bấm ảnh hoặc bảng để phóng to
+          <p className="px-2 text-center text-[11px] leading-snug text-slate-500 lg:hidden">
+            Vuốt trái/phải đổi slide · Bấm ảnh hoặc bảng để phóng to
           </p>
 
           {currentSlide.notes && (
@@ -1448,7 +1456,11 @@ export function StudentLearningResourceViewer({
 
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 items-center justify-center overflow-auto rounded-2xl border border-slate-700 bg-white p-3 sm:p-5"
+            className={`relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 overflow-auto rounded-2xl border border-slate-700 bg-white p-3 sm:p-5 ${
+              lightbox.type === "table"
+                ? "items-start justify-start sm:justify-center"
+                : "items-center justify-center"
+            }`}
           >
             <div
               aria-hidden="true"

@@ -331,8 +331,7 @@ function isMobileBottomTabActive(
   if (tab.href === "/teacher/classes") {
     return (
       pathname === "/teacher/classes" ||
-      (pathname.startsWith("/teacher/classes/") &&
-        !pathname.startsWith("/teacher/classes/summary"))
+      pathname.startsWith("/teacher/classes/")
     );
   }
   return pathname === tab.href || pathname.startsWith(`${tab.href}/`);
@@ -888,6 +887,7 @@ export function NavbarClient({
             effectiveTeacherClassesCount > 0
               ? effectiveTeacherClassesCount
               : undefined,
+          activeMatchPrefixes: ["/teacher/classes", "/teacher/students"],
         },
         { key: "exams", href: "/teacher/exams", label: "Bài kiểm tra", icon: "exams" },
         {
@@ -910,8 +910,6 @@ export function NavbarClient({
             "/profile",
             "/leaderboard",
             "/teacher/upload",
-            "/teacher/classes/summary",
-            "/teacher/students",
             "/teacher/settings",
             "/feedback",
             "/study-method",

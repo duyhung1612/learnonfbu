@@ -192,6 +192,7 @@ function isDenseWorkbenchPath(pathname: string): boolean {
   return (
     pathname.startsWith("/admin") ||
     pathname.startsWith("/teacher") ||
+    pathname === "/notifications" ||
     pathname === "/leaderboard" ||
     pathname === "/profile" ||
     pathname.startsWith("/profile/") ||
@@ -345,7 +346,12 @@ export function GlobalFloatingPet({
   hasInProgressAttempt?: boolean;
 }) {
   const pathname = usePathname() || "";
-  const isAuthPage = pathname === "/login" || pathname === "/register";
+  const isAuthPage =
+    pathname === "/login" ||
+    pathname.startsWith("/login/") ||
+    pathname === "/register" ||
+    pathname === "/forgot-password" ||
+    /^\/student\/resources\/[^/]+$/.test(pathname);
   const isTimedExamPage = /^\/student\/attempts\/[^/]+$/.test(pathname);
   const allowBottomNav = !shouldHidePrimaryNavbar(pathname);
 

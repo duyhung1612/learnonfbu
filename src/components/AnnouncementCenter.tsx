@@ -1245,12 +1245,12 @@ export function NotificationBellButton() {
           <span
             data-testid="notification-bell-badge"
             data-badge-total={totalBadge}
-            className={`fbu-count-badge fbu-count-badge-corner pointer-events-none select-none absolute -top-1.5 -right-1.5 inline-flex h-[19px] items-center justify-center rounded-full text-[10px] font-bold leading-none tabular-nums ${
+            className={`fbu-count-badge fbu-count-badge-corner pointer-events-none select-none absolute -top-1 -right-1.5 inline-flex h-[17px] items-center justify-center rounded-full text-[9.5px] font-bold leading-none tabular-nums ${
               badgeText.length >= 3
-                ? "min-w-[24px] px-1.5"
+                ? "min-w-[22px] px-1"
                 : badgeText.length === 2
-                ? "min-w-[20px] px-1"
-                : "w-[19px]"
+                ? "min-w-[18px] px-1"
+                : "w-[17px]"
             }`}
           >
             {badgeText}

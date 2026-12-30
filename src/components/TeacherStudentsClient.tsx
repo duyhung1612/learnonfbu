@@ -463,7 +463,9 @@ export function TeacherStudentsClient(props: {
           {props.studentSummary && (
             <>
               <span>
-                Tổng học viên đang hoạt động (toàn hệ thống):{" "}
+                {props.isAdmin
+                  ? "Tổng học viên đang hoạt động (toàn hệ thống):"
+                  : "Tổng học viên đang hoạt động (lớp bạn phụ trách):"}{" "}
                 <strong className="text-slate-900">
                   {props.studentSummary.activeCount.toLocaleString("vi-VN")}
                 </strong>

@@ -28,7 +28,6 @@ import {
 } from "@/lib/dashboard-analytics";
 import { type TeacherDashboardAnalyticsData } from "@/lib/teacher-dashboard-analytics";
 import { loadTeacherDashboardRangeData } from "@/lib/teacher-dashboard-server";
-import { getCachedStudentStatusCounts } from "@/lib/shared-cached-queries";
 import { buildBuyerNameEmailLookup } from "@/lib/batch-queries";
 import { extractEmailFromContact } from "@/lib/email-utils";
 import { getTestAccountStatsSummary, getTestAccountStatsSummaryRealtime } from "@/lib/test-account-stats";
@@ -125,25 +124,37 @@ export default async function TeacherDashboardPage() {
       fromKey: default7dFrom,
       toKey: todayKey,
     }),
-    isAdmin
-      ? prisma.user
-          .groupBy({
-            by: ["status"],
-            where: { role: "STUDENT", isTestAccount: false, deletedAt: null },
-            _count: { _all: true },
-          })
-          .then((rows) => {
-            let activeCount = 0;
-            let pendingCount = 0;
-            let lockedCount = 0;
-            for (const row of rows) {
-              if (row.status === "ACTIVE") activeCount = row._count._all;
-              else if (row.status === "PENDING") pendingCount = row._count._all;
-              else if (row.status === "LOCKED") lockedCount = row._count._all;
-            }
-            return { activeCount, pendingCount, lockedCount };
-          })
-      : getCachedStudentStatusCounts(),
+    prisma.user
+      .groupBy({
+        by: ["status"],
+        where: {
+          role: "STUDENT",
+          isTestAccount: false,
+          deletedAt: null,
+          ...(isAdmin
+            ? {}
+            : {
+                enrollments: {
+                  some: {
+                    approvalStatus: "APPROVED",
+                    class: { teacherId: user.id },
+                  },
+                },
+              }),
+        },
+        _count: { _all: true },
+      })
+      .then((rows) => {
+        let activeCount = 0;
+        let pendingCount = 0;
+        let lockedCount = 0;
+        for (const row of rows) {
+          if (row.status === "ACTIVE") activeCount = row._count._all;
+          else if (row.status === "PENDING") pendingCount = row._count._all;
+          else if (row.status === "LOCKED") lockedCount = row._count._all;
+        }
+        return { activeCount, pendingCount, lockedCount };
+      }),
     prisma
       .$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT o."id"
@@ -390,7 +401,9 @@ export default async function TeacherDashboardPage() {
               title="Sinh viên"
               value={studentCount}
               sublabel={
-                testSummary.testAccountCount > 0
+                !isAdmin
+                  ? "Trong các lớp bạn phụ trách"
+                  : testSummary.testAccountCount > 0
                   ? `SV thật (đã tách ${testSummary.testAccountCount} TK Test)`
                   : "Tài khoản đang hoạt động"
               }

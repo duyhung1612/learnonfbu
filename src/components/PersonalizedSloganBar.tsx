@@ -131,6 +131,7 @@ export function PersonalizedSloganBar({
     return null;
   }
 
+  const isResourceReader = /^\/student\/resources\/[^/]+$/.test(pathname);
   const safeSpeed = Math.min(90, Math.max(12, Math.round(effectiveSpeed || 34)));
   const joinedMessages = effectiveMessages.map((m) => m.trim()).filter(Boolean);
   if (joinedMessages.length === 0) return null;
@@ -147,7 +148,9 @@ export function PersonalizedSloganBar({
       onTouchStart={() => setPaused(true)}
       onTouchEnd={() => setPaused(false)}
       onTouchCancel={() => setPaused(false)}
-      className="no-print relative z-30 border-b border-blue-200/70 bg-gradient-to-r from-blue-50 via-indigo-50/80 to-sky-50 text-blue-950 select-none"
+      className={`no-print relative z-30 border-b border-blue-200/70 bg-gradient-to-r from-blue-50 via-indigo-50/80 to-sky-50 text-blue-950 select-none${
+        isResourceReader ? " [@media(max-height:520px)]:hidden" : ""
+      }`}
     >
       <div className="mx-auto flex min-h-[34px] max-w-[1440px] items-center gap-2 px-3 py-1 sm:px-5 xl:px-6">
         <span

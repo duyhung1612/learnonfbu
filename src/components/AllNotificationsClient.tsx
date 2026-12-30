@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
@@ -53,6 +53,12 @@ export interface ArchiveNotificationRow {
 }
 
 const PAGE_SIZE = 20;
+
+// Ghi nhớ tức thì trạng thái đã đọc / đã xóa trong phiên hiện tại để khi bấm nút Back
+// trình duyệt (Next.js Router Cache) quay lại /notifications không bị hiển thị trạng thái cũ (0 API thừa).
+const sessionReadAtById = new Map<string, string>();
+const sessionDeletedIdSet = new Set<string>();
+let sessionReadAllAtIso: string | null = null;
 
 function formatDateTimeVi(iso: string): string {
   try {
@@ -139,7 +145,68 @@ export function AllNotificationsClient({
   const router = useRouter();
   const { showToast } = useToast();
 
-  const [items, setItems] = useState<ArchiveNotificationRow[]>(initialItems);
+  const [localReadAt, setLocalReadAt] = useState<Record<string, string>>(() =>
+    Object.fromEntries(sessionReadAtById.entries())
+  );
+  const [localDeletedIds, setLocalDeletedIds] = useState<string[]>(() =>
+    Array.from(sessionDeletedIdSet)
+  );
+  const [localReadAllAt, setLocalReadAllAt] = useState<string | null>(
+    () => sessionReadAllAtIso
+  );
+
+  const items = useMemo<ArchiveNotificationRow[]>(() => {
+    const deletedSet = new Set(localDeletedIds);
+    const readAllCutoff = localReadAllAt
+      ? new Date(localReadAllAt).getTime()
+      : 0;
+    return initialItems
+      .filter((row) => !deletedSet.has(row.id))
+      .map((row) => {
+        if (row.isRead) return row;
+        const readIso = localReadAt[row.id];
+        if (readIso) {
+          return {
+            ...row,
+            isRead: true,
+            readAt: row.readAt || readIso,
+            ackedAt:
+              row.source === "ANNOUNCEMENT" && row.requireAck
+                ? row.ackedAt || readIso
+                : row.ackedAt,
+          };
+        }
+        if (
+          localReadAllAt &&
+          row.source === "PERSONAL" &&
+          new Date(row.createdAt).getTime() <= readAllCutoff
+        ) {
+          return { ...row, isRead: true, readAt: row.readAt || localReadAllAt };
+        }
+        return row;
+      });
+  }, [initialItems, localDeletedIds, localReadAllAt, localReadAt]);
+
+  useEffect(() => {
+    const onDismissed = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>)?.detail?.id;
+      if (!id) return;
+      const nowIso = new Date().toISOString();
+      sessionReadAtById.set(id, nowIso);
+      setLocalReadAt((prev) => (prev[id] ? prev : { ...prev, [id]: nowIso }));
+    };
+    const onReadAll = () => {
+      const nowIso = new Date().toISOString();
+      sessionReadAllAtIso = nowIso;
+      setLocalReadAllAt(nowIso);
+    };
+    window.addEventListener("fbu-notification-dismissed", onDismissed);
+    window.addEventListener("fbu-notification-read-all", onReadAll);
+    return () => {
+      window.removeEventListener("fbu-notification-dismissed", onDismissed);
+      window.removeEventListener("fbu-notification-read-all", onReadAll);
+    };
+  }, []);
   const [search, setSearch] = useState("");
   const [readFilter, setReadFilter] = useState<"ALL" | "UNREAD" | "READ">("ALL");
   const [categoryFilter, setCategoryFilter] =
@@ -197,11 +264,8 @@ export function AllNotificationsClient({
     const nowIso = new Date().toISOString();
 
     if (item.source === "PERSONAL") {
-      setItems((prev) =>
-        prev.map((x) =>
-          x.id === item.id ? { ...x, isRead: true, readAt: nowIso } : x
-        )
-      );
+      sessionReadAtById.set(item.id, nowIso);
+      setLocalReadAt((prev) => ({ ...prev, [item.id]: nowIso }));
       if (typeof window !== "undefined") {
         window.dispatchEvent(
           new CustomEvent("fbu-notification-dismissed", {
@@ -218,18 +282,8 @@ export function AllNotificationsClient({
     }
 
     if (item.announcementId) {
-      setItems((prev) =>
-        prev.map((x) =>
-          x.id === item.id
-            ? {
-                ...x,
-                isRead: true,
-                readAt: nowIso,
-                ackedAt: item.requireAck ? nowIso : x.ackedAt,
-              }
-            : x
-        )
-      );
+      sessionReadAtById.set(item.id, nowIso);
+      setLocalReadAt((prev) => ({ ...prev, [item.id]: nowIso }));
       await fetch(
         `/api/announcements/${encodeURIComponent(item.announcementId)}/read`,
         {
@@ -272,13 +326,8 @@ export function AllNotificationsClient({
         showToast("Không thể đánh dấu đã đọc lúc này.", "err");
         return;
       }
-      setItems((prev) =>
-        prev.map((x) =>
-          x.source === "PERSONAL" && !x.isRead
-            ? { ...x, isRead: true, readAt: nowIso }
-            : x
-        )
-      );
+      sessionReadAllAtIso = nowIso;
+      setLocalReadAllAt(nowIso);
       if (typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("fbu-notification-read-all"));
       }
@@ -310,7 +359,10 @@ export function AllNotificationsClient({
         showToast(data?.error || "Không thể xóa thông báo.", "err");
         return;
       }
-      setItems((prev) => prev.filter((x) => x.id !== target.id));
+      sessionDeletedIdSet.add(target.id);
+      setLocalDeletedIds((prev) =>
+        prev.includes(target.id) ? prev : [...prev, target.id]
+      );
       if (!target.isRead && typeof window !== "undefined") {
         window.dispatchEvent(
           new CustomEvent("fbu-notification-dismissed", {
