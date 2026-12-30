@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import { isBellExcludedUserNotificationType } from "@/lib/bell-notifications";
 import {
   FEEDBACK_REPLY_NOTIFICATION_TYPES,
   isFeedbackReplyNotificationType,
@@ -32,12 +33,16 @@ export async function PATCH(
       id: true,
       type: true,
       refId: true,
+      dismissedAt: true,
     },
   });
 
+  let countedInBell = false;
   if (target) {
     const now = new Date();
-    // Chỉ đóng thông báo nổi; không đánh dấu đã đọc phản hồi để dấu chấm đỏ vẫn còn trong Góp ý của bạn cho đến khi đọc.
+    countedInBell =
+      !target.dismissedAt && !isBellExcludedUserNotificationType(target.type);
+    // Chỉ đóng thông báo nổi; phản hồi góp ý được đồng bộ khi đánh dấu đã đọc ở /api/feedback/[id]/seen.
     if (isFeedbackReplyNotificationType(target.type) && target.refId) {
       await prisma.userNotification.updateMany({
         where: {
@@ -47,6 +52,21 @@ export async function PATCH(
             { id: target.id },
             {
               type: { in: [...FEEDBACK_REPLY_NOTIFICATION_TYPES] },
+              refId: target.refId,
+            },
+          ],
+        },
+        data: { dismissedAt: now },
+      });
+    } else if (target.refId) {
+      await prisma.userNotification.updateMany({
+        where: {
+          userId: guard.user.id,
+          dismissedAt: null,
+          OR: [
+            { id: target.id },
+            {
+              type: target.type,
               refId: target.refId,
             },
           ],
@@ -66,7 +86,7 @@ export async function PATCH(
   }
 
   return NextResponse.json(
-    { ok: true },
+    { ok: true, id: target?.id ?? id, countedInBell },
     { headers: { "Cache-Control": "no-store" } }
   );
 }

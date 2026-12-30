@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
-import { buildUnreadFeedbackReplyWhere } from "@/lib/feedback-notifications";
+import {
+  buildUnreadFeedbackReplyWhere,
+  FEEDBACK_REPLY_NOTIFICATION_TYPES,
+} from "@/lib/feedback-notifications";
 
 export async function POST(
   _request: Request,
@@ -27,17 +30,29 @@ export async function POST(
     );
   }
 
-  // Chỉ đánh dấu đã đọc để tắt dấu chấm đỏ; không tự đóng thông báo nổi (chỉ đóng khi người dùng bấm X).
-  if (report.studentSeenReplyAt === null) {
-    await prisma.feedbackReport.updateMany({
+  const now = new Date();
+  // Đánh dấu đã đọc phản hồi và đồng bộ luôn bản ghi thông báo phản hồi tương ứng.
+  await Promise.all([
+    report.studentSeenReplyAt === null
+      ? prisma.feedbackReport.updateMany({
+          where: {
+            id: report.id,
+            userId: guard.user.id,
+            studentSeenReplyAt: null,
+          },
+          data: { studentSeenReplyAt: now },
+        })
+      : Promise.resolve(),
+    prisma.userNotification.updateMany({
       where: {
-        id: report.id,
         userId: guard.user.id,
-        studentSeenReplyAt: null,
+        type: { in: [...FEEDBACK_REPLY_NOTIFICATION_TYPES] },
+        refId: report.id,
+        dismissedAt: null,
       },
-      data: { studentSeenReplyAt: new Date() },
-    });
-  }
+      data: { dismissedAt: now },
+    }),
+  ]);
 
   const unreadFeedbackReplyCount = await prisma.feedbackReport.count({
     where: buildUnreadFeedbackReplyWhere(guard.user.id),

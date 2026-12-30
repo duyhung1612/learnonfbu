@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { guardApiLite } from "@/lib/auth/api-guard";
-import { buildUnreadFeedbackReplyWhere } from "@/lib/feedback-notifications";
+import {
+  buildUnreadFeedbackReplyWhere,
+  FEEDBACK_REPLY_NOTIFICATION_TYPES,
+} from "@/lib/feedback-notifications";
 
 const bulkSeenSchema = z.object({
   ids: z.array(z.string().trim().min(1)).min(1).max(100),
@@ -27,14 +30,25 @@ export async function POST(request: Request) {
   const uniqueIds = Array.from(new Set(parsed.data.ids));
   const now = new Date();
 
-  await prisma.feedbackReport.updateMany({
-    where: {
-      id: { in: uniqueIds },
-      userId: guard.user.id,
-      studentSeenReplyAt: null,
-    },
-    data: { studentSeenReplyAt: now },
-  });
+  await Promise.all([
+    prisma.feedbackReport.updateMany({
+      where: {
+        id: { in: uniqueIds },
+        userId: guard.user.id,
+        studentSeenReplyAt: null,
+      },
+      data: { studentSeenReplyAt: now },
+    }),
+    prisma.userNotification.updateMany({
+      where: {
+        userId: guard.user.id,
+        type: { in: [...FEEDBACK_REPLY_NOTIFICATION_TYPES] },
+        refId: { in: uniqueIds },
+        dismissedAt: null,
+      },
+      data: { dismissedAt: now },
+    }),
+  ]);
 
   const unreadFeedbackReplyCount = await prisma.feedbackReport.count({
     where: buildUnreadFeedbackReplyWhere(guard.user.id),

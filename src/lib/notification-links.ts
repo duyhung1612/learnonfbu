@@ -105,6 +105,7 @@ function isUrlAllowedForRole(
 }
 
 export function extractIdentifierFromNotification(notif: {
+  type?: string;
   title: string;
   message: string;
   refId?: string | null;
@@ -117,8 +118,23 @@ export function extractIdentifierFromNotification(notif: {
 } {
   const combined = `${notif.title} ${notif.message}`;
 
-  const orderMatch = combined.match(/\b((?:TL|TOEIC)-[A-Z0-9-]{3,})\b/i);
-  const orderCode = orderMatch ? orderMatch[1].toUpperCase() : null;
+  const explicitOrderMatch = combined.match(
+    /(?:mã đơn|đơn hàng|đơn)\s*[:#]?\s*((?:TL-|TOEIC-|FBU)[A-Z0-9-]{4,})\b/i
+  );
+  const prefixedOrderMatch = combined.match(/\b((?:TL|TOEIC)-[A-Z0-9-]{3,})\b/i);
+  const isOrderContext =
+    notif.type === "ADMIN_NEW_ORDER" ||
+    notif.type === "TEACHER_NEW_ORDER" ||
+    /\bđơn\b/i.test(combined);
+  const fbuHexOrderMatch = isOrderContext
+    ? combined.match(/\b(FBU[0-9A-F]{6})\b/i)
+    : null;
+  const orderCode = (
+    explicitOrderMatch?.[1] ||
+    prefixedOrderMatch?.[1] ||
+    fbuHexOrderMatch?.[1] ||
+    ""
+  ).toUpperCase() || null;
 
   const ticketMatch = combined.match(/\b(CSKH-[A-Z0-9]{4,})\b/i);
   const ticketCode = ticketMatch ? ticketMatch[1].toUpperCase() : null;
@@ -128,11 +144,14 @@ export function extractIdentifierFromNotification(notif: {
   const parenMatches = combined.matchAll(/\(([A-Za-z0-9._-]{3,30})\)/g);
   for (const m of parenMatches) {
     const candidate = m[1];
+    const upperCand = candidate.toUpperCase();
+    if (orderCode && upperCand === orderCode) continue;
+    if (ticketCode && upperCand === ticketCode) continue;
     if (
       !/^(?:giờ|VN|ngày|lần|slide|sheet|30|7)$/i.test(candidate) &&
       (/[0-9]/.test(candidate) || /^[A-Z0-9._-]{3,20}$/.test(candidate))
     ) {
-      username = candidate.toUpperCase();
+      username = upperCand;
       break;
     }
   }
@@ -151,7 +170,13 @@ export function extractIdentifierFromNotification(notif: {
   );
   if (classMatch?.[1]) {
     const cand = classMatch[1].toUpperCase();
-    if (cand !== "CỦA" && cand !== "MỚI" && cand !== "KHÁC") {
+    if (
+      cand !== "CỦA" &&
+      cand !== "MỚI" &&
+      cand !== "KHÁC" &&
+      cand !== "HỌC" &&
+      cand !== "PHẦN"
+    ) {
       classCode = cand;
     }
   }
@@ -162,8 +187,9 @@ export function extractIdentifierFromNotification(notif: {
     const afterColon = notif.title.includes(":")
       ? notif.title.split(":").slice(1).join(":").trim()
       : notif.title.trim();
-    if (afterColon.length >= 2) {
-      fallbackQuery = afterColon.slice(0, 60);
+    const cleanedTitle = afterColon.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+    if (cleanedTitle.length >= 2) {
+      fallbackQuery = cleanedTitle.slice(0, 60);
     }
   }
 
@@ -180,33 +206,98 @@ function enrichPermittedUrl(
     const ids = extractIdentifierFromNotification(notif);
 
     if (u.pathname === "/admin/users") {
-      const qVal = u.searchParams.get("q") || ids.username;
+      const qVal = u.searchParams.get("q") || ids.username || ids.fallbackQuery;
       if (qVal && !u.searchParams.get("q")) {
         u.searchParams.set("q", qVal);
       }
-      if (qVal && !u.searchParams.get("highlightUser")) {
-        u.searchParams.set("highlightUser", qVal);
+      const hlVal = u.searchParams.get("highlightUser") || ids.username;
+      if (hlVal && !u.searchParams.get("highlightUser")) {
+        u.searchParams.set("highlightUser", hlVal);
       }
       return `${u.pathname}${u.search}${u.hash}`;
     }
 
     if (u.pathname === "/teacher/students") {
-      const qVal = u.searchParams.get("q") || ids.username;
+      const qVal = u.searchParams.get("q") || ids.username || ids.fallbackQuery;
       if (qVal && !u.searchParams.get("q")) {
         u.searchParams.set("q", qVal);
       }
-      if (qVal && !u.searchParams.get("highlightUser")) {
-        u.searchParams.set("highlightUser", qVal);
+      const hlVal = u.searchParams.get("highlightUser") || ids.username;
+      if (hlVal && !u.searchParams.get("highlightUser")) {
+        u.searchParams.set("highlightUser", hlVal);
+      }
+      return `${u.pathname}${u.search}${u.hash}`;
+    }
+
+    if (u.pathname === "/teacher/classes") {
+      if (ids.orderCode && !u.searchParams.get("orderCode")) {
+        u.searchParams.set("orderCode", ids.orderCode);
+        if (!u.searchParams.get("tab")) {
+          u.searchParams.set("tab", "materials");
+        }
+      } else if (ids.classCode && !u.searchParams.get("classId") && !u.searchParams.get("q")) {
+        u.searchParams.set("q", ids.classCode);
+      }
+      return `${u.pathname}${u.search}${u.hash}`;
+    }
+
+    if (u.pathname === "/teacher/feedback") {
+      if (notif.refId && !u.searchParams.get("reportId")) {
+        u.searchParams.set("reportId", notif.refId);
+      } else if (!u.searchParams.get("reportId") && !u.searchParams.get("q") && ids.fallbackQuery) {
+        u.searchParams.set("q", ids.fallbackQuery);
       }
       return `${u.pathname}${u.search}${u.hash}`;
     }
 
     if (u.pathname === "/admin/feedback") {
-      if (ids.orderCode && !u.searchParams.get("orderCode") && u.searchParams.get("tab") === "orders") {
+      if (!u.searchParams.get("tab")) {
+        if (notif.type === "ADMIN_NEW_ORDER" || ids.orderCode) {
+          u.searchParams.set("tab", "orders");
+        } else if (notif.type === "ADMIN_NEW_SUPPORT" || ids.ticketCode) {
+          u.searchParams.set("tab", "tickets");
+        } else if (notif.type === "ADMIN_NEW_FEEDBACK") {
+          u.searchParams.set("tab", "feedback");
+        }
+      }
+      const tab = u.searchParams.get("tab");
+      if (tab === "orders") {
+        if (ids.orderCode && !u.searchParams.get("orderCode")) {
+          u.searchParams.set("orderCode", ids.orderCode);
+        }
+        if (!u.searchParams.get("q") && (ids.orderCode || ids.username || ids.fallbackQuery)) {
+          u.searchParams.set("q", ids.orderCode || ids.username || ids.fallbackQuery || "");
+        }
+      } else if (tab === "tickets") {
+        if (ids.ticketCode && !u.searchParams.get("ticketCode")) {
+          u.searchParams.set("ticketCode", ids.ticketCode);
+        }
+        if (!u.searchParams.get("q") && (ids.ticketCode || ids.username || ids.fallbackQuery)) {
+          u.searchParams.set("q", ids.ticketCode || ids.username || ids.fallbackQuery || "");
+        }
+      } else if (tab === "feedback") {
+        if (notif.refId && !u.searchParams.get("reportId")) {
+          u.searchParams.set("reportId", notif.refId);
+        } else if (!u.searchParams.get("reportId") && !u.searchParams.get("q") && ids.fallbackQuery) {
+          u.searchParams.set("q", ids.fallbackQuery);
+        }
+      }
+      return `${u.pathname}${u.search}${u.hash}`;
+    }
+
+    if (u.pathname === "/admin/toeic-orders") {
+      if (ids.orderCode && !u.searchParams.get("orderCode")) {
         u.searchParams.set("orderCode", ids.orderCode);
       }
-      if (ids.ticketCode && !u.searchParams.get("ticketCode") && u.searchParams.get("tab") === "tickets") {
-        u.searchParams.set("ticketCode", ids.ticketCode);
+      if (!u.searchParams.get("q") && (ids.orderCode || ids.username || ids.fallbackQuery)) {
+        u.searchParams.set("q", ids.orderCode || ids.username || ids.fallbackQuery || "");
+      }
+      return `${u.pathname}${u.search}${u.hash}`;
+    }
+
+    if (u.pathname === "/feedback") {
+      if (notif.refId && !u.searchParams.get("reportId")) {
+        u.searchParams.set("reportId", notif.refId);
       }
       return `${u.pathname}${u.search}${u.hash}`;
     }
@@ -248,7 +339,11 @@ export function resolveNotificationTargetUrl(
   role: string | null | undefined
 ): string | null {
   const explicit = notif.actionUrl?.trim() || "";
-  if (explicit && isUrlAllowedForRole(explicit, role)) {
+  if (
+    explicit &&
+    !(explicit === "/login" && role === "STUDENT") &&
+    isUrlAllowedForRole(explicit, role)
+  ) {
     return enrichPermittedUrl(explicit, notif, role);
   }
 
@@ -311,8 +406,11 @@ export function resolveNotificationTargetUrl(
 
   if (notif.type === "TEACHER_NEW_ORDER") {
     if (role !== "TEACHER" && role !== "ADMIN") return null;
-    return ids.orderCode
-      ? `/teacher/classes?orderCode=${encodeURIComponent(ids.orderCode)}`
+    if (ids.orderCode) {
+      return `/teacher/classes?tab=materials&orderCode=${encodeURIComponent(ids.orderCode)}`;
+    }
+    return ids.classCode
+      ? `/teacher/classes?q=${encodeURIComponent(ids.classCode)}`
       : "/teacher/classes";
   }
 

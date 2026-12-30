@@ -20,6 +20,7 @@ export async function GET() {
   return NextResponse.json(
     {
       notifications: summary.notifications,
+      unreadPersonalNotificationCount: summary.unreadPersonalNotificationCount,
       unreadFeedbackReplyCount: summary.unreadFeedbackReplyCount,
       announcements: announcementPayload.items,
       unreadAnnouncementCount: announcementPayload.unreadCount,

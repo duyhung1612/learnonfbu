@@ -24,6 +24,11 @@ import {
   dedupeActiveNotifications,
   isFeedbackReplyNotificationType,
 } from "@/lib/feedback-notifications";
+import {
+  filterCornerUserNotifications,
+  isBellExcludedUserNotificationType,
+} from "@/lib/bell-notifications";
+import { useAnnouncementBadges } from "./AnnouncementCenter";
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { dispatchPetReaction } from "@/lib/pet-events";
 import { normalizeRoleTerminologyForDisplay } from "@/lib/role-terminology";
@@ -439,6 +444,7 @@ export function GiftNotificationCenter({
 }) {
   const pathname = usePathname() || "";
   const router = useRouter();
+  const unifiedBadges = useAnnouncementBadges();
   const [bellOpen, setBellOpen] = useState(false);
 
   useEffect(() => {
@@ -455,11 +461,20 @@ export function GiftNotificationCenter({
     };
   }, []);
 
+  const filteredInitialNotifications = useMemo(
+    () =>
+      userId
+        ? dedupeActiveNotifications(
+            filterCornerUserNotifications(initialNotifications)
+          )
+        : [],
+    [userId, initialNotifications]
+  );
   const [syncedUserId, setSyncedUserId] = useState<string | null>(userId);
   const [syncedInitial, setSyncedInitial] =
     useState<ActiveGiftNotification[]>(initialNotifications);
-  const [items, setItems] = useState<ActiveGiftNotification[]>(() =>
-    userId ? dedupeActiveNotifications(initialNotifications) : []
+  const [items, setItems] = useState<ActiveGiftNotification[]>(
+    () => filteredInitialNotifications
   );
   const [exitDirections, setExitDirections] = useState<Record<string, number>>({});
   const [sessionHiddenIds, setSessionHiddenIds] = useState<Set<string>>(
@@ -480,14 +495,18 @@ export function GiftNotificationCenter({
     setSyncedInitial(initialNotifications);
     setExitDirections({});
     setSessionHiddenIds(new Set());
-    setItems(userId ? dedupeActiveNotifications(initialNotifications) : []);
+    setItems(filteredInitialNotifications);
   } else if (syncedInitial !== initialNotifications) {
     setSyncedInitial(initialNotifications);
     if (!userId) {
       setItems([]);
-    } else if (initialNotifications.length > 0) {
+    } else if (filteredInitialNotifications.length > 0) {
       setItems((prev) =>
-        mergeIncomingNotifications(prev, initialNotifications, dismissedIdsRef.current)
+        mergeIncomingNotifications(
+          prev,
+          filteredInitialNotifications,
+          dismissedIdsRef.current
+        )
       );
     }
   }
@@ -587,6 +606,7 @@ export function GiftNotificationCenter({
         if (!res.ok) return;
         const data = (await res.json()) as {
           notifications?: ActiveGiftNotification[];
+          unreadPersonalNotificationCount?: number;
           unreadFeedbackReplyCount?: number;
           adminInboxCount?: number;
           teacherOrderCount?: number;
@@ -598,6 +618,7 @@ export function GiftNotificationCenter({
         if (
           typeof window !== "undefined" &&
           (typeof data.unreadFeedbackReplyCount === "number" ||
+            typeof data.unreadPersonalNotificationCount === "number" ||
             typeof data.adminInboxCount === "number" ||
             typeof data.teacherOrderCount === "number" ||
             typeof data.dueReviewCount === "number" ||
@@ -610,6 +631,12 @@ export function GiftNotificationCenter({
             new CustomEvent("fbu-notifications-updated", {
               detail: {
                 unreadFeedbackReplyCount: data.unreadFeedbackReplyCount,
+                ...(typeof data.unreadPersonalNotificationCount === "number"
+                  ? {
+                      unreadPersonalNotificationCount:
+                        data.unreadPersonalNotificationCount,
+                    }
+                  : {}),
                 adminInboxCount: data.adminInboxCount,
                 teacherOrderCount: data.teacherOrderCount,
                 dueReviewCount: data.dueReviewCount,
@@ -629,7 +656,9 @@ export function GiftNotificationCenter({
         }
         if (!Array.isArray(data.notifications)) return;
         const incoming = dedupeActiveNotifications(
-          data.notifications.filter((n) => !dismissedIdsRef.current.has(n.id))
+          filterCornerUserNotifications(data.notifications).filter(
+            (n) => !dismissedIdsRef.current.has(n.id)
+          )
         );
         celebrateCoinGift(incoming);
         setItems((prev) => {
@@ -730,12 +759,17 @@ export function GiftNotificationCenter({
     async (id: string, direction: -1 | 1 = 1) => {
       if (dismissedIdsRef.current.has(id)) return;
       const removedItem = itemsRef.current.find((item) => item.id === id);
+      const countedInBell = removedItem
+        ? !isBellExcludedUserNotificationType(removedItem.type)
+        : true;
       dismissedIdsRef.current.add(id);
       setExitDirections((prev) => ({ ...prev, [id]: direction }));
       setItems((prev) => prev.filter((item) => item.id !== id));
       if (typeof window !== "undefined") {
         window.dispatchEvent(
-          new CustomEvent("fbu-notification-dismissed", { detail: { id } })
+          new CustomEvent("fbu-notification-dismissed", {
+            detail: { id, countedInBell },
+          })
         );
       }
 
@@ -809,15 +843,20 @@ export function GiftNotificationCenter({
   }, [items, sessionHiddenIds]);
 
   const shownItems = visibleItems.slice(0, MAX_VISIBLE_FLOATING);
-  const hiddenCount = Math.max(0, visibleItems.length - shownItems.length);
+  const unifiedBellTotal = unifiedBadges?.bellTotal ?? visibleItems.length;
+  const unifiedBadgeText =
+    unifiedBellTotal > 99 ? "99+" : String(unifiedBellTotal);
 
   const isExamAttemptRoute = isActiveExamAttemptPath(pathname);
   const isResourceViewerRoute = /^\/student\/resources\/[^/]+$/.test(pathname);
+  const isNotificationsArchiveRoute =
+    pathname === "/notifications" || pathname.startsWith("/notifications/");
   if (
     !userId ||
     visibleItems.length === 0 ||
     isExamAttemptRoute ||
     isResourceViewerRoute ||
+    isNotificationsArchiveRoute ||
     bellOpen
   )
     return null;
@@ -852,11 +891,16 @@ export function GiftNotificationCenter({
           className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-blue-700 hover:underline"
         >
           <Bell className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">
-            {hiddenCount > 0
-              ? `Tất cả (+${hiddenCount} tin khác)`
-              : "Tất cả thông báo"}
-          </span>
+          <span className="truncate">Tất cả thông báo</span>
+          {unifiedBellTotal > 0 && (
+            <span
+              data-testid="floating-notif-all-count"
+              data-badge-total={unifiedBellTotal}
+              className="fbu-count-badge inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums"
+            >
+              {unifiedBadgeText}
+            </span>
+          )}
         </Link>
 
         <button

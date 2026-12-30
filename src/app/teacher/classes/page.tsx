@@ -38,7 +38,12 @@ export const metadata = buildPageMetadata({
 export default async function TeacherClassesPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ classId?: string; tab?: string; orderCode?: string }>;
+  searchParams?: Promise<{
+    classId?: string;
+    tab?: string;
+    orderCode?: string;
+    q?: string;
+  }>;
 }) {
   const user = await requireRole(["TEACHER", "ADMIN"]);
   const resolvedSearchParams = (await searchParams) ?? {};
@@ -656,6 +661,30 @@ export default async function TeacherClassesPage({
   ) {
     redirect("/forbidden");
   }
+  const initialOrderCode =
+    typeof resolvedSearchParams.orderCode === "string"
+      ? resolvedSearchParams.orderCode.trim().toUpperCase()
+      : null;
+  const reqQuery =
+    typeof resolvedSearchParams.q === "string"
+      ? resolvedSearchParams.q.trim().toLowerCase()
+      : "";
+  const resolvedClassId =
+    reqClassId ||
+    (initialOrderCode
+      ? formattedClasses.find((c) =>
+          c.materialOrders.some(
+            (o) => o.orderCode.toUpperCase() === initialOrderCode
+          )
+        )?.id ?? null
+      : null) ||
+    (reqQuery
+      ? formattedClasses.find(
+          (c) =>
+            c.code.toLowerCase() === reqQuery ||
+            c.name.toLowerCase().includes(reqQuery)
+        )?.id ?? null
+      : null);
   const reqTab = resolvedSearchParams.tab;
   const initialSectionMode =
     reqTab === "materials" ||
@@ -663,11 +692,9 @@ export default async function TeacherClassesPage({
     reqTab === "exams" ||
     reqTab === "all"
       ? reqTab
+      : initialOrderCode && resolvedClassId
+      ? "materials"
       : undefined;
-  const initialOrderCode =
-    typeof resolvedSearchParams.orderCode === "string"
-      ? resolvedSearchParams.orderCode.toUpperCase()
-      : null;
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">
@@ -696,7 +723,7 @@ export default async function TeacherClassesPage({
           availableExams={availableExams}
           currentUserId={user.id}
           isAdmin={user.role === "ADMIN"}
-          initialClassId={reqClassId}
+          initialClassId={resolvedClassId}
           initialSectionMode={initialSectionMode}
           initialOrderCode={initialOrderCode}
         />

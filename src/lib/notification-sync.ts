@@ -8,9 +8,22 @@ export interface LiveBellSummaryPayload {
   teacherOrderCount?: number;
   dueReviewCount?: number;
   unreadFeedbackReplyCount?: number;
+  unreadPersonalNotificationCount?: number;
   bellActionItems?: BellActionItem[];
   workCounts?: Partial<LiveWorkCounts>;
   dismissedNotificationIds?: string[];
+}
+
+export function dispatchAnnouncementRead(payload: {
+  id: string;
+  readAt?: string | null;
+  ackedAt?: string | null;
+  ack?: boolean;
+}): void {
+  if (typeof window === "undefined" || !payload.id) return;
+  window.dispatchEvent(
+    new CustomEvent("fbu-announcement-read", { detail: payload })
+  );
 }
 
 export function dispatchNotificationSummary(

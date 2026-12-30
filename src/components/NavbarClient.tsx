@@ -399,6 +399,13 @@ export function NavbarClient({
   const initialUserKey = initialUser?.id ?? initialUser?.username ?? null;
   const user =
     initialUser && loggedOutUserKey === initialUserKey ? null : initialUser;
+  const effectiveBellTotal =
+    unifiedBadges?.bellTotal ??
+    (user?.role === "ADMIN"
+      ? liveAdminInboxCount + liveUnreadFeedbackCount
+      : user?.role === "TEACHER"
+      ? liveTeacherOrderCount + liveUnreadFeedbackCount
+      : liveDueReviewCount + liveUnreadFeedbackCount);
   const [pendingNav, setPendingNav] = useState<{
     href: string;
     fromPath: string;
@@ -1003,9 +1010,7 @@ export function NavbarClient({
           href: "/notifications",
           icon: "announcements",
           badgeCount:
-            effectivePersonalNoticeCount > 0
-              ? effectivePersonalNoticeCount
-              : undefined,
+            effectiveBellTotal > 0 ? effectiveBellTotal : undefined,
           iconTone: "blue",
         },
         {
@@ -1092,9 +1097,7 @@ export function NavbarClient({
           href: "/notifications",
           icon: "announcements",
           badgeCount:
-            effectivePersonalNoticeCount > 0
-              ? effectivePersonalNoticeCount
-              : undefined,
+            effectiveBellTotal > 0 ? effectiveBellTotal : undefined,
           iconTone: "blue",
         },
         {
@@ -1193,7 +1196,7 @@ export function NavbarClient({
     effectiveAdminAnnouncementsCount,
     effectiveTeacherStudentsCount,
     effectiveUnreadFeedbackCount,
-    effectivePersonalNoticeCount,
+    effectiveBellTotal,
   ]);
 
   async function handleLogout() {
@@ -1770,12 +1773,13 @@ export function NavbarClient({
                                 </span>
                                 <span>Tất cả thông báo</span>
                               </span>
-                              {effectivePersonalNoticeCount > 0 && (
+                              {effectiveBellTotal > 0 && (
                                 <span
-                                  data-badge-count={effectivePersonalNoticeCount}
+                                  data-testid="menu-all-notifications-badge"
+                                  data-badge-count={effectiveBellTotal}
                                   className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums"
                                 >
-                                  {formatCornerBadgeCount(effectivePersonalNoticeCount)}
+                                  {formatCornerBadgeCount(effectiveBellTotal)}
                                 </span>
                               )}
                             </Link>
@@ -1790,29 +1794,6 @@ export function NavbarClient({
                                 <History className="h-4 w-4" aria-hidden="true" />
                               </span>
                               <span>Nhật ký bài làm</span>
-                            </Link>
-                            <Link
-                              href="/notifications"
-                              role="menuitem"
-                              data-testid="staff-menu-all-notifications"
-                              onClick={() => setOpenForPath(null)}
-                              className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
-                                pathname === "/notifications"
-                                  ? "bg-blue-50 text-blue-700"
-                                  : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
-                              }`}
-                            >
-                              <span className="flex items-center gap-2.5">
-                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
-                                  <Megaphone className="h-4 w-4" />
-                                </span>
-                                <span>Tất cả thông báo</span>
-                              </span>
-                              {effectivePersonalNoticeCount > 0 && (
-                                <span className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums">
-                                  {formatCornerBadgeCount(effectivePersonalNoticeCount)}
-                                </span>
-                              )}
                             </Link>
                             <Link
                               href="/leaderboard"
@@ -1930,9 +1911,13 @@ export function NavbarClient({
                                 </span>
                                 <span>Tất cả thông báo</span>
                               </span>
-                              {effectivePersonalNoticeCount > 0 && (
-                                <span className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums">
-                                  {formatCornerBadgeCount(effectivePersonalNoticeCount)}
+                              {effectiveBellTotal > 0 && (
+                                <span
+                                  data-testid="menu-all-notifications-badge"
+                                  data-badge-count={effectiveBellTotal}
+                                  className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums"
+                                >
+                                  {formatCornerBadgeCount(effectiveBellTotal)}
                                 </span>
                               )}
                             </Link>
@@ -2436,9 +2421,13 @@ export function NavbarClient({
                               </span>
                               <span className="min-w-0 truncate">Tất cả thông báo</span>
                             </span>
-                            {effectivePersonalNoticeCount > 0 && (
-                              <span className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10.5px] font-bold leading-none tabular-nums whitespace-nowrap">
-                                {formatCornerBadgeCount(effectivePersonalNoticeCount)}
+                            {effectiveBellTotal > 0 && (
+                              <span
+                                data-testid="mobile-student-all-notifications-badge"
+                                data-badge-count={effectiveBellTotal}
+                                className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10.5px] font-bold leading-none tabular-nums whitespace-nowrap"
+                              >
+                                {formatCornerBadgeCount(effectiveBellTotal)}
                               </span>
                             )}
                           </Link>

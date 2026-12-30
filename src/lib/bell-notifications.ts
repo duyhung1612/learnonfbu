@@ -1,4 +1,7 @@
-import { isFeedbackReplyNotificationType } from "@/lib/feedback-notifications";
+import {
+  FEEDBACK_REPLY_NOTIFICATION_TYPES,
+  isFeedbackReplyNotificationType,
+} from "@/lib/feedback-notifications";
 
 export interface BellActionItem {
   id: string;
@@ -80,9 +83,9 @@ export function normalizeBellWorkCounts(
 
 /**
  * Loại trừ các UserNotification đã có bộ đếm chuyên biệt trong bellActionItems hoặc unreadFeedbackReplyCount
- * để Chuông không bao giờ cộng trùng cùng 1 sự kiện 2 lần.
+ * để Chuông, Badge menu, Thẻ góc phải và Trang Tất cả thông báo không bao giờ cộng trùng cùng 1 sự kiện 2 lần.
  */
-const REDUNDANT_BELL_USER_NOTIFICATION_TYPES = new Set<string>([
+export const REDUNDANT_BELL_USER_NOTIFICATION_TYPE_LIST = [
   "ADMIN_PASSWORD_RESET_MISMATCH",
   "CLASS_ENROLL_PENDING",
   "ADMIN_REGISTER_PENDING",
@@ -92,15 +95,43 @@ const REDUNDANT_BELL_USER_NOTIFICATION_TYPES = new Set<string>([
   "ADMIN_NEW_SUPPORT",
   "ADMIN_NEW_FEEDBACK",
   "TEACHER_NEW_FEEDBACK",
-]);
+] as const;
+
+export const REDUNDANT_BELL_USER_NOTIFICATION_TYPES = new Set<string>(
+  REDUNDANT_BELL_USER_NOTIFICATION_TYPE_LIST
+);
+
+export const BELL_EXCLUDED_USER_NOTIFICATION_TYPE_LIST = [
+  ...REDUNDANT_BELL_USER_NOTIFICATION_TYPE_LIST,
+  ...FEEDBACK_REPLY_NOTIFICATION_TYPES,
+] as const;
+
+export function isRedundantBellUserNotificationType(type: string): boolean {
+  return REDUNDANT_BELL_USER_NOTIFICATION_TYPES.has(type);
+}
+
+export function isBellExcludedUserNotificationType(type: string): boolean {
+  return (
+    isFeedbackReplyNotificationType(type) ||
+    REDUNDANT_BELL_USER_NOTIFICATION_TYPES.has(type)
+  );
+}
 
 export function filterBellUserNotifications<T extends { type: string }>(
   items: T[]
 ): T[] {
+  return items.filter((item) => !isBellExcludedUserNotificationType(item.type));
+}
+
+/**
+ * Lọc thẻ thông báo nổi góc phải: giữ các thông báo cá nhân chưa đọc và phản hồi góp ý,
+ * loại trừ các bản ghi bóng trùng với mục Việc cần xử lý để bấm đóng thẻ luôn đồng bộ với Chuông.
+ */
+export function filterCornerUserNotifications<T extends { type: string }>(
+  items: T[]
+): T[] {
   return items.filter(
-    (item) =>
-      !isFeedbackReplyNotificationType(item.type) &&
-      !REDUNDANT_BELL_USER_NOTIFICATION_TYPES.has(item.type)
+    (item) => !REDUNDANT_BELL_USER_NOTIFICATION_TYPES.has(item.type)
   );
 }
 
@@ -281,6 +312,11 @@ export function buildBellActionItems(
 
 export interface UnifiedNavBadgeSummary {
   bellTotal: number;
+  actionItemsTotal: number;
+  pendingWorkTotal: number;
+  unreadAnnouncementCount: number;
+  unreadUserNotificationCount: number;
+  unreadHistoryTotal: number;
   adminUsersBadge: number;
   adminClassesBadge: number;
   adminInboxBadge: number;
@@ -297,7 +333,8 @@ export interface UnifiedNavBadgeSummary {
 
 /**
  * Nguồn tính toán duy nhất đảm bảo:
- * Tổng số hiển thị trên Chuông === Tổng số trên tất cả các mục chức năng tương ứng theo từng vai trò.
+ * Tổng số hiển thị trên Chuông === Tổng số trên tất cả các mục chức năng tương ứng theo từng vai trò
+ * === Tổng "Việc cần xử lý + Thông báo chưa đọc" trên trang Tất cả thông báo.
  */
 export function computeUnifiedNavBadges(params: {
   role: string | null | undefined;
@@ -319,11 +356,13 @@ export function computeUnifiedNavBadges(params: {
   const userNotifs = safeCount(params.userNotificationCount);
   const myFeedbackBadge = safeCount(params.unreadFeedbackReplyCount);
   const profileCheckBadge = params.needsProfileCheck ? 1 : 0;
+  const pendingWorkTotal =
+    actionItemsTotal + myFeedbackBadge + profileCheckBadge;
+  const unreadHistoryTotal = unreadAnnouncements + userNotifs;
   const personalNoticeBadge =
     unreadAnnouncements + userNotifs + profileCheckBadge;
 
-  const bellTotal =
-    actionItemsTotal + myFeedbackBadge + personalNoticeBadge;
+  const bellTotal = pendingWorkTotal + unreadHistoryTotal;
 
   const pendingOrders = byKind.get("PENDING_ORDERS") ?? 0;
   const pendingEnrollments = byKind.get("PENDING_ENROLLMENTS") ?? 0;
@@ -338,6 +377,11 @@ export function computeUnifiedNavBadges(params: {
 
   return {
     bellTotal,
+    actionItemsTotal,
+    pendingWorkTotal,
+    unreadAnnouncementCount: unreadAnnouncements,
+    unreadUserNotificationCount: userNotifs,
+    unreadHistoryTotal,
     // ADMIN: bellTotal = adminUsersBadge + adminClassesBadge + adminInboxBadge + adminAnnouncementsBadge + myFeedbackBadge
     adminUsersBadge: pendingUsers + pendingPasswordResets,
     adminClassesBadge: pendingEnrollments,

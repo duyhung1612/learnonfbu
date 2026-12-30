@@ -179,6 +179,7 @@ export function AnnouncementProvider({
   initialUnreadFeedbackCount = 0,
   initialActionItems = [],
   initialUserNotifications = [],
+  initialUnreadUserNotificationCount,
   needsProfileCheck = false,
   hasInProgressAttempt = false,
   children,
@@ -189,12 +190,26 @@ export function AnnouncementProvider({
   initialUnreadFeedbackCount?: number;
   initialActionItems?: BellActionItem[];
   initialUserNotifications?: BellUserNotificationItem[];
+  initialUnreadUserNotificationCount?: number;
   needsProfileCheck?: boolean;
   hasInProgressAttempt?: boolean;
   children: React.ReactNode;
 }) {
   const pathname = usePathname() || "";
   const [syncedUserId, setSyncedUserId] = useState<string | null>(userId);
+  const initialFilteredUserNotifs = useMemo(
+    () => filterBellUserNotifications(initialUserNotifications),
+    [initialUserNotifications]
+  );
+  const resolvedInitialUnreadUserNotifCount =
+    typeof initialUnreadUserNotificationCount === "number" &&
+    Number.isFinite(initialUnreadUserNotificationCount) &&
+    initialUnreadUserNotificationCount >= 0
+      ? Math.max(
+          Math.floor(initialUnreadUserNotificationCount),
+          initialFilteredUserNotifs.length
+        )
+      : initialFilteredUserNotifs.length;
   const initialActionItemsKey = useMemo(
     () =>
       initialActionItems
@@ -210,6 +225,8 @@ export function AnnouncementProvider({
   const [syncedUserNotifsProp, setSyncedUserNotifsProp] = useState<
     BellUserNotificationItem[]
   >(initialUserNotifications);
+  const [syncedUnreadUserNotifCountProp, setSyncedUnreadUserNotifCountProp] =
+    useState<number>(resolvedInitialUnreadUserNotifCount);
   const [syncedFeedbackProp, setSyncedFeedbackProp] = useState(
     initialUnreadFeedbackCount
   );
@@ -218,7 +235,9 @@ export function AnnouncementProvider({
     useState<BellActionItem[]>(initialActionItems);
   const [userNotifications, setUserNotifications] = useState<
     BellUserNotificationItem[]
-  >(() => filterBellUserNotifications(initialUserNotifications));
+  >(() => initialFilteredUserNotifs);
+  const [unreadUserNotificationCount, setUnreadUserNotificationCount] =
+    useState<number>(resolvedInitialUnreadUserNotifCount);
   const [unreadFeedbackCount, setUnreadFeedbackCount] = useState(
     initialUnreadFeedbackCount
   );
@@ -238,6 +257,7 @@ export function AnnouncementProvider({
   const [busyId, setBusyId] = useState<string | null>(null);
   const readingInFlightRef = useRef<Set<string>>(new Set());
   const autoMarkedReadRef = useRef<Set<string>>(new Set());
+  const dismissedBellIdsRef = useRef<Set<string>>(new Set());
   const lastLiveActionSyncAtRef = useRef<number>(0);
 
   const bellOpen = bellOpenForPath === pathname;
@@ -265,9 +285,11 @@ export function AnnouncementProvider({
     setSyncedInitialItems(initialItems);
     setSyncedActionItemsKey(initialActionItemsKey);
     setSyncedUserNotifsProp(initialUserNotifications);
+    setSyncedUnreadUserNotifCountProp(resolvedInitialUnreadUserNotifCount);
     setItems(initialItems);
     setActionItems(initialActionItems);
-    setUserNotifications(filterBellUserNotifications(initialUserNotifications));
+    setUserNotifications(initialFilteredUserNotifs);
+    setUnreadUserNotificationCount(resolvedInitialUnreadUserNotifCount);
     setBellOpenForPath(null);
     setManualModalItem(null);
     setClosedAutoModalIds(new Set());
@@ -284,9 +306,11 @@ export function AnnouncementProvider({
     }
     if (syncedUserNotifsProp !== initialUserNotifications) {
       setSyncedUserNotifsProp(initialUserNotifications);
-      setUserNotifications(
-        filterBellUserNotifications(initialUserNotifications)
-      );
+      setUserNotifications(initialFilteredUserNotifs);
+    }
+    if (syncedUnreadUserNotifCountProp !== resolvedInitialUnreadUserNotifCount) {
+      setSyncedUnreadUserNotifCountProp(resolvedInitialUnreadUserNotifCount);
+      setUnreadUserNotificationCount(resolvedInitialUnreadUserNotifCount);
     }
   }
 
@@ -345,6 +369,11 @@ export function AnnouncementProvider({
     [userId]
   );
 
+  // Làm sạch bộ đệm ID đã đánh dấu đọc khi đổi user hoặc nhận tổng mới từ server
+  useEffect(() => {
+    dismissedBellIdsRef.current = new Set();
+  }, [userId, resolvedInitialUnreadUserNotifCount]);
+
   // Nhận cập nhật thụ động từ lần gọi /api/notifications sẵn có hoặc BellSummarySync sau SSR/mutation (0 polling)
   useEffect(() => {
     const onNotifUpdated = (event: Event) => {
@@ -353,6 +382,7 @@ export function AnnouncementProvider({
           issuedAt?: number;
           announcements?: UserAnnouncementItem[];
           unreadFeedbackReplyCount?: number;
+          unreadPersonalNotificationCount?: number;
           bellActionItems?: BellActionItem[];
           notifications?: BellUserNotificationItem[];
         }>
@@ -375,17 +405,71 @@ export function AnnouncementProvider({
         setActionItems(detail.bellActionItems);
       }
       if (Array.isArray(detail?.notifications)) {
-        setUserNotifications(filterBellUserNotifications(detail.notifications));
+        const filtered = filterBellUserNotifications(detail.notifications);
+        setUserNotifications(filtered);
+        if (typeof detail.unreadPersonalNotificationCount === "number") {
+          dismissedBellIdsRef.current = new Set();
+          setUnreadUserNotificationCount(
+            Math.max(
+              Math.floor(detail.unreadPersonalNotificationCount),
+              filtered.length
+            )
+          );
+        } else {
+          dismissedBellIdsRef.current = new Set();
+          setUnreadUserNotificationCount(filtered.length);
+        }
+      } else if (typeof detail?.unreadPersonalNotificationCount === "number") {
+        dismissedBellIdsRef.current = new Set();
+        setUnreadUserNotificationCount(
+          Math.max(0, Math.floor(detail.unreadPersonalNotificationCount))
+        );
       }
     };
     const onNotifDismissed = (event: Event) => {
-      const id = (event as CustomEvent<{ id?: string }>)?.detail?.id;
-      if (typeof id === "string" && id) {
-        setUserNotifications((prev) => prev.filter((item) => item.id !== id));
+      const detail = (
+        event as CustomEvent<{ id?: string; countedInBell?: boolean }>
+      )?.detail;
+      const id = detail?.id;
+      if (typeof id !== "string" || !id) return;
+      setUserNotifications((prev) => prev.filter((item) => item.id !== id));
+      if (detail?.countedInBell !== false && !dismissedBellIdsRef.current.has(id)) {
+        dismissedBellIdsRef.current.add(id);
+        setUnreadUserNotificationCount((prev) => Math.max(0, prev - 1));
       }
     };
     const onNotifReadAll = () => {
+      dismissedBellIdsRef.current = new Set();
       setUserNotifications([]);
+      setUnreadUserNotificationCount(0);
+    };
+    const onAnnouncementRead = (event: Event) => {
+      const detail = (
+        event as CustomEvent<{
+          id?: string;
+          readAt?: string | null;
+          ackedAt?: string | null;
+          ack?: boolean;
+        }>
+      )?.detail;
+      const id = detail?.id;
+      if (!id) return;
+      const nowIso = new Date().toISOString();
+      setItems((prev) =>
+        prev.map((item) => {
+          if (item.id !== id) return item;
+          const nextReadAt = detail.readAt ?? item.readAt ?? nowIso;
+          const nextAckedAt = detail.ack
+            ? detail.ackedAt ?? item.ackedAt ?? nowIso
+            : item.ackedAt;
+          return {
+            ...item,
+            readAt: nextReadAt,
+            ackedAt: nextAckedAt,
+            isUnread: item.requireAck ? !nextAckedAt : !nextReadAt,
+          };
+        })
+      );
     };
     const onAttemptSubmitted = () => {
       if (userId) setAttemptClearedForUser(userId);
@@ -399,6 +483,7 @@ export function AnnouncementProvider({
     window.addEventListener("fbu-notifications-updated", onNotifUpdated);
     window.addEventListener("fbu-notification-dismissed", onNotifDismissed);
     window.addEventListener("fbu-notification-read-all", onNotifReadAll);
+    window.addEventListener("fbu-announcement-read", onAnnouncementRead);
     window.addEventListener("fbu-attempt-submitted", onAttemptSubmitted);
     window.addEventListener("fbu-profile-review-completed", onProfileCompleted);
     window.addEventListener("fbu-open-notification-bell", onOpenBell);
@@ -406,6 +491,7 @@ export function AnnouncementProvider({
       window.removeEventListener("fbu-notifications-updated", onNotifUpdated);
       window.removeEventListener("fbu-notification-dismissed", onNotifDismissed);
       window.removeEventListener("fbu-notification-read-all", onNotifReadAll);
+      window.removeEventListener("fbu-announcement-read", onAnnouncementRead);
       window.removeEventListener("fbu-attempt-submitted", onAttemptSubmitted);
       window.removeEventListener(
         "fbu-profile-review-completed",
@@ -423,9 +509,16 @@ export function AnnouncementProvider({
         removed = prev.find((n) => n.id === id);
         return prev.filter((n) => n.id !== id);
       });
+      const alreadyDismissed = dismissedBellIdsRef.current.has(id);
+      if (!alreadyDismissed) {
+        dismissedBellIdsRef.current.add(id);
+        setUnreadUserNotificationCount((prev) => Math.max(0, prev - 1));
+      }
       if (typeof window !== "undefined") {
         window.dispatchEvent(
-          new CustomEvent("fbu-notification-dismissed", { detail: { id } })
+          new CustomEvent("fbu-notification-dismissed", {
+            detail: { id, countedInBell: true },
+          })
         );
       }
       try {
@@ -439,6 +532,10 @@ export function AnnouncementProvider({
         );
         if (!res.ok) throw new Error("DISMISS_FAILED");
       } catch {
+        if (!alreadyDismissed) {
+          dismissedBellIdsRef.current.delete(id);
+          setUnreadUserNotificationCount((prev) => prev + 1);
+        }
         if (removed) {
           setUserNotifications((prev) =>
             prev.some((n) => n.id === id) ? prev : [removed!, ...prev]
@@ -450,9 +547,12 @@ export function AnnouncementProvider({
   );
 
   const dismissAllUserNotifications = useCallback(async () => {
-    if (!userId || userNotifications.length === 0) return;
+    if (!userId || unreadUserNotificationCount === 0) return;
     const targets = [...userNotifications];
+    const prevCount = unreadUserNotificationCount;
+    dismissedBellIdsRef.current = new Set();
     setUserNotifications([]);
+    setUnreadUserNotificationCount(0);
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("fbu-notification-read-all"));
     }
@@ -465,8 +565,9 @@ export function AnnouncementProvider({
       if (!res.ok) throw new Error("READ_ALL_FAILED");
     } catch {
       setUserNotifications(targets);
+      setUnreadUserNotificationCount(prevCount);
     }
-  }, [userId, userNotifications]);
+  }, [userId, userNotifications, unreadUserNotificationCount]);
 
   const markAsRead = useCallback(
     async (id: string, ack = false) => {
@@ -599,7 +700,7 @@ export function AnnouncementProvider({
         role: userRole,
         actionItems,
         unreadAnnouncementCount,
-        userNotificationCount: userNotifications.length,
+        userNotificationCount: unreadUserNotificationCount,
         unreadFeedbackReplyCount: unreadFeedbackCount,
         needsProfileCheck: effectiveNeedsProfileCheck,
       }),
@@ -607,7 +708,7 @@ export function AnnouncementProvider({
       userRole,
       actionItems,
       unreadAnnouncementCount,
-      userNotifications.length,
+      unreadUserNotificationCount,
       unreadFeedbackCount,
       effectiveNeedsProfileCheck,
     ]
@@ -1279,13 +1380,13 @@ export function NotificationBellButton() {
               )}
             </div>
             <div className="flex shrink-0 items-center gap-1">
-              {ctx.userNotifications.length > 0 && (
+              {ctx.badges.unreadUserNotificationCount > 0 && (
                 <button
                   type="button"
                   onClick={() => void ctx.dismissAllUserNotifications()}
                   className="rounded-lg px-2 py-1 text-[11px] font-semibold text-blue-700 transition-colors hover:bg-blue-50"
                 >
-                  Đọc hết tin
+                  Đọc hết tin ({ctx.badges.unreadUserNotificationCount})
                 </button>
               )}
               <button
@@ -1475,6 +1576,26 @@ export function NotificationBellButton() {
               );
             })}
 
+            {ctx.badges.unreadUserNotificationCount >
+              ctx.userNotifications.length && (
+              <div className="bg-blue-50/40 px-4 py-2 text-[11px] font-medium text-blue-800">
+                Còn{" "}
+                <strong>
+                  {ctx.badges.unreadUserNotificationCount -
+                    ctx.userNotifications.length}
+                </strong>{" "}
+                thông báo chưa đọc khác — mở{" "}
+                <Link
+                  href="/notifications"
+                  onClick={() => ctx.setBellOpen(false)}
+                  className="font-bold underline"
+                >
+                  Tất cả thông báo
+                </Link>{" "}
+                để xem đủ.
+              </div>
+            )}
+
             {hasAnnouncementGroup && showSectionHeaders && (
               <div className="bg-slate-50/80 px-4 py-1.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
                 Thông báo chung
@@ -1563,6 +1684,15 @@ export function NotificationBellButton() {
               className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-bold text-blue-700 shadow-2xs transition-colors hover:border-blue-300 hover:bg-blue-50"
             >
               <span>Xem tất cả thông báo</span>
+              {totalBadge > 0 && (
+                <span
+                  data-testid="notification-bell-view-all-badge"
+                  data-badge-total={totalBadge}
+                  className="fbu-count-badge inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none tabular-nums"
+                >
+                  {badgeText}
+                </span>
+              )}
               <ArrowRight className="h-3.5 w-3.5 shrink-0" />
             </Link>
           </div>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import { isBellExcludedUserNotificationType } from "@/lib/bell-notifications";
 
 export async function DELETE(
   _request: Request,
@@ -19,22 +20,39 @@ export async function DELETE(
     );
   }
 
-  const deleted = await prisma.userNotification.deleteMany({
+  const target = await prisma.userNotification.findFirst({
     where: {
       id,
       userId: guard.user.id,
     },
+    select: {
+      id: true,
+      type: true,
+      dismissedAt: true,
+    },
   });
 
-  if (deleted.count === 0) {
+  if (!target) {
     return NextResponse.json(
       { error: "Không tìm thấy thông báo thuộc tài khoản của bạn." },
       { status: 404 }
     );
   }
 
+  await prisma.userNotification.deleteMany({
+    where: {
+      id: target.id,
+      userId: guard.user.id,
+    },
+  });
+
   return NextResponse.json(
-    { ok: true, deletedId: id },
+    {
+      ok: true,
+      deletedId: target.id,
+      countedInBell:
+        !target.dismissedAt && !isBellExcludedUserNotificationType(target.type),
+    },
     { headers: { "Cache-Control": "no-store" } }
   );
 }

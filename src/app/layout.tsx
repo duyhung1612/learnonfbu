@@ -168,6 +168,7 @@ export default async function RootLayout({
       ? getReqLayoutUserSummary(user.id, user.role)
       : Promise.resolve({
           notifications: [] as ActiveGiftNotification[],
+          unreadPersonalNotificationCount: 0,
           unreadFeedbackReplyCount: 0,
           diligenceSum: 0,
           hasInProgressAttempt: false,
@@ -269,6 +270,9 @@ export default async function RootLayout({
                 initialUnreadFeedbackCount={unreadFeedbackReplyCount}
                 initialActionItems={layoutSummary.bellActionItems}
                 initialUserNotifications={initialNotifications}
+                initialUnreadUserNotificationCount={
+                  layoutSummary.unreadPersonalNotificationCount
+                }
                 needsProfileCheck={needsProfileCheck}
                 hasInProgressAttempt={hasInProgressAttempt}
               >
@@ -285,43 +289,43 @@ export default async function RootLayout({
                   hasInProgressAttempt={hasInProgressAttempt}
                   userRole={user?.role ?? null}
                 />
+                {children}
+                <MobileBottomNavSpacer hasUser={Boolean(user)} />
+                <DeferredLayoutOverlays
+                  supportConfig={{
+                    enabled: settings.supportEnabled,
+                    displayName: settings.supportDisplayName,
+                    messengerUrl: settings.supportMessengerUrl,
+                    zaloPhone: settings.supportZaloPhone,
+                    bankInfo: settings.supportBankInfo,
+                  }}
+                  supportClasses={supportClasses}
+                  currentUser={
+                    user
+                      ? {
+                          fullName: user.fullName,
+                          username: user.username,
+                          role: user.role,
+                        }
+                      : null
+                  }
+                  userId={user?.id ?? null}
+                  initialNotifications={initialNotifications}
+                  profileCheckUser={
+                    user
+                      ? {
+                          id: user.id,
+                          role: user.role,
+                          fullName: user.fullName,
+                          username: user.username,
+                        }
+                      : null
+                  }
+                  needsProfileCheck={needsProfileCheck}
+                  profileCheckVersion={activeProfileCheckVersion}
+                  hasInProgressAttempt={hasInProgressAttempt}
+                />
               </AnnouncementProvider>
-              {children}
-              <MobileBottomNavSpacer hasUser={Boolean(user)} />
-              <DeferredLayoutOverlays
-                supportConfig={{
-                  enabled: settings.supportEnabled,
-                  displayName: settings.supportDisplayName,
-                  messengerUrl: settings.supportMessengerUrl,
-                  zaloPhone: settings.supportZaloPhone,
-                  bankInfo: settings.supportBankInfo,
-                }}
-                supportClasses={supportClasses}
-                currentUser={
-                  user
-                    ? {
-                        fullName: user.fullName,
-                        username: user.username,
-                        role: user.role,
-                      }
-                    : null
-                }
-                userId={user?.id ?? null}
-                initialNotifications={initialNotifications}
-                profileCheckUser={
-                  user
-                    ? {
-                        id: user.id,
-                        role: user.role,
-                        fullName: user.fullName,
-                        username: user.username,
-                      }
-                    : null
-                }
-                needsProfileCheck={needsProfileCheck}
-                profileCheckVersion={activeProfileCheckVersion}
-                hasInProgressAttempt={hasInProgressAttempt}
-              />
               <DeferredLayoutEffects
                 christmasEnabled={Boolean(settings.christmasThemeEnabled)}
                 userId={user?.id ?? null}

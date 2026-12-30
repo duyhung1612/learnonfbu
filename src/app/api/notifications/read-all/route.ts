@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { guardApi } from "@/lib/auth/api-guard";
+import { FEEDBACK_REPLY_NOTIFICATION_TYPES } from "@/lib/feedback-notifications";
 
 export async function POST() {
   const guard = await guardApi(["ADMIN", "TEACHER", "STUDENT"], {
@@ -13,6 +14,7 @@ export async function POST() {
     where: {
       userId: guard.user.id,
       dismissedAt: null,
+      type: { notIn: [...FEEDBACK_REPLY_NOTIFICATION_TYPES] },
     },
     data: { dismissedAt: now },
   });

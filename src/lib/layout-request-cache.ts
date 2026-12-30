@@ -7,7 +7,9 @@ import {
   getTeacherFeedbackScopeCondSql,
 } from "@/lib/feedback-notifications";
 import {
+  BELL_EXCLUDED_USER_NOTIFICATION_TYPE_LIST,
   buildBellActionItems,
+  REDUNDANT_BELL_USER_NOTIFICATION_TYPE_LIST,
   type BellActionItem,
 } from "@/lib/bell-notifications";
 import { getActionableReviewCardCondSql } from "@/lib/review-counts";
@@ -40,6 +42,7 @@ export interface LayoutGiftNotificationItem {
 
 export interface LayoutUserSummary {
   notifications: LayoutGiftNotificationItem[];
+  unreadPersonalNotificationCount: number;
   unreadFeedbackReplyCount: number;
   diligenceSum: number;
   hasInProgressAttempt: boolean;
@@ -100,6 +103,7 @@ function parseNotificationsJson(raw: unknown): LayoutGiftNotificationItem[] {
 
 const EMPTY_LAYOUT_SUMMARY: LayoutUserSummary = {
   notifications: [],
+  unreadPersonalNotificationCount: 0,
   unreadFeedbackReplyCount: 0,
   diligenceSum: 0,
   hasInProgressAttempt: false,
@@ -109,6 +113,51 @@ const EMPTY_LAYOUT_SUMMARY: LayoutUserSummary = {
   teacherOrderCount: 0,
   bellActionItems: [],
 };
+
+function getUnreadPersonalNotifCountSql(userId: string): Prisma.Sql {
+  return Prisma.sql`(
+    SELECT COUNT(*)::int
+    FROM (
+      SELECT DISTINCT ON ("type", COALESCE(NULLIF("refId", ''), "id")) "id"
+      FROM "UserNotification"
+      WHERE "userId" = ${userId}
+        AND "dismissedAt" IS NULL
+        AND "type" NOT IN (${Prisma.join([
+          ...BELL_EXCLUDED_USER_NOTIFICATION_TYPE_LIST,
+        ])})
+      ORDER BY "type", COALESCE(NULLIF("refId", ''), "id"), "createdAt" DESC
+    ) deduped_un
+  )`;
+}
+
+function getActiveCornerNotificationsJsonSql(userId: string): Prisma.Sql {
+  return Prisma.sql`COALESCE(
+    (
+      SELECT json_agg(n)
+      FROM (
+        SELECT
+          "id",
+          "type",
+          "title",
+          "message",
+          "amountCoins",
+          "note",
+          "actionUrl",
+          "refId",
+          "createdAt"
+        FROM "UserNotification"
+        WHERE "userId" = ${userId}
+          AND "dismissedAt" IS NULL
+          AND "type" NOT IN (${Prisma.join([
+            ...REDUNDANT_BELL_USER_NOTIFICATION_TYPE_LIST,
+          ])})
+        ORDER BY "createdAt" DESC
+        LIMIT 20
+      ) n
+    ),
+    '[]'::json
+  )`;
+}
 
 /**
  * Gộp toàn bộ truy vấn realtime dùng chung giữa RootLayout và Navbar thành 1 câu SQL duy nhất
@@ -123,6 +172,7 @@ export const getReqLayoutUserSummary = cache(
         const rows = await prisma.$queryRaw<
           Array<{
             notificationsJson: unknown;
+            unreadPersonalNotificationCount: number;
             unreadFeedbackReplyCount: number;
             diligenceSum: number;
             hasInProgressAttempt: boolean;
@@ -132,28 +182,8 @@ export const getReqLayoutUserSummary = cache(
           }>
         >(Prisma.sql`
           SELECT
-            COALESCE(
-              (
-                SELECT json_agg(n)
-                FROM (
-                  SELECT
-                    "id",
-                    "type",
-                    "title",
-                    "message",
-                    "amountCoins",
-                    "note",
-                    "actionUrl",
-                    "refId",
-                    "createdAt"
-                  FROM "UserNotification"
-                  WHERE "userId" = ${userId} AND "dismissedAt" IS NULL
-                  ORDER BY "createdAt" DESC
-                  LIMIT 20
-                ) n
-              ),
-              '[]'::json
-            ) AS "notificationsJson",
+            ${getActiveCornerNotificationsJsonSql(userId)} AS "notificationsJson",
+            ${getUnreadPersonalNotifCountSql(userId)} AS "unreadPersonalNotificationCount",
             (
               SELECT COUNT(*)::int
               FROM "FeedbackReport" fr
@@ -224,6 +254,8 @@ export const getReqLayoutUserSummary = cache(
         };
         return {
           notifications: parseNotificationsJson(row.notificationsJson),
+          unreadPersonalNotificationCount:
+            Number(row.unreadPersonalNotificationCount) || 0,
           unreadFeedbackReplyCount: Number(row.unreadFeedbackReplyCount) || 0,
           diligenceSum: Number(row.diligenceSum) || 0,
           hasInProgressAttempt: Boolean(row.hasInProgressAttempt),
@@ -243,6 +275,7 @@ export const getReqLayoutUserSummary = cache(
         const rows = await prisma.$queryRaw<
           Array<{
             notificationsJson: unknown;
+            unreadPersonalNotificationCount: number;
             unreadFeedbackReplyCount: number;
             diligenceSum: number;
             pendingOrders: number;
@@ -255,28 +288,8 @@ export const getReqLayoutUserSummary = cache(
           }>
         >(Prisma.sql`
           SELECT
-            COALESCE(
-              (
-                SELECT json_agg(n)
-                FROM (
-                  SELECT
-                    "id",
-                    "type",
-                    "title",
-                    "message",
-                    "amountCoins",
-                    "note",
-                    "actionUrl",
-                    "refId",
-                    "createdAt"
-                  FROM "UserNotification"
-                  WHERE "userId" = ${userId} AND "dismissedAt" IS NULL
-                  ORDER BY "createdAt" DESC
-                  LIMIT 20
-                ) n
-              ),
-              '[]'::json
-            ) AS "notificationsJson",
+            ${getActiveCornerNotificationsJsonSql(userId)} AS "notificationsJson",
+            ${getUnreadPersonalNotifCountSql(userId)} AS "unreadPersonalNotificationCount",
             (
               SELECT COUNT(*)::int
               FROM "FeedbackReport" fr
@@ -358,6 +371,8 @@ export const getReqLayoutUserSummary = cache(
         };
         return {
           notifications: parseNotificationsJson(row.notificationsJson),
+          unreadPersonalNotificationCount:
+            Number(row.unreadPersonalNotificationCount) || 0,
           unreadFeedbackReplyCount: Number(row.unreadFeedbackReplyCount) || 0,
           diligenceSum: Number(row.diligenceSum) || 0,
           hasInProgressAttempt: false,
@@ -374,6 +389,7 @@ export const getReqLayoutUserSummary = cache(
       const rows = await prisma.$queryRaw<
         Array<{
           notificationsJson: unknown;
+          unreadPersonalNotificationCount: number;
           unreadFeedbackReplyCount: number;
           diligenceSum: number;
           teacherOrderCount: number;
@@ -383,28 +399,8 @@ export const getReqLayoutUserSummary = cache(
         }>
       >(Prisma.sql`
         SELECT
-          COALESCE(
-            (
-              SELECT json_agg(n)
-              FROM (
-                SELECT
-                  "id",
-                  "type",
-                  "title",
-                  "message",
-                  "amountCoins",
-                  "note",
-                  "actionUrl",
-                  "refId",
-                  "createdAt"
-                FROM "UserNotification"
-                WHERE "userId" = ${userId} AND "dismissedAt" IS NULL
-                ORDER BY "createdAt" DESC
-                LIMIT 20
-              ) n
-            ),
-            '[]'::json
-          ) AS "notificationsJson",
+          ${getActiveCornerNotificationsJsonSql(userId)} AS "notificationsJson",
+          ${getUnreadPersonalNotifCountSql(userId)} AS "unreadPersonalNotificationCount",
           (
             SELECT COUNT(*)::int
             FROM "FeedbackReport" fr
@@ -480,6 +476,8 @@ export const getReqLayoutUserSummary = cache(
       };
       return {
         notifications: parseNotificationsJson(row.notificationsJson),
+        unreadPersonalNotificationCount:
+          Number(row.unreadPersonalNotificationCount) || 0,
         unreadFeedbackReplyCount: Number(row.unreadFeedbackReplyCount) || 0,
         diligenceSum: Number(row.diligenceSum) || 0,
         hasInProgressAttempt: false,
