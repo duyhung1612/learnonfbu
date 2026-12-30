@@ -692,21 +692,21 @@ export function StudentLearningResourceViewer({
     <div
       ref={rootRef}
       data-testid="student-learning-resource-viewer"
-      className={`select-none space-y-3 sm:space-y-4${
+      className={`select-none space-y-3 sm:space-y-4 [@media(max-height:520px)]:!space-y-1.5${
         isPptx
-          ? " pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] lg:pb-0"
+          ? " pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] [@media(max-height:520px)]:!pb-12 lg:pb-0"
           : ""
       }`}
     >
       {/* Thanh tiêu đề & điều khiển gọn gàng — tách dòng sạch trên điện thoại, thu gọn thông minh khi xoay ngang, KHÔNG bao giờ ép dọc chữ */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:p-4 [@media(max-height:520px)]:p-2 space-y-2 sm:space-y-2.5 [@media(max-height:520px)]:space-y-1.5">
-        {/* Hàng 1: Quay lại danh sách + mã lớp + số slide/sheet */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-xs sm:p-4 [@media(max-height:520px)]:!p-2 space-y-2 sm:space-y-2.5 [@media(max-height:520px)]:!space-y-1">
+        {/* Hàng 1: Quay lại danh sách + mã lớp + (tên bài gọn khi xoay ngang) + số slide/sheet */}
         <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5">
             <Link
               href="/student/resources"
               data-testid="viewer-back-to-list"
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 [@media(max-height:520px)]:py-1 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" />
               <span>Danh sách</span>
@@ -718,7 +718,7 @@ export function StudentLearningResourceViewer({
               {resource.classCode}
             </Link>
             <span
-              className={`hidden sm:inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+              className={`hidden sm:inline-flex [@media(max-height:520px)]:!hidden shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                 isPptx
                   ? "bg-amber-100 text-amber-800"
                   : "bg-emerald-100 text-emerald-800"
@@ -731,38 +731,44 @@ export function StudentLearningResourceViewer({
               )}
               <span>{isPptx ? "PowerPoint" : "Excel"}</span>
             </span>
+            <span
+              title={resource.title}
+              className="hidden [@media(max-height:520px)]:block min-w-0 flex-1 truncate text-xs font-extrabold text-slate-900"
+            >
+              {resource.title}
+            </span>
           </div>
 
           <span
             data-testid="viewer-header-counter"
-            className="shrink-0 whitespace-nowrap rounded-lg bg-blue-700 px-2.5 py-1 font-mono text-xs font-extrabold text-white tabular-nums"
+            className="shrink-0 whitespace-nowrap rounded-lg bg-blue-700 px-2.5 py-1 [@media(max-height:520px)]:py-0.5 font-mono text-xs font-extrabold text-white tabular-nums"
           >
             {unitLabel} {activeIndex + 1}/{Math.max(1, itemCount)}
           </span>
         </div>
 
-        {/* Hàng 2: Tên bài giảng rộng 100% chiều ngang, rút gọn gọn gàng, không bao giờ ép cột */}
-        <div className="min-w-0 space-y-0.5">
+        {/* Hàng 2: Tên bài giảng rộng 100% chiều ngang, rút gọn gọn gàng, không bao giờ ép cột (ẩn trên màn xoay ngang thấp vì đã gộp gọn lên Hàng 1) */}
+        <div className="min-w-0 space-y-0.5 [@media(max-height:520px)]:hidden">
           <h1
             data-testid="viewer-resource-title"
             title={resource.title}
-            className="w-full line-clamp-2 sm:line-clamp-none [@media(max-height:520px)]:line-clamp-1 break-words text-[15px] font-extrabold leading-snug text-slate-900 sm:text-xl [@media(max-height:520px)]:text-sm"
+            className="w-full line-clamp-2 sm:line-clamp-none break-words text-[15px] font-extrabold leading-snug text-slate-900 sm:text-xl"
           >
             {resource.title}
           </h1>
           {subtitleText && (
-            <p className="line-clamp-1 sm:line-clamp-2 [@media(max-height:520px)]:hidden text-xs text-slate-600">
+            <p className="line-clamp-1 sm:line-clamp-2 text-xs text-slate-600">
               {subtitleText}
             </p>
           )}
         </div>
 
         {/* Hàng 3: Thông tin lượt xem + Đồng hồ + Nút phóng chữ & danh sách nhảy slide (nằm NGOÀI khung slide) */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 sm:pt-2.5 [@media(max-height:520px)]:pt-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2 sm:pt-2.5 [@media(max-height:520px)]:!pt-1">
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs">
             <span
               data-testid="resource-view-count-badge"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-semibold text-slate-700"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 [@media(max-height:520px)]:py-0.5 font-semibold text-slate-700"
             >
               <Eye className="h-3.5 w-3.5 text-blue-600" />
               <span>
@@ -772,7 +778,7 @@ export function StudentLearningResourceViewer({
             </span>
             <span
               data-testid="resource-watch-timer"
-              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono font-bold tabular-nums ${
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 [@media(max-height:520px)]:py-0.5 font-mono font-bold tabular-nums ${
                 !isTabActive
                   ? "border-amber-300 bg-amber-50 text-amber-800"
                   : remainingSessionSeconds !== null &&
@@ -790,10 +796,10 @@ export function StudentLearningResourceViewer({
                   : `Đang xem: ${formatWatchDuration(sessionSeconds)}`}
               </span>
             </span>
-            <span className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-medium text-slate-600 tabular-nums">
+            <span className="hidden sm:inline-flex [@media(max-height:520px)]:!hidden items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 font-medium text-slate-600 tabular-nums">
               Tổng: {formatWatchDuration(totalSeconds)}
             </span>
-            <span className="hidden md:inline-flex [@media(max-height:520px)]:hidden items-center gap-1 text-[11px] text-slate-500">
+            <span className="hidden md:inline-flex [@media(max-height:520px)]:!hidden items-center gap-1 text-[11px] text-slate-500">
               <ShieldAlert className="h-3.5 w-3.5 text-amber-600" />
               <span>Chỉ xem trực tuyến — đã khóa tải xuống, sao chép &amp; in</span>
             </span>
@@ -806,7 +812,7 @@ export function StudentLearningResourceViewer({
               onClick={() => setZoomIdx((z) => Math.max(0, z - 1))}
               aria-label="Thu nhỏ chữ"
               data-testid="resource-zoom-out"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+              className="inline-flex h-8 w-8 [@media(max-height:520px)]:h-7 [@media(max-height:520px)]:w-7 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
             >
               <ZoomOut className="h-3.5 w-3.5" />
             </button>
@@ -824,7 +830,7 @@ export function StudentLearningResourceViewer({
               }
               aria-label="Phóng to chữ"
               data-testid="resource-zoom-in"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+              className="inline-flex h-8 w-8 [@media(max-height:520px)]:h-7 [@media(max-height:520px)]:w-7 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40"
             >
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
@@ -835,7 +841,7 @@ export function StudentLearningResourceViewer({
                 data-testid="viewer-open-slide-drawer"
                 onClick={() => setSlideDrawerOpen(true)}
                 aria-label="Mở danh sách slide nhảy nhanh"
-                className="ml-0.5 inline-flex h-8 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-bold text-blue-800 hover:bg-blue-100"
+                className="ml-0.5 inline-flex h-8 [@media(max-height:520px)]:h-7 items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 text-[11px] font-bold text-blue-800 hover:bg-blue-100"
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
                 <span className="hidden min-[380px]:inline">Danh sách</span>
@@ -846,7 +852,7 @@ export function StudentLearningResourceViewer({
               type="button"
               onClick={toggleFullscreen}
               aria-label={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
-              className="hidden sm:inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+              className="hidden sm:inline-flex h-8 w-8 [@media(max-height:520px)]:h-7 [@media(max-height:520px)]:w-7 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
             >
               {isFullscreen ? (
                 <Minimize2 className="h-3.5 w-3.5" />
@@ -867,7 +873,7 @@ export function StudentLearningResourceViewer({
 
       {/* ===================== TRÌNH XEM POWERPOINT SLIDE ===================== */}
       {isPptx && slideDeck && currentSlide && (
-        <div className="space-y-3 sm:space-y-4">
+        <div className="space-y-3 sm:space-y-4 [@media(max-height:520px)]:!space-y-1.5">
           {/* Khung slide cố định, căn giữa trên laptop, vừa chiều ngang trên điện thoại (cả dọc & xoay ngang), KHÔNG chứa thanh điều khiển/nhãn ngoài lề */}
           <div
             data-testid="pptx-slide-frame"
@@ -876,7 +882,7 @@ export function StudentLearningResourceViewer({
             className={`fbu-slide-frame relative mx-auto flex w-full max-w-5xl flex-col overflow-hidden rounded-2xl border shadow-sm ${
               isFullscreen
                 ? "h-[min(76dvh,720px)]"
-                : "h-[min(51dvh,430px)] [@media(max-height:520px)]:h-[min(52dvh,225px)] sm:h-[min(62vh,520px)] lg:h-[min(64vh,560px)]"
+                : "h-[min(51dvh,430px)] sm:h-[min(62vh,520px)] lg:h-[min(64vh,560px)] [@media(max-height:520px)]:!h-[max(155px,calc(100dvh-212px))]"
             }`}
           >
             {/* Watermark chống chụp lén */}
@@ -894,7 +900,7 @@ export function StudentLearningResourceViewer({
 
             <div
               data-testid="pptx-slide-stage"
-              className={`fbu-slide-stage relative z-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4 sm:px-7 sm:py-6 lg:px-10 lg:py-8 ${ZOOM_CLASS_MAP[zoomPercent]}`}
+              className={`fbu-slide-stage relative z-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4 sm:px-7 sm:py-6 [@media(max-height:520px)]:!px-5 [@media(max-height:520px)]:!py-2.5 lg:px-10 lg:py-8 ${ZOOM_CLASS_MAP[zoomPercent]}`}
             >
               <div className="mx-auto w-full min-w-0 max-w-4xl space-y-4 sm:space-y-5">
                 {currentSlideBlocks.length === 0 ? (
@@ -1138,7 +1144,7 @@ export function StudentLearningResourceViewer({
             </div>
           </div>
 
-          <p className="px-2 text-center text-[11px] leading-snug text-slate-500 lg:hidden">
+          <p className="px-2 text-center text-[11px] leading-snug text-slate-500 [@media(max-height:520px)]:hidden lg:hidden">
             Vuốt trái/phải đổi slide · Bấm ảnh hoặc bảng để phóng to
           </p>
 
@@ -1156,7 +1162,7 @@ export function StudentLearningResourceViewer({
           {/* Thanh điều khiển slide NGOÀI khung slide: dính gọn ở đáy màn hình điện thoại (không bị thanh menu che vì đã ẩn menu đáy), tĩnh gọn giữa trang trên laptop */}
           <div
             data-testid="pptx-bottom-controls"
-            className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 py-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom,0px))] shadow-[0_-4px_18px_rgba(15,23,42,0.08)] backdrop-blur-md lg:static lg:mx-auto lg:max-w-5xl lg:rounded-2xl lg:border lg:px-4 lg:py-3 lg:shadow-xs"
+            className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 px-3 py-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom,0px))] [@media(max-height:520px)]:!py-1.5 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] backdrop-blur-md lg:static lg:mx-auto lg:max-w-5xl lg:rounded-2xl lg:border lg:px-4 lg:py-3 lg:shadow-xs"
           >
             <div className="mx-auto flex max-w-5xl items-center justify-between gap-2">
               <button
@@ -1164,7 +1170,7 @@ export function StudentLearningResourceViewer({
                 disabled={activeIndex <= 0}
                 data-testid="pptx-prev-slide"
                 onClick={() => setActiveIndex((i) => Math.max(0, i - 1))}
-                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97] disabled:opacity-40 sm:px-4"
+                className="inline-flex min-h-[40px] [@media(max-height:520px)]:min-h-[34px] shrink-0 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2 [@media(max-height:520px)]:py-1 text-xs font-bold text-slate-700 transition hover:bg-slate-100 active:scale-[0.97] disabled:opacity-40 sm:px-4"
               >
                 <ChevronLeft className="h-4 w-4 shrink-0" />
                 <span>Trước</span>
@@ -1174,7 +1180,7 @@ export function StudentLearningResourceViewer({
                 type="button"
                 data-testid="pptx-slide-jump-trigger"
                 onClick={() => setSlideDrawerOpen(true)}
-                className="inline-flex min-h-[40px] min-w-0 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-extrabold text-blue-900 transition hover:bg-blue-100 active:scale-[0.98]"
+                className="inline-flex min-h-[40px] [@media(max-height:520px)]:min-h-[34px] min-w-0 items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 [@media(max-height:520px)]:py-1 text-xs font-extrabold text-blue-900 transition hover:bg-blue-100 active:scale-[0.98]"
               >
                 <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-blue-700" />
                 <span className="whitespace-nowrap font-mono tabular-nums">
@@ -1191,7 +1197,7 @@ export function StudentLearningResourceViewer({
                     Math.min(slideDeck.slides.length - 1, i + 1)
                   )
                 }
-                className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl bg-blue-700 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-blue-800 active:scale-[0.97] disabled:opacity-40 sm:px-4"
+                className="inline-flex min-h-[40px] [@media(max-height:520px)]:min-h-[34px] shrink-0 items-center justify-center gap-1 rounded-xl bg-blue-700 px-3.5 py-2 [@media(max-height:520px)]:py-1 text-xs font-bold text-white transition hover:bg-blue-800 active:scale-[0.97] disabled:opacity-40 sm:px-4"
               >
                 <span>Sau</span>
                 <ChevronRight className="h-4 w-4 shrink-0" />

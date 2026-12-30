@@ -69,7 +69,7 @@ export default async function StudentLearningResourcePage({
   const r = access.resource!;
   return (
     <div className="flex-1 bg-slate-50">
-      <main className="mx-auto w-full max-w-6xl px-3 pt-3 pb-24 sm:px-6 sm:pt-5 lg:pb-10">
+      <main className="mx-auto w-full max-w-6xl px-3 pt-3 pb-24 sm:px-6 sm:pt-5 [@media(max-height:520px)]:!pt-1.5 [@media(max-height:520px)]:!pb-14 lg:pb-10">
         <div data-protected-print="true">
           <StudentLearningResourceViewer
             resource={{

@@ -3764,9 +3764,9 @@ export function TeacherClassesClient(props: {
                                     setExpandedExamId(isExpanded ? null : ex.id);
                                   }
                                 }}
-                                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 cursor-pointer transition-colors hover:bg-slate-50/70"
+                                className="flex flex-col gap-2.5 px-3.5 py-3 cursor-pointer transition-colors hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:px-4"
                               >
-                                <div className="flex min-w-0 flex-1 items-center gap-3">
+                                <div className="flex min-w-0 w-full flex-1 items-center gap-3">
                                   {ex.coverImageUrl && (
                                     // eslint-disable-next-line @next/next/no-img-element
                                     <img
@@ -3778,14 +3778,14 @@ export function TeacherClassesClient(props: {
                                     />
                                   )}
                                   <div className="min-w-0 flex-1 space-y-1">
-                                    <div className="flex flex-wrap items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                                       <span className="text-xs font-bold text-slate-400">
                                         #{eIdx + 1}
                                       </span>
                                       <span className="font-mono text-[11px] font-bold text-indigo-700 rounded bg-indigo-50 px-1.5 py-0.5 border border-indigo-200">
                                         {ex.shareCode}
                                       </span>
-                                      <span className="text-sm font-bold text-slate-900">
+                                      <span className="break-words text-sm font-bold text-slate-900">
                                         {ex.title}
                                       </span>
                                       <span
@@ -3803,7 +3803,7 @@ export function TeacherClassesClient(props: {
                                         {isPracticeMode ? "Ôn tập" : "Kiểm tra"}
                                       </span>
                                     </div>
-                                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
+                                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500">
                                       <span>{ex.questionCount} câu hỏi</span>
                                       <span>· {ex.durationMinutes} phút</span>
                                       <span>
@@ -3827,44 +3827,46 @@ export function TeacherClassesClient(props: {
                                   </div>
                                 </div>
 
-                                <div className="flex items-center gap-2 shrink-0">
-                                  {ex.canEdit && ex.status === "DRAFT" && (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setConfirmPublishExam(ex);
-                                      }}
-                                      title="Chuyển bài nháp thành bài làm cho sinh viên"
-                                      data-testid={`class-publish-draft-${ex.shareCode}`}
-                                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-emerald-700"
-                                    >
-                                      <Send className="h-3.5 w-3.5" />
-                                      <span>Xuất bản</span>
-                                    </button>
-                                  )}
-                                  {ex.canOpen && (
-                                    <RouteActionLink
-                                      href={`/teacher/exams/${ex.id}/results`}
-                                      stopPropagation
-                                      icon={<BarChart3 className="h-3.5 w-3.5" />}
-                                      label={<span>Xem kết quả</span>}
-                                      pendingLabel="Đang mở..."
-                                      className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
-                                    />
-                                  )}
-                                  {ex.canEdit && (
-                                    <RouteActionLink
-                                      href={`/teacher/exams/${ex.id}/edit`}
-                                      stopPropagation
-                                      icon={<FileText className="h-3.5 w-3.5" />}
-                                      label={<span>Xem đề &amp; Sửa</span>}
-                                      pendingLabel="Đang mở..."
-                                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
-                                    />
-                                  )}
+                                <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end sm:shrink-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {ex.canEdit && ex.status === "DRAFT" && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setConfirmPublishExam(ex);
+                                        }}
+                                        title="Chuyển bài nháp thành bài làm cho sinh viên"
+                                        data-testid={`class-publish-draft-${ex.shareCode}`}
+                                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-emerald-700"
+                                      >
+                                        <Send className="h-3.5 w-3.5" />
+                                        <span>Xuất bản</span>
+                                      </button>
+                                    )}
+                                    {ex.canOpen && (
+                                      <RouteActionLink
+                                        href={`/teacher/exams/${ex.id}/results`}
+                                        stopPropagation
+                                        icon={<BarChart3 className="h-3.5 w-3.5" />}
+                                        label={<span>Xem kết quả</span>}
+                                        pendingLabel="Đang mở..."
+                                        className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                                      />
+                                    )}
+                                    {ex.canEdit && (
+                                      <RouteActionLink
+                                        href={`/teacher/exams/${ex.id}/edit`}
+                                        stopPropagation
+                                        icon={<FileText className="h-3.5 w-3.5" />}
+                                        label={<span>Xem đề &amp; Sửa</span>}
+                                        pendingLabel="Đang mở..."
+                                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
+                                      />
+                                    )}
+                                  </div>
                                   <ChevronDown
-                                    className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${
+                                    className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
                                       isExpanded ? "rotate-180 text-indigo-600" : ""
                                     }`}
                                   />
