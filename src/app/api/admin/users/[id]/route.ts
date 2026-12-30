@@ -629,6 +629,11 @@ export async function PATCH(
             message: `Quản trị viên vừa tặng bạn ${formattedAmount} Xu Chăm để đổi phụ kiện trong Cửa hàng nhân vật.`,
             amountCoins: parsed.data.giftCoinsAmount,
             note: parsed.data.giftCoinsNote || null,
+            actionUrl:
+              (parsed.data.role ?? target.role) === "STUDENT"
+                ? "/student/profile?highlight=coins"
+                : "/profile",
+            refId: `coin_gift:${id}:${Date.now()}`,
             createdById: guard.user.id,
           },
         });
@@ -1050,8 +1055,8 @@ export async function PATCH(
           bonusCoinsAwarded > 0
             ? `Tài khoản ${updated.fullName} (${updated.username}) vừa nhận Premium Vĩnh viễn (+${formattedBonusCoins} Xu Chăm) từ ${grantedAtText}.`
             : `Tài khoản ${updated.fullName} (${updated.username}) vừa nhận Premium từ ${grantedAtText} (${durationText}).`,
-        actionUrlForStudent: "/student/profile",
-        actionUrlForTeacher: "/teacher/students",
+        actionUrlForStudent: "/student/profile?highlight=premium",
+        actionUrlForTeacher: `/teacher/students?q=${encodeURIComponent(updated.username)}&highlightUser=${encodeURIComponent(updated.username)}`,
         refId: `premium_granted:${updated.id}:${minuteBucket}`,
         actorId: guard.user.id,
       });
@@ -1092,7 +1097,7 @@ export async function PATCH(
         titleForTeacher: `SV bị khóa tài khoản: ${updated.fullName} (${updated.username})`,
         messageForTeacher: `Tài khoản ${updated.fullName} (${updated.username}) bị Admin ${actorDisplay} ${wasAlreadyLocked ? "đổi hạn khóa" : "khóa"} từ ${lockedAtText} (${lockDurationText}${oldLimitNote}). Lý do: ${effectiveLockReason}.`,
         actionUrlForStudent: "/login",
-        actionUrlForTeacher: "/teacher/students",
+        actionUrlForTeacher: `/teacher/students?q=${encodeURIComponent(updated.username)}&highlightUser=${encodeURIComponent(updated.username)}`,
         refId: `account_locked:${updated.id}:${lifecycleBucket}`,
         actorId: guard.user.id,
       });
@@ -1101,7 +1106,7 @@ export async function PATCH(
           type: "ACCOUNT_LOCKED",
           title: `Khóa tài khoản ${updated.role === "ADMIN" ? "Admin" : "Giảng viên"}: ${updated.fullName} (${updated.username})`,
           message: `Admin ${actorDisplay} ${wasAlreadyLocked ? "đổi hạn khóa" : "khóa"} tài khoản ${updated.fullName} (${updated.username}) từ ${lockedAtText} (${lockDurationText}${oldLimitNote}). Lý do: ${effectiveLockReason}.`,
-          actionUrl: `/admin/users?q=${encodeURIComponent(updated.username)}`,
+          actionUrl: `/admin/users?q=${encodeURIComponent(updated.username)}&highlightUser=${encodeURIComponent(updated.username)}`,
           refId: `admin_locked_staff:${updated.id}:${lifecycleBucket}`,
           createdById: guard.user.id,
           excludeUserIds: [guard.user.id, updated.id],
@@ -1176,7 +1181,7 @@ export async function PATCH(
             : updated.role === "ADMIN"
             ? "/admin"
             : "/student/classes",
-        actionUrlForTeacher: "/teacher/students",
+        actionUrlForTeacher: `/teacher/students?q=${encodeURIComponent(updated.username)}&highlightUser=${encodeURIComponent(updated.username)}`,
         refId: `account_unlocked:${updated.id}:${lifecycleBucket}`,
         actorId: guard.user.id,
       });
@@ -1185,7 +1190,7 @@ export async function PATCH(
           type: "ACCOUNT_UNLOCKED",
           title: `Mở khóa tài khoản ${updated.role === "ADMIN" ? "Admin" : "Giảng viên"}: ${updated.fullName} (${updated.username})`,
           message: `Admin ${actorDisplay} đã ${wasEarlyUnlock ? "mở khóa sớm" : "mở khóa"} tài khoản ${updated.fullName} (${updated.username}) lúc ${unlockedAtText}${prevLockSummary}.`,
-          actionUrl: `/admin/users?q=${encodeURIComponent(updated.username)}`,
+          actionUrl: `/admin/users?q=${encodeURIComponent(updated.username)}&highlightUser=${encodeURIComponent(updated.username)}`,
           refId: `admin_unlocked_staff:${updated.id}:${lifecycleBucket}`,
           createdById: guard.user.id,
           excludeUserIds: [guard.user.id, updated.id],
@@ -1439,7 +1444,7 @@ export async function DELETE(
       trashed.reason ? ` Lý do: ${trashed.reason}.` : ""
     }`,
     actionUrlForStudent: "/login",
-    actionUrlForTeacher: "/teacher/students",
+    actionUrlForTeacher: `/teacher/students?q=${encodeURIComponent(trashed.originalUsername)}&highlightUser=${encodeURIComponent(trashed.originalUsername)}`,
     refId: `account_trashed:${trashed.id}:${dedupMinute}`,
     actorId: guard.user.id,
   });
@@ -1451,7 +1456,7 @@ export async function DELETE(
       message: `Admin ${actorDisplay} chuyển tài khoản ${trashed.fullName} (${trashed.originalUsername}) vào thùng rác ngày ${deletedAtText}, tự xóa vĩnh viễn ngày ${purgeAtText}.${
         trashed.reason ? ` Lý do: ${trashed.reason}.` : ""
       }`,
-      actionUrl: "/admin/users?status=TRASH",
+      actionUrl: `/admin/users?status=TRASH&q=${encodeURIComponent(trashed.originalUsername)}&highlightUser=${encodeURIComponent(trashed.originalUsername)}`,
       refId: `admin_trashed_staff:${trashed.id}:${dedupMinute}`,
       createdById: guard.user.id,
       excludeUserIds: [guard.user.id, trashed.id],

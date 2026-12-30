@@ -25,11 +25,11 @@ export const metadata = buildPageMetadata({
 export default async function TeacherFeedbackManagePage({
   searchParams,
 }: {
-  searchParams?: Promise<{ status?: string }>;
+  searchParams?: Promise<{ status?: string; reportId?: string; q?: string }>;
 }) {
   const [user, resolvedParams] = await Promise.all([
     requireRole(["TEACHER", "ADMIN"]),
-    searchParams ?? Promise.resolve({} as { status?: string }),
+    searchParams ?? Promise.resolve({} as { status?: string; reportId?: string; q?: string }),
   ]);
 
   const scopeWhere =
@@ -145,7 +145,9 @@ export default async function TeacherFeedbackManagePage({
           initialReports={initialReports}
           canModerate={true}
           defaultMasked={true}
-          initialStatusFilter={resolvedParams.status || ""}
+          highlightReportId={resolvedParams.reportId || null}
+          initialStatusFilter={resolvedParams.reportId ? "" : resolvedParams.status || ""}
+          initialSearch={resolvedParams.q || ""}
         />
       </main>
     </div>

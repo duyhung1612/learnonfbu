@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { FileUp } from "lucide-react";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db/prisma";
@@ -223,26 +224,7 @@ export default async function TeacherExamsPage({
     getTestAccountStatsSummary(),
     activeTab === "active"
       ? prisma.class.findMany({
-          where: isAdmin
-            ? undefined
-            : {
-                OR: [
-                  { teacherId: user.id },
-                  {
-                    examAssignments: {
-                      some: {
-                        exam: {
-                          deletedAt: null,
-                          OR: [
-                            { creatorId: user.id },
-                            { collaborators: { some: { teacherId: user.id } } },
-                          ],
-                        },
-                      },
-                    },
-                  },
-                ],
-              },
+          where: isAdmin ? undefined : { teacherId: user.id },
           orderBy: { code: "asc" },
           select: { id: true, code: true, name: true },
         })
@@ -255,6 +237,16 @@ export default async function TeacherExamsPage({
       select: examSelect,
     }),
   ]);
+
+  if (
+    !isAdmin &&
+    activeTab === "active" &&
+    classFilter &&
+    classFilter !== UNASSIGNED_CLASS_FILTER &&
+    !classOptions.some((c) => c.id === classFilter)
+  ) {
+    redirect("/forbidden");
+  }
 
   const totalCount =
     rawTotalCount !== null ? rawTotalCount : activeTotalCount;

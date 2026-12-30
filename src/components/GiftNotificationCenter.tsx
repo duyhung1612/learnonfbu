@@ -27,6 +27,8 @@ import {
 import { UX_EASE, UX_SPRING } from "./MotionPrimitives";
 import { dispatchPetReaction } from "@/lib/pet-events";
 import { normalizeRoleTerminologyForDisplay } from "@/lib/role-terminology";
+import { resolveNotificationTargetUrl } from "@/lib/notification-links";
+import Link from "next/link";
 
 export interface ActiveGiftNotification {
   id: string;
@@ -193,6 +195,7 @@ function renderNotificationIcon(type: string, className: string) {
 
 function FloatingNotificationCard({
   item,
+  resolvedActionUrl,
   exitDir,
   onDismiss,
   onAutoHide,
@@ -200,11 +203,12 @@ function FloatingNotificationCard({
   onOpenAction,
 }: {
   item: ActiveGiftNotification;
+  resolvedActionUrl: string | null;
   exitDir: number;
   onDismiss: (id: string, direction?: -1 | 1) => void;
   onAutoHide: (id: string) => void;
   onOpenFeedback: (item: ActiveGiftNotification) => void;
-  onOpenAction: (item: ActiveGiftNotification) => void;
+  onOpenAction: (item: ActiveGiftNotification, targetUrl: string) => void;
 }) {
   const isFeedbackReply = isFeedbackReplyNotificationType(item.type);
   const isPersistent = isPersistentFloatingNotification(item.type);
@@ -214,6 +218,7 @@ function FloatingNotificationCard({
   const barRef = useRef<HTMLDivElement>(null);
   const remainingRef = useRef(AUTO_DISMISS_MS);
   const hiddenRef = useRef(false);
+  const draggedRef = useRef(false);
 
   useEffect(() => {
     if (isPersistent || paused) return;
@@ -244,18 +249,35 @@ function FloatingNotificationCard({
 
   const hasCoinBadge =
     !isFeedbackReply && typeof item.amountCoins === "number" && item.amountCoins > 0;
-  const hasAction = isFeedbackReply || Boolean(item.actionUrl);
+  const hasAction = isFeedbackReply || Boolean(resolvedActionUrl);
   const displayTitle = normalizeRoleTerminologyForDisplay(item.title);
   const displayMessage = normalizeRoleTerminologyForDisplay(item.message);
   const displayNote = item.note
     ? normalizeRoleTerminologyForDisplay(item.note)
     : null;
 
+  const handleCardBodyClick = () => {
+    if (draggedRef.current) {
+      draggedRef.current = false;
+      return;
+    }
+    if (isFeedbackReply) {
+      onOpenFeedback(item);
+      return;
+    }
+    if (resolvedActionUrl) {
+      onOpenAction(item, resolvedActionUrl);
+      return;
+    }
+    onDismiss(item.id, 1);
+  };
+
   return (
     <motion.div
       data-testid={
         isFeedbackReply ? "feedback-reply-notification" : "admin-gift-notification"
       }
+      data-notification-id={item.id}
       data-notification-type={item.type}
       data-notification-important={isPersistent ? "true" : "false"}
       data-ref-id={item.refId || undefined}
@@ -264,7 +286,14 @@ function FloatingNotificationCard({
       drag={isFeedbackReply ? false : "x"}
       dragConstraints={isFeedbackReply ? undefined : { left: 0, right: 0 }}
       dragElastic={isFeedbackReply ? undefined : 0.65}
-      onDragStart={isFeedbackReply ? undefined : () => setPaused(true)}
+      onDragStart={
+        isFeedbackReply
+          ? undefined
+          : () => {
+              draggedRef.current = true;
+              setPaused(true);
+            }
+      }
       onDragEnd={
         isFeedbackReply
           ? undefined
@@ -277,6 +306,7 @@ function FloatingNotificationCard({
       }
       onMouseEnter={isPersistent ? undefined : () => setPaused(true)}
       onMouseLeave={isPersistent ? undefined : () => setPaused(false)}
+      onClick={handleCardBodyClick}
       initial={{ opacity: 0, y: -14, scale: 0.96 }}
       animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
       exit={{
@@ -290,10 +320,10 @@ function FloatingNotificationCard({
         ease: UX_SPRING,
         opacity: { duration: 0.18, ease: UX_EASE },
       }}
-      className={`fbu-floating-notice pointer-events-auto relative w-full overflow-hidden rounded-2xl border bg-white/95 shadow-[0_12px_30px_-10px_rgba(15,23,42,0.16)] backdrop-blur-md ${
+      className={`fbu-floating-notice pointer-events-auto relative w-full overflow-hidden rounded-2xl border bg-white/95 shadow-[0_12px_30px_-10px_rgba(15,23,42,0.16)] backdrop-blur-md cursor-pointer ${
         isFeedbackReply
-          ? "cursor-default select-text"
-          : "cursor-grab select-none touch-pan-y active:cursor-grabbing"
+          ? "select-text"
+          : "select-none touch-pan-y"
       } ${tone.border}`}
     >
       <div className="flex items-start gap-2 px-3 py-2 sm:gap-2.5 sm:px-3.5 sm:py-2.5">
@@ -337,17 +367,24 @@ function FloatingNotificationCard({
                   type="button"
                   data-testid="feedback-reply-view-now-btn"
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => onOpenFeedback(item)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenFeedback(item);
+                  }}
                   className={`inline-flex items-center gap-1 text-[11px] font-bold hover:underline ${tone.link}`}
                 >
                   <span>Xem phản hồi</span>
                   <ArrowRight className="h-3 w-3" />
                 </button>
-              ) : item.actionUrl ? (
+              ) : resolvedActionUrl ? (
                 <button
                   type="button"
+                  data-testid="floating-notif-detail-btn"
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => onOpenAction(item)}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenAction(item, resolvedActionUrl);
+                  }}
                   className={`inline-flex items-center gap-1 text-[11px] font-bold hover:underline ${tone.link}`}
                 >
                   <span>Xem chi tiết</span>
@@ -364,9 +401,12 @@ function FloatingNotificationCard({
             isFeedbackReply ? "feedback-reply-close-btn" : "admin-gift-close-btn"
           }
           onPointerDown={(e) => e.stopPropagation()}
-          onClick={() => onDismiss(item.id, 1)}
-          aria-label="Đóng thông báo"
-          title="Đóng thông báo"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDismiss(item.id, 1);
+          }}
+          aria-label="Đánh dấu đã đọc và ẩn thẻ thông báo"
+          title="Đánh dấu đã đọc (vẫn lưu trong Tất cả thông báo)"
           className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
         >
           <X className="h-3.5 w-3.5" />
@@ -390,9 +430,11 @@ function FloatingNotificationCard({
 
 export function GiftNotificationCenter({
   userId,
+  userRole = null,
   initialNotifications,
 }: {
   userId: string | null;
+  userRole?: string | null;
   initialNotifications: ActiveGiftNotification[];
 }) {
   const pathname = usePathname() || "";
@@ -640,15 +682,23 @@ export function GiftNotificationCenter({
         setItems((prev) => prev.filter((item) => item.id !== id));
       }
     };
+    const onExternalReadAll = () => {
+      for (const it of itemsRef.current) {
+        dismissedIdsRef.current.add(it.id);
+      }
+      setItems([]);
+    };
 
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("fbu-notification-dismissed", onExternalDismiss);
+    window.addEventListener("fbu-notification-read-all", onExternalReadAll);
 
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("fbu-notification-dismissed", onExternalDismiss);
+      window.removeEventListener("fbu-notification-read-all", onExternalReadAll);
     };
   }, [userId, fetchNotifications]);
 
@@ -717,8 +767,9 @@ export function GiftNotificationCenter({
 
   const handleOpenFeedbackAction = useCallback(
     (item: ActiveGiftNotification) => {
+      void handleDismiss(item.id, 1);
       const targetUrl =
-        item.actionUrl ||
+        resolveNotificationTargetUrl(item, userRole) ||
         (item.refId
           ? `/feedback?reportId=${encodeURIComponent(item.refId)}`
           : "/feedback");
@@ -734,19 +785,16 @@ export function GiftNotificationCenter({
         }
       }
     },
-    [pathname, router]
+    [handleDismiss, pathname, router, userRole]
   );
 
   const handleOpenAction = useCallback(
-    (item: ActiveGiftNotification) => {
-      if (!isPersistentFloatingNotification(item.type)) {
-        handleAutoHide(item.id);
-      }
-      if (item.actionUrl) {
-        router.push(item.actionUrl);
-      }
+    (item: ActiveGiftNotification, targetUrl: string) => {
+      // Bấm thẻ góc phải / Xem chi tiết chỉ đánh dấu đã đọc (vẫn lưu trong Tất cả thông báo), giảm chuông ngay rồi mở đúng trang đích
+      void handleDismiss(item.id, 1);
+      router.push(targetUrl);
     },
-    [handleAutoHide, router]
+    [handleDismiss, router]
   );
 
   const visibleItems = useMemo(() => {
@@ -784,6 +832,7 @@ export function GiftNotificationCenter({
           <FloatingNotificationCard
             key={item.id}
             item={item}
+            resolvedActionUrl={resolveNotificationTargetUrl(item, userRole)}
             exitDir={exitDirections[item.id] ?? 1}
             onDismiss={(id, dir) => void handleDismiss(id, dir)}
             onAutoHide={handleAutoHide}
@@ -797,31 +846,18 @@ export function GiftNotificationCenter({
         data-testid="floating-notif-overflow-pill"
         className="fbu-floating-notice pointer-events-auto flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/95 px-3 py-1.5 text-[11px] shadow-md backdrop-blur-md"
       >
-        {hiddenCount > 0 ? (
-          <button
-            type="button"
-            data-testid="floating-notif-open-bell-btn"
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent("fbu-open-notification-bell"));
-            }}
-            className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-blue-700 hover:underline"
-          >
-            <Bell className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">+{hiddenCount} thông báo khác</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            data-testid="floating-notif-open-bell-btn"
-            onClick={() => {
-              window.dispatchEvent(new CustomEvent("fbu-open-notification-bell"));
-            }}
-            className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-slate-600 hover:text-blue-700"
-          >
-            <Bell className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Mở hộp thông báo</span>
-          </button>
-        )}
+        <Link
+          href="/notifications"
+          data-testid="floating-notif-all-link"
+          className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-blue-700 hover:underline"
+        >
+          <Bell className="h-3.5 w-3.5 shrink-0" />
+          <span className="truncate">
+            {hiddenCount > 0
+              ? `Tất cả (+${hiddenCount} tin khác)`
+              : "Tất cả thông báo"}
+          </span>
+        </Link>
 
         <button
           type="button"

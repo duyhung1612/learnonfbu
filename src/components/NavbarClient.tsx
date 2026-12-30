@@ -187,6 +187,7 @@ function formatCornerBadgeCount(count?: number): string | null {
 export function shouldHidePrimaryNavbar(pathname: string): boolean {
   return (
     pathname === "/login" ||
+    pathname.startsWith("/login/") ||
     pathname === "/register" ||
     pathname === "/forgot-password" ||
     /^\/student\/attempts\/[^/]+$/.test(pathname)
@@ -999,6 +1000,17 @@ export function NavbarClient({
           iconTone: "indigo",
         },
         {
+          key: "all-notifications",
+          label: "Tất cả TB",
+          href: "/notifications",
+          icon: "announcements",
+          badgeCount:
+            effectivePersonalNoticeCount > 0
+              ? effectivePersonalNoticeCount
+              : undefined,
+          iconTone: "blue",
+        },
+        {
           key: "leaderboard",
           label: "Phong Thần",
           href: "/leaderboard",
@@ -1075,6 +1087,17 @@ export function NavbarClient({
           href: "/profile",
           icon: "profile",
           iconTone: "indigo",
+        },
+        {
+          key: "all-notifications",
+          label: "Tất cả TB",
+          href: "/notifications",
+          icon: "announcements",
+          badgeCount:
+            effectivePersonalNoticeCount > 0
+              ? effectivePersonalNoticeCount
+              : undefined,
+          iconTone: "blue",
         },
         {
           key: "leaderboard",
@@ -1172,6 +1195,7 @@ export function NavbarClient({
     effectiveAdminAnnouncementsCount,
     effectiveTeacherStudentsCount,
     effectiveUnreadFeedbackCount,
+    effectivePersonalNoticeCount,
   ]);
 
   async function handleLogout() {
@@ -1735,33 +1759,28 @@ export function NavbarClient({
                               </span>
                               <span>Trang cá nhân &amp; cài đặt</span>
                             </Link>
-                            {effectivePersonalNoticeCount > 0 && (
-                              <button
-                                type="button"
-                                role="menuitem"
-                                data-testid="student-menu-personal-notices"
-                                onClick={() => {
-                                  setOpenForPath(null);
-                                  window.dispatchEvent(
-                                    new CustomEvent("fbu-open-notification-bell")
-                                  );
-                                }}
-                                className="flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
-                              >
-                                <span className="flex items-center gap-2.5">
-                                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
-                                    <Megaphone className="h-4 w-4" aria-hidden="true" />
-                                  </span>
-                                  <span>Tin mới &amp; thông báo</span>
+                            <Link
+                              href="/notifications"
+                              role="menuitem"
+                              data-testid="student-menu-all-notifications"
+                              onClick={() => setOpenForPath(null)}
+                              className="flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold text-slate-700 transition-colors hover:bg-blue-50 hover:text-blue-700"
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+                                  <Megaphone className="h-4 w-4" aria-hidden="true" />
                                 </span>
+                                <span>Tất cả thông báo</span>
+                              </span>
+                              {effectivePersonalNoticeCount > 0 && (
                                 <span
                                   data-badge-count={effectivePersonalNoticeCount}
                                   className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums"
                                 >
                                   {formatCornerBadgeCount(effectivePersonalNoticeCount)}
                                 </span>
-                              </button>
-                            )}
+                              )}
+                            </Link>
                             <Link
                               href="/student/history"
                               role="menuitem"
@@ -1773,6 +1792,29 @@ export function NavbarClient({
                                 <History className="h-4 w-4" aria-hidden="true" />
                               </span>
                               <span>Nhật ký bài làm</span>
+                            </Link>
+                            <Link
+                              href="/notifications"
+                              role="menuitem"
+                              data-testid="staff-menu-all-notifications"
+                              onClick={() => setOpenForPath(null)}
+                              className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                                pathname === "/notifications"
+                                  ? "bg-blue-50 text-blue-700"
+                                  : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                              }`}
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+                                  <Megaphone className="h-4 w-4" />
+                                </span>
+                                <span>Tất cả thông báo</span>
+                              </span>
+                              {effectivePersonalNoticeCount > 0 && (
+                                <span className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums">
+                                  {formatCornerBadgeCount(effectivePersonalNoticeCount)}
+                                </span>
+                              )}
                             </Link>
                             <Link
                               href="/leaderboard"
@@ -1872,6 +1914,29 @@ export function NavbarClient({
                                 <UserCircle2 className="h-4 w-4" />
                               </span>
                               <span>Hồ sơ &amp; Nhân vật</span>
+                            </Link>
+                            <Link
+                              href="/notifications"
+                              role="menuitem"
+                              data-testid="staff-menu-all-notifications"
+                              onClick={() => setOpenForPath(null)}
+                              className={`flex w-full items-center justify-between gap-2 whitespace-nowrap rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                                pathname === "/notifications"
+                                  ? "bg-blue-50 text-blue-700"
+                                  : "text-slate-700 hover:bg-blue-50 hover:text-blue-700"
+                              }`}
+                            >
+                              <span className="flex items-center gap-2.5">
+                                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+                                  <Megaphone className="h-4 w-4" />
+                                </span>
+                                <span>Tất cả thông báo</span>
+                              </span>
+                              {effectivePersonalNoticeCount > 0 && (
+                                <span className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold tabular-nums">
+                                  {formatCornerBadgeCount(effectivePersonalNoticeCount)}
+                                </span>
+                              )}
                             </Link>
                             <Link
                               href="/leaderboard"
@@ -2354,6 +2419,30 @@ export function NavbarClient({
                               <UserCircle2 className="h-4 w-4" aria-hidden="true" />
                             </span>
                             <span className="min-w-0 truncate">Trang cá nhân &amp; cài đặt</span>
+                          </Link>
+                          <Link
+                            href="/notifications"
+                            role="menuitem"
+                            onMouseEnter={() => prefetchRouteOnce(router, "/notifications")}
+                            onFocus={() => prefetchRouteOnce(router, "/notifications")}
+                            onClick={() => setMobileAccountForPath(null)}
+                            className={`flex min-h-[44px] w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-[13px] font-semibold transition-colors ${
+                              pathname === "/notifications"
+                                ? "bg-blue-50 text-blue-700"
+                                : "text-slate-700 hover:bg-blue-50 hover:text-blue-700 active:bg-blue-50"
+                            }`}
+                          >
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-blue-700">
+                                <Megaphone className="h-4 w-4" aria-hidden="true" />
+                              </span>
+                              <span className="min-w-0 truncate">Tất cả thông báo</span>
+                            </span>
+                            {effectivePersonalNoticeCount > 0 && (
+                              <span className="fbu-count-badge inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1.5 text-[10.5px] font-bold leading-none tabular-nums whitespace-nowrap">
+                                {formatCornerBadgeCount(effectivePersonalNoticeCount)}
+                              </span>
+                            )}
                           </Link>
                           <Link
                             href="/student/history"

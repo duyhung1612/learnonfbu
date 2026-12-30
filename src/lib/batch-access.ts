@@ -1410,7 +1410,7 @@ export async function fulfillOrderTransaction(params: {
           type: "CLASS_ENROLLED",
           title: `Đã duyệt vào lớp ${resolvedClassesText}`,
           message: `Bạn đã được duyệt vào lớp ${resolvedClassesText}. Có thể vào học ngay.`,
-          actionUrl: "/student/classes",
+          actionUrl: `/student/classes?classId=${encodeURIComponent(txOutcome.order.classId)}`,
           refId: `free_order_ok:${txOutcome.order.id}`,
         },
       ]);

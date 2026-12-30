@@ -1043,8 +1043,23 @@ model UserNotification {
   createdBy User? @relation("NotificationSender", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([userId, dismissedAt, createdAt])
+  @@index([userId, createdAt])
   @@index([userId, type, refId])
   @@index([createdById])
+}
+
+model CredentialCopyTicket {
+  id            String   @id @default(cuid())
+  tokenHash     String   @unique
+  userId        String?
+  username      String
+  encryptedPass String?
+  passwordLabel String   @default("Mật khẩu tạm")
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+
+  @@index([expiresAt])
+  @@index([userId])
 }
 
 model GoogleFormSubmissionLog {

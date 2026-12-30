@@ -17,6 +17,16 @@ export async function GET(request: Request) {
       status: "ACTIVE",
       isTestAccount: false,
       deletedAt: null,
+      ...(guard.user.role === "ADMIN"
+        ? {}
+        : {
+            enrollments: {
+              some: {
+                approvalStatus: "APPROVED",
+                class: { teacherId: guard.user.id },
+              },
+            },
+          }),
       ...(q
         ? {
             OR: [

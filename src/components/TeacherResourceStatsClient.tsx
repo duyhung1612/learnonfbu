@@ -34,6 +34,10 @@ import {
   type RenderedSlideDeck,
   type RenderedSpreadsheetWorkbook,
 } from "@/lib/learning-resources/types";
+import {
+  normalizeSlideBlocksForDisplay,
+  normalizeSlideTableRows,
+} from "@/lib/learning-resources/slide-layout";
 import { useToast } from "./ToastProvider";
 
 export interface ResourceStatsStudentRow {
@@ -376,15 +380,24 @@ export function TeacherResourceStatsClient({
             </div>
           ) : previewDeck && previewDeck.slides[previewIdx] ? (
             <div className="space-y-3">
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
-                {previewDeck.slides[previewIdx].blocks.map((blk, bIdx) => {
+              <div className="fbu-slide-frame h-[min(56dvh,440px)] overflow-y-auto overflow-x-hidden rounded-xl border border-slate-200 bg-white p-4 sm:p-6 space-y-3.5">
+                {normalizeSlideBlocksForDisplay(
+                  previewDeck.slides[previewIdx].blocks
+                ).map((blk, bIdx) => {
                   if (blk.type === "text") {
                     return (
-                      <div key={bIdx} className="space-y-1 text-sm text-slate-800">
+                      <div
+                        key={bIdx}
+                        className={`w-full min-w-0 space-y-1.5 text-sm text-slate-800 ${
+                          blk.role === "title"
+                            ? "fbu-slide-title-box rounded-lg px-3.5 py-2"
+                            : ""
+                        }`}
+                      >
                         {blk.paragraphs.map((p, pIdx) => (
                           <p
                             key={pIdx}
-                            className={`break-words ${
+                            className={`w-full min-w-0 break-words leading-relaxed ${
                               blk.role === "title"
                                 ? "text-base font-extrabold text-blue-950"
                                 : ""
@@ -406,27 +419,49 @@ export function TeacherResourceStatsClient({
                       : blk.dataUrl || "";
                     if (!src) return null;
                     return (
-                      <div key={bIdx} className="flex justify-center">
+                      <div
+                        key={bIdx}
+                        className="fbu-slide-image-canvas flex justify-center rounded-xl p-2"
+                      >
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={src}
                           alt={blk.alt}
-                          className="max-h-[260px] max-w-full rounded-lg object-contain"
+                          className="max-h-[260px] max-w-full w-auto rounded-lg object-contain"
                         />
                       </div>
                     );
                   }
                   if (blk.type === "table") {
+                    const normalized = normalizeSlideTableRows(blk.rows);
+                    if (normalized.rows.length === 0) return null;
                     return (
-                      <div key={bIdx} className="overflow-x-auto">
-                        <table className="w-full border-collapse text-xs">
+                      <div
+                        key={bIdx}
+                        className="w-full max-w-full overflow-x-auto rounded-xl border border-slate-200"
+                      >
+                        <table className="w-max min-w-full border-collapse text-xs">
                           <tbody>
-                            {blk.rows.map((row, rIdx) => (
-                              <tr key={rIdx}>
+                            {normalized.rows.map((row, rIdx) => (
+                              <tr
+                                key={rIdx}
+                                className={
+                                  rIdx === 0
+                                    ? "bg-blue-50 font-bold text-blue-950"
+                                    : rIdx % 2 === 1
+                                    ? "bg-white text-slate-800"
+                                    : "bg-slate-50/75 text-slate-800"
+                                }
+                              >
                                 {row.map((cell, cIdx) => (
                                   <td
                                     key={cIdx}
-                                    className="border border-slate-200 bg-white px-2.5 py-1.5"
+                                    style={{
+                                      minWidth: `${
+                                        normalized.colMinWidthsPx[cIdx] ?? 120
+                                      }px`,
+                                    }}
+                                    className="max-w-[280px] break-words border border-slate-200 px-2.5 py-1.5 align-top leading-relaxed"
                                   >
                                     {cell}
                                   </td>

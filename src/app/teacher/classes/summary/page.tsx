@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { buildTeacherClassSummary } from "@/lib/class-summary";
@@ -36,6 +37,10 @@ export default async function TeacherClassSummaryPage({
     }),
     getTestAccountStatsSummary(),
   ]);
+
+  if (classId && summary.scope.kind === "invalid_class") {
+    redirect("/forbidden");
+  }
 
   return (
     <div className="flex-1 flex flex-col bg-slate-50 overflow-x-hidden">

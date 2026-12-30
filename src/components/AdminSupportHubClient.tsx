@@ -134,6 +134,10 @@ export function AdminSupportHubClient({
   zaloPhone,
   initialTab,
   initialFeedbackStatus = "",
+  initialSearch = "",
+  highlightOrderCode = "",
+  highlightTicketCode = "",
+  highlightReportId = null,
 }: {
   initialOrders: AdminMaterialOrderRow[];
   initialTickets: AdminSupportTicketRow[];
@@ -147,6 +151,10 @@ export function AdminSupportHubClient({
   zaloPhone: string;
   initialTab?: "orders" | "tickets" | "feedback";
   initialFeedbackStatus?: string;
+  initialSearch?: string;
+  highlightOrderCode?: string;
+  highlightTicketCode?: string;
+  highlightReportId?: string | null;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -243,6 +251,11 @@ export function AdminSupportHubClient({
     setSyncedOrdersProp(initialOrders);
     setOrders(initialOrders);
   }
+  const normalizedHighlightOrderCode = highlightOrderCode.trim().toUpperCase();
+  const normalizedHighlightTicketCode = highlightTicketCode.trim().toUpperCase();
+  const [orderSearch, setOrderSearch] = useState(
+    highlightOrderCode || (initialTab === "orders" ? initialSearch : "")
+  );
   const [orderClassFilter, setOrderClassFilter] = useState("");
   const [orderStatusFilter, setOrderStatusFilter] = useState("");
   const [orderPage, setOrderPage] = useState(1);
@@ -259,6 +272,9 @@ export function AdminSupportHubClient({
     setSyncedTicketsProp(initialTickets);
     setTickets(initialTickets);
   }
+  const [ticketSearch, setTicketSearch] = useState(
+    highlightTicketCode || (initialTab === "tickets" ? initialSearch : "")
+  );
   const [ticketStatusFilter, setTicketStatusFilter] = useState("");
   const [ticketPage, setTicketPage] = useState(1);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
@@ -272,30 +288,55 @@ export function AdminSupportHubClient({
 
   const zaloDigits = resolveZaloChatHref(zaloPhone).digits;
 
-  const filteredOrders = useMemo(
-    () =>
-      orders.filter((o) => {
-        if (
-          orderClassFilter &&
-          o.classId !== orderClassFilter &&
-          o.extraClassId !== orderClassFilter
-        ) {
-          return false;
-        }
-        if (orderStatusFilter && o.status !== orderStatusFilter) return false;
-        return true;
-      }),
-    [orders, orderClassFilter, orderStatusFilter]
-  );
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (
+        orderClassFilter &&
+        o.classId !== orderClassFilter &&
+        o.extraClassId !== orderClassFilter
+      ) {
+        return false;
+      }
+      if (orderStatusFilter && o.status !== orderStatusFilter) return false;
+      if (q) {
+        const hay = `${o.orderCode} ${o.buyerName} ${o.studentCode || ""} ${o.classCode} ${o.extraClassCode || ""} ${o.buyerContact}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [orders, orderClassFilter, orderStatusFilter, orderSearch]);
 
-  const filteredTickets = useMemo(
-    () =>
-      tickets.filter((t) => {
-        if (ticketStatusFilter && t.status !== ticketStatusFilter) return false;
-        return true;
-      }),
-    [tickets, ticketStatusFilter]
-  );
+  const filteredTickets = useMemo(() => {
+    const q = ticketSearch.trim().toLowerCase();
+    return tickets.filter((t) => {
+      if (ticketStatusFilter && t.status !== ticketStatusFilter) return false;
+      if (q) {
+        const hay = `${t.ticketCode} ${t.senderName} ${t.studentCode || ""} ${t.senderContact} ${t.classInfo?.code || ""} ${t.message}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [tickets, ticketStatusFilter, ticketSearch]);
+
+  useEffect(() => {
+    if (activeTab === "orders" && normalizedHighlightOrderCode) {
+      const timer = window.setTimeout(() => {
+        document
+          .getElementById(`admin-order-${normalizedHighlightOrderCode}`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 150);
+      return () => window.clearTimeout(timer);
+    }
+    if (activeTab === "tickets" && normalizedHighlightTicketCode) {
+      const timer = window.setTimeout(() => {
+        document
+          .getElementById(`admin-ticket-${normalizedHighlightTicketCode}`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 150);
+      return () => window.clearTimeout(timer);
+    }
+  }, [activeTab, normalizedHighlightOrderCode, normalizedHighlightTicketCode]);
 
   const orderTotalPages = Math.max(
     1,
@@ -626,6 +667,17 @@ export function AdminSupportHubClient({
                   { value: "CANCELLED", label: "Đã hủy" },
                 ]}
               />
+              <input
+                type="text"
+                data-testid="admin-orders-search-input"
+                value={orderSearch}
+                onChange={(e) => {
+                  setOrderSearch(e.target.value);
+                  setOrderPage(1);
+                }}
+                placeholder="Tìm mã đơn, MSV, tên, lớp..."
+                className="min-h-[36px] w-full sm:w-56 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-blue-600"
+              />
             </div>
 
             <span className="text-xs text-slate-500">
@@ -707,7 +759,14 @@ export function AdminSupportHubClient({
                 return (
                   <div
                     key={order.id}
-                    className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs"
+                    id={`admin-order-${order.orderCode.toUpperCase()}`}
+                    data-order-code={order.orderCode.toUpperCase()}
+                    className={`overflow-hidden rounded-2xl border bg-white shadow-xs scroll-mt-24 ${
+                      normalizedHighlightOrderCode &&
+                      order.orderCode.toUpperCase() === normalizedHighlightOrderCode
+                        ? "fbu-notif-highlight border-blue-400"
+                        : "border-slate-200"
+                    }`}
                   >
                     {/* Dải tiêu đề: mã đơn & lớp bên trái · học phí, trạng thái & thời gian bên phải */}
                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-slate-100 bg-slate-50/70 px-4 py-2.5">
@@ -1094,6 +1153,17 @@ export function AdminSupportHubClient({
                 { value: "RESOLVED", label: "Đã xử lý xong" },
               ]}
             />
+            <input
+              type="text"
+              data-testid="admin-tickets-search-input"
+              value={ticketSearch}
+              onChange={(e) => {
+                setTicketSearch(e.target.value);
+                setTicketPage(1);
+              }}
+              placeholder="Tìm mã phiếu CSKH, tên, MSV..."
+              className="min-h-[36px] w-full sm:w-64 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-blue-600"
+            />
           </div>
 
           {filteredTickets.length === 0 ? (
@@ -1116,7 +1186,14 @@ export function AdminSupportHubClient({
                 return (
                   <div
                     key={t.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-3"
+                    id={`admin-ticket-${t.ticketCode.toUpperCase()}`}
+                    data-ticket-code={t.ticketCode.toUpperCase()}
+                    className={`rounded-2xl border bg-white p-4 shadow-xs space-y-3 scroll-mt-24 ${
+                      normalizedHighlightTicketCode &&
+                      t.ticketCode.toUpperCase() === normalizedHighlightTicketCode
+                        ? "fbu-notif-highlight border-blue-400"
+                        : "border-slate-200"
+                    }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="flex flex-wrap items-center gap-2">
@@ -1222,7 +1299,9 @@ export function AdminSupportHubClient({
         <FeedbackManageClient
           initialReports={initialReports}
           canModerate={true}
-          initialStatusFilter={initialFeedbackStatus}
+          highlightReportId={highlightReportId}
+          initialStatusFilter={highlightReportId ? "" : initialFeedbackStatus}
+          initialSearch={initialTab === "feedback" ? initialSearch : ""}
           hideMaskToggle={true}
         />
       )}

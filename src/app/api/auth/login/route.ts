@@ -50,7 +50,21 @@ export async function POST(request: Request) {
       );
     }
 
-    const username = normalizeUsername(parsed.data.username);
+    const username = normalizeUsername(
+      parsed.data.username.replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "")
+    );
+    const rawPassword = parsed.data.password.replace(
+      /[\u200B-\u200D\uFEFF\u00AD]/g,
+      ""
+    );
+    const trimmedPassword = rawPassword.replace(/\u00A0/g, " ").trim();
+    const verifyLoginPassword = async (hash: string): Promise<boolean> => {
+      if (await verifyPassword(rawPassword, hash)) return true;
+      if (trimmedPassword && trimmedPassword !== rawPassword) {
+        return verifyPassword(trimmedPassword, hash);
+      }
+      return false;
+    };
     const ipAddress = extractClientIp(request);
     const xffChain = extractXffChain(request);
 
@@ -170,8 +184,7 @@ export async function POST(request: Request) {
         : null;
 
       if (trashedMatch && trashedMatch.deletedAt) {
-        const trashedPwOk = await verifyPassword(
-          parsed.data.password,
+        const trashedPwOk = await verifyLoginPassword(
           trashedMatch.passwordHash
         );
         if (trashedPwOk) {
@@ -219,7 +232,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const validPassword = await verifyPassword(parsed.data.password, user.passwordHash);
+    const validPassword = await verifyLoginPassword(user.passwordHash);
     if (!validPassword) {
       await recordAccessLog({
         userId: user.id,

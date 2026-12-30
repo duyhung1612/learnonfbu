@@ -206,6 +206,7 @@ export function AdminUsersClient(props: {
   initialTierFilter?: string;
   initialOnlineFilter?: string;
   initialSearch?: string;
+  highlightUser?: string;
   page: number;
   totalPages: number;
   totalUsersCount: number;
@@ -216,7 +217,23 @@ export function AdminUsersClient(props: {
 }) {
   const { showToast } = useToast();
   const { masked } = useAdminPiiMask();
+  const highlightUsername = (props.highlightUser || "").trim().toUpperCase();
   const [search, setSearch] = useState(props.initialSearch || "");
+
+  useEffect(() => {
+    if (!highlightUsername) return;
+    const timer = window.setTimeout(() => {
+      const nodes = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-user-username]")
+      ).filter(
+        (el) =>
+          el.dataset.userUsername === highlightUsername &&
+          el.offsetParent !== null
+      );
+      nodes[0]?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [highlightUsername]);
   const [roleFilter, setRoleFilter] = useState<string>(
     props.initialRoleFilter || ""
   );
@@ -2432,7 +2449,13 @@ export function AdminUsersClient(props: {
                   <StaggerRow
                     key={pu.id}
                     index={idx}
-                    className="transition-colors duration-150 hover:bg-amber-50/50"
+                    data-user-username={pu.username.toUpperCase()}
+                    className={`transition-colors duration-150 hover:bg-amber-50/50 ${
+                      highlightUsername &&
+                      pu.username.toUpperCase() === highlightUsername
+                        ? "fbu-notif-highlight bg-blue-50/70"
+                        : ""
+                    }`}
                   >
                     <td className="px-3 py-2.5">
                       <input
@@ -3698,7 +3721,13 @@ export function AdminUsersClient(props: {
                     return (
                       <tr
                         key={u.id}
-                        className="transition-colors duration-150 hover:bg-blue-50/40"
+                        data-user-username={rawDisplayUsername.toUpperCase()}
+                        className={`transition-colors duration-150 hover:bg-blue-50/40 ${
+                          highlightUsername &&
+                          rawDisplayUsername.toUpperCase() === highlightUsername
+                            ? "fbu-notif-highlight bg-blue-50/70"
+                            : ""
+                        }`}
                       >
                         {/* 1. Tài khoản: STT + Online/Offline + Tên riêng (+ biệt danh nhỏ bên dưới nếu có) */}
                         <td className="py-2.5 px-2 align-middle">
@@ -3999,7 +4028,13 @@ export function AdminUsersClient(props: {
                 return (
                   <div
                     key={u.id}
-                    className="min-w-0 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm space-y-2.5"
+                    data-user-username={rawDisplayUsername.toUpperCase()}
+                    className={`min-w-0 rounded-2xl border bg-white p-3.5 shadow-sm space-y-2.5 ${
+                      highlightUsername &&
+                      rawDisplayUsername.toUpperCase() === highlightUsername
+                        ? "fbu-notif-highlight border-blue-400"
+                        : "border-slate-200"
+                    }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1 space-y-1">

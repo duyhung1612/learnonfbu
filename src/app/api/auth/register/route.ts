@@ -18,6 +18,10 @@ import {
   VISIBLE_ENROLLMENT_COUNT_SELECT,
 } from "@/lib/class-service";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  createDedupedUserNotifications,
+  notifyAllAdmins,
+} from "@/lib/account-lifecycle";
 import { normalizeOptionalEmail } from "@/lib/email";
 import {
   burstRateLimitResponse,
@@ -159,6 +163,7 @@ export async function POST(request: Request) {
             select: {
               id: true,
               code: true,
+              teacherId: true,
               isOpen: true,
               maxCapacity: true,
               _count: {
@@ -303,6 +308,27 @@ export async function POST(request: Request) {
       ipAddress,
       xffChain,
     });
+
+    const classSuffix = cls ? ` (xin vào lớp ${cls.code})` : "";
+    await notifyAllAdmins({
+      type: "ADMIN_REGISTER_PENDING",
+      title: `Đăng ký chờ duyệt: ${created.fullName} (${created.username})`,
+      message: `Sinh viên ${created.fullName} (${created.username}) vừa đăng ký tài khoản mới${classSuffix} và đang chờ duyệt.`,
+      actionUrl: `/admin/users?status=PENDING&q=${encodeURIComponent(created.username)}&highlightUser=${encodeURIComponent(created.username)}`,
+      refId: `reg_pending:${created.id}`,
+    });
+    if (cls?.teacherId) {
+      await createDedupedUserNotifications([
+        {
+          userId: cls.teacherId,
+          type: "TEACHER_REGISTER_PENDING",
+          title: `Đăng ký chờ duyệt lớp ${cls.code}: ${created.fullName} (${created.username})`,
+          message: `Sinh viên ${created.fullName} (${created.username}) vừa đăng ký tài khoản xin vào lớp ${cls.code} và đang chờ duyệt.`,
+          actionUrl: `/teacher/students?status=PENDING&q=${encodeURIComponent(created.username)}&highlightUser=${encodeURIComponent(created.username)}`,
+          refId: `reg_pending:${created.id}`,
+        },
+      ]);
+    }
 
     return NextResponse.json(
       {

@@ -16,6 +16,7 @@ import {
   type SlideParagraph,
   type SlideTextRun,
 } from "./types";
+import { normalizeSlideBlocksForDisplay } from "./slide-layout";
 
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
@@ -583,7 +584,9 @@ export async function convertPptxBufferToDeck(
       return a.order - b.order;
     });
 
-    const blocks = positioned.map((p) => p.block);
+    const blocks = normalizeSlideBlocksForDisplay(
+      positioned.map((p) => p.block)
+    );
     let title = "";
     for (const blk of blocks) {
       if (blk.type === "text" && blk.role === "title") {

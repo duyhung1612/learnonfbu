@@ -54,6 +54,7 @@ import {
 import { shouldHidePrimaryNavbar } from "./NavbarClient";
 import { useScrollLock } from "@/lib/scroll-lock";
 import { normalizeRoleTerminologyForDisplay } from "@/lib/role-terminology";
+import { resolveNotificationTargetUrl } from "@/lib/notification-links";
 
 interface AnnouncementContextValue {
   userId: string | null;
@@ -383,6 +384,9 @@ export function AnnouncementProvider({
         setUserNotifications((prev) => prev.filter((item) => item.id !== id));
       }
     };
+    const onNotifReadAll = () => {
+      setUserNotifications([]);
+    };
     const onAttemptSubmitted = () => {
       if (userId) setAttemptClearedForUser(userId);
     };
@@ -394,12 +398,14 @@ export function AnnouncementProvider({
     };
     window.addEventListener("fbu-notifications-updated", onNotifUpdated);
     window.addEventListener("fbu-notification-dismissed", onNotifDismissed);
+    window.addEventListener("fbu-notification-read-all", onNotifReadAll);
     window.addEventListener("fbu-attempt-submitted", onAttemptSubmitted);
     window.addEventListener("fbu-profile-review-completed", onProfileCompleted);
     window.addEventListener("fbu-open-notification-bell", onOpenBell);
     return () => {
       window.removeEventListener("fbu-notifications-updated", onNotifUpdated);
       window.removeEventListener("fbu-notification-dismissed", onNotifDismissed);
+      window.removeEventListener("fbu-notification-read-all", onNotifReadAll);
       window.removeEventListener("fbu-attempt-submitted", onAttemptSubmitted);
       window.removeEventListener(
         "fbu-profile-review-completed",
@@ -448,21 +454,18 @@ export function AnnouncementProvider({
     const targets = [...userNotifications];
     setUserNotifications([]);
     if (typeof window !== "undefined") {
-      for (const n of targets) {
-        window.dispatchEvent(
-          new CustomEvent("fbu-notification-dismissed", { detail: { id: n.id } })
-        );
-      }
+      window.dispatchEvent(new CustomEvent("fbu-notification-read-all"));
     }
-    await Promise.allSettled(
-      targets.map((n) =>
-        fetch(`/api/notifications/${encodeURIComponent(n.id)}/dismiss`, {
-          method: "PATCH",
-          credentials: "same-origin",
-          keepalive: true,
-        })
-      )
-    );
+    try {
+      const res = await fetch("/api/notifications/read-all", {
+        method: "POST",
+        credentials: "same-origin",
+        keepalive: true,
+      });
+      if (!res.ok) throw new Error("READ_ALL_FAILED");
+    } catch {
+      setUserNotifications(targets);
+    }
   }, [userId, userNotifications]);
 
   const markAsRead = useCallback(
@@ -1296,7 +1299,7 @@ export function NotificationBellButton() {
             </div>
           </div>
 
-          <div className="max-h-[calc(min(75dvh,32rem)-3.5rem)] overflow-y-auto divide-y divide-slate-100">
+          <div className="max-h-[calc(min(75dvh,32rem)-6.75rem)] overflow-y-auto divide-y divide-slate-100">
             {hasActionGroup && showSectionHeaders && (
               <div className="bg-slate-50/80 px-4 py-1.5 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
                 Cần xử lý
@@ -1408,7 +1411,7 @@ export function NotificationBellButton() {
 
             {ctx.userNotifications.map((notif) => {
               const meta = renderUserNotifMeta(notif.type);
-              const targetHref = notif.actionUrl || null;
+              const targetHref = resolveNotificationTargetUrl(notif, ctx.userRole);
               const content = (
                 <>
                   <span
@@ -1426,8 +1429,13 @@ export function NotificationBellButton() {
                     <p className="line-clamp-2 text-[11.5px] leading-relaxed text-slate-600 break-words">
                       {normalizeRoleTerminologyForDisplay(notif.message)}
                     </p>
-                    <div className="text-[10.5px] text-slate-500">
-                      {formatShortTimeVi(notif.createdAt)}
+                    <div className="flex items-center justify-between gap-2 text-[10.5px] text-slate-500">
+                      <span>{formatShortTimeVi(notif.createdAt)}</span>
+                      {targetHref && (
+                        <span className="font-semibold text-blue-700">
+                          Xem chi tiết →
+                        </span>
+                      )}
                     </div>
                   </div>
                 </>
@@ -1461,7 +1469,7 @@ export function NotificationBellButton() {
                     onClick={() => void ctx.dismissUserNotification(notif.id)}
                     className="mt-2.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <Check className="h-3.5 w-3.5" />
                   </button>
                 </div>
               );
@@ -1545,6 +1553,18 @@ export function NotificationBellButton() {
                 </button>
               ))
             )}
+          </div>
+
+          <div className="border-t border-slate-100 bg-slate-50/90 px-3 py-2">
+            <Link
+              href="/notifications"
+              data-testid="notification-bell-view-all"
+              onClick={() => ctx.setBellOpen(false)}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white border border-slate-200 px-3 py-2 text-xs font-bold text-blue-700 shadow-2xs transition-colors hover:border-blue-300 hover:bg-blue-50"
+            >
+              <span>Xem tất cả thông báo</span>
+              <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+            </Link>
           </div>
         </div>
       )}

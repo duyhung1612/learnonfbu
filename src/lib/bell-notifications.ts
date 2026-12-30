@@ -85,6 +85,13 @@ export function normalizeBellWorkCounts(
 const REDUNDANT_BELL_USER_NOTIFICATION_TYPES = new Set<string>([
   "ADMIN_PASSWORD_RESET_MISMATCH",
   "CLASS_ENROLL_PENDING",
+  "ADMIN_REGISTER_PENDING",
+  "TEACHER_REGISTER_PENDING",
+  "ADMIN_NEW_ORDER",
+  "TEACHER_NEW_ORDER",
+  "ADMIN_NEW_SUPPORT",
+  "ADMIN_NEW_FEEDBACK",
+  "TEACHER_NEW_FEEDBACK",
 ]);
 
 export function filterBellUserNotifications<T extends { type: string }>(

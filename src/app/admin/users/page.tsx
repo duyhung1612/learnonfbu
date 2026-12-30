@@ -48,6 +48,7 @@ export default async function AdminUsersPage({
     tier?: string;
     online?: string;
     q?: string;
+    highlightUser?: string;
     page?: string;
   }>;
 }) {
@@ -258,6 +259,7 @@ export default async function AdminUsersPage({
           initialTierFilter={filters.tier}
           initialOnlineFilter={filters.online}
           initialSearch={filters.q}
+          highlightUser={resolvedParams.highlightUser || ""}
           page={listResult.page}
           totalPages={listResult.totalPages}
           totalUsersCount={listResult.totalCount}

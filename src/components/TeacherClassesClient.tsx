@@ -2251,7 +2251,11 @@ export function TeacherClassesClient(props: {
               type="text"
               value={classSearch}
               onChange={(e) => setClassSearch(e.target.value)}
-              placeholder="Tìm lớp / giảng viên…"
+              placeholder={
+                props.isAdmin
+                  ? "Tìm lớp / giảng viên…"
+                  : "Tìm mã lớp hoặc tên lớp…"
+              }
               className="min-h-[38px] w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 py-2 text-xs text-slate-900 outline-none focus:border-blue-600"
             />
             {classSearch && (
@@ -2301,7 +2305,9 @@ export function TeacherClassesClient(props: {
                 { value: "HAS_EXAMS", label: "Đã giao bài tập" },
                 { value: "NO_EXAMS", label: "Chưa giao bài tập" },
                 { value: "FULL", label: "Đã đủ sĩ số" },
-                { value: "MINE", label: "Lớp tôi phụ trách" },
+                ...(props.isAdmin
+                  ? [{ value: "MINE" as const, label: "Lớp tôi phụ trách" }]
+                  : []),
               ]}
             />
             <AnimatedSelect<
@@ -2486,8 +2492,13 @@ export function TeacherClassesClient(props: {
                       </button>
                     </div>
                   ) : (
-                    <div className="border-t border-slate-200/80 pt-2 text-[11px] font-medium text-slate-500">
-                      Chỉ GV phụ trách
+                    <div className="border-t border-slate-200/80 pt-2">
+                      <span
+                        data-testid={`class-readonly-badge-${cls.code}`}
+                        className="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600"
+                      >
+                        Chỉ xem
+                      </span>
                     </div>
                   )}
                 </article>
@@ -2681,8 +2692,11 @@ export function TeacherClassesClient(props: {
                         </td>
                         <td className="px-3 py-3 text-center">
                           {!editable ? (
-                            <span className="text-xs text-slate-400">
-                              Chỉ GV phụ trách
+                            <span
+                              data-testid={`class-readonly-badge-${cls.code}`}
+                              className="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600"
+                            >
+                              Chỉ xem
                             </span>
                           ) : (
                             <div className="inline-flex flex-wrap lg:flex-nowrap items-center justify-center gap-1.5">

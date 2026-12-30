@@ -81,6 +81,7 @@ export interface FeedbackManageClientProps {
   canModerate: boolean;
   highlightReportId?: string | null;
   initialStatusFilter?: string;
+  initialSearch?: string;
   hideMaskToggle?: boolean;
   defaultMasked?: boolean;
 }
@@ -119,6 +120,7 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
   const [reports, setReports] = useState(props.initialReports);
   const [statusFilter, setStatusFilter] = useState(props.initialStatusFilter || "");
   const [catFilter, setCatFilter] = useState("");
+  const [searchQuery, setSearchQuery] = useState(props.initialSearch || "");
   const [page, setPage] = useState(1);
   const FEEDBACK_PAGE_SIZE = 20;
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -246,8 +248,6 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
   );
 
   useEffect(() => {
-    if (props.canModerate) return;
-
     if (props.highlightReportId) {
       const targetEl = document.getElementById(
         `feedback-report-${props.highlightReportId}`
@@ -258,6 +258,8 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
         }, 120);
       }
     }
+
+    if (props.canModerate) return;
 
     const toMark = reports.filter((r) => {
       if (!r.isUnreadReply) return false;
@@ -277,6 +279,11 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
   const filtered = reports.filter((r) => {
     if (statusFilter && r.status !== statusFilter) return false;
     if (catFilter && r.category !== catFilter) return false;
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      const hay = `${r.title} ${r.description} ${r.user.fullName} ${r.user.username} ${r.exam?.title || ""} ${r.exam?.shareCode || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     return true;
   });
   const totalPages = Math.max(1, Math.ceil(filtered.length / FEEDBACK_PAGE_SIZE));
@@ -377,6 +384,18 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
           ]}
         />
 
+        <input
+          type="text"
+          data-testid="feedback-search-input"
+          value={searchQuery}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setPage(1);
+          }}
+          placeholder="Tìm tiêu đề, tên, MSV, bài kiểm tra..."
+          className="col-span-2 min-h-[36px] w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-blue-600 sm:col-span-1 sm:w-64"
+        />
+
         {props.canModerate && !props.hideMaskToggle && (
           <div className="col-span-2 flex justify-end sm:col-span-1 sm:ml-auto">
             <AdminPiiMaskToggle defaultMasked={props.defaultMasked} />
@@ -394,11 +413,13 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
             const meta = STATUS_META[r.status];
             const draft = getDraft(r);
             const isUnreadReply = !props.canModerate && Boolean(r.isUnreadReply);
+            const isDirectHighlight =
+              Boolean(props.highlightReportId) &&
+              r.id === props.highlightReportId;
             const isHighlighted =
-              !props.canModerate &&
-              (r.id === props.highlightReportId ||
-                isUnreadReply ||
-                recentlyViewedIds.includes(r.id));
+              isDirectHighlight ||
+              (!props.canModerate &&
+                (isUnreadReply || recentlyViewedIds.includes(r.id)));
             const replierRoleLabel =
               r.replier?.role === "ADMIN" ? "Admin" : "Giảng viên";
             const quickEdit = props.canModerate ? buildQuickEditHref(r) : null;
@@ -409,7 +430,9 @@ export function FeedbackManageClient(props: FeedbackManageClientProps) {
                 index={idx}
                 delayStepMs={35}
                 className={`rounded-2xl border bg-white p-5 shadow-sm space-y-3 ${
-                  isUnreadReply
+                  isDirectHighlight
+                    ? "fbu-notif-highlight border-blue-400"
+                    : isUnreadReply
                     ? "border-rose-400 ring-2 ring-rose-200"
                     : isHighlighted
                     ? "border-blue-300 ring-2 ring-blue-100"

@@ -142,6 +142,7 @@ export async function POST(request: Request) {
         id: true,
         code: true,
         name: true,
+        teacherId: true,
         materialPurchaseEnabled: true,
         materialPrice: true,
         materialPaymentNote: true,
@@ -168,6 +169,7 @@ export async function POST(request: Request) {
             id: true,
             code: true,
             name: true,
+            teacherId: true,
             materialPurchaseEnabled: true,
             _count: {
               select: {
@@ -626,18 +628,37 @@ export async function POST(request: Request) {
     }
 
     const notifyEmail = parsedStoredContact.email || currentUser?.email || null;
+    const { createDedupedUserNotifications, notifyAllAdmins } = await import(
+      "@/lib/account-lifecycle"
+    );
     if (targetStudentId) {
-      const { createDedupedUserNotifications } = await import(
-        "@/lib/account-lifecycle"
-      );
       await createDedupedUserNotifications([
         {
           userId: targetStudentId,
           type: "CLASS_ENROLL_PENDING",
           title: `Đã gửi yêu cầu vào lớp ${cls.code}`,
           message: `Yêu cầu vào lớp ${cls.code} (${cls.name}) đang chờ Admin hoặc giảng viên phụ trách duyệt.`,
-          actionUrl: "/student/classes",
+          actionUrl: `/student/classes?classId=${encodeURIComponent(cls.id)}`,
           refId: `free_enroll:${created.id}`,
+        },
+      ]);
+    }
+    await notifyAllAdmins({
+      type: "ADMIN_NEW_ORDER",
+      title: `Yêu cầu vào lớp ${cls.code} (${created.orderCode})`,
+      message: `${effectiveBuyerName}${targetUsername ? ` (${targetUsername})` : ""} vừa gửi yêu cầu vào lớp ${cls.code} (mã đơn ${created.orderCode}, 0đ) đang chờ duyệt.`,
+      actionUrl: `/admin/feedback?tab=orders&orderCode=${encodeURIComponent(created.orderCode)}&q=${encodeURIComponent(created.orderCode)}`,
+      refId: `order:${created.id}`,
+    });
+    if (cls.teacherId) {
+      await createDedupedUserNotifications([
+        {
+          userId: cls.teacherId,
+          type: "TEACHER_NEW_ORDER",
+          title: `Yêu cầu vào lớp ${cls.code} (${created.orderCode})`,
+          message: `${effectiveBuyerName}${targetUsername ? ` (${targetUsername})` : ""} vừa gửi yêu cầu vào lớp ${cls.code} (mã đơn ${created.orderCode}) đang chờ duyệt.`,
+          actionUrl: `/teacher/classes?classId=${encodeURIComponent(cls.id)}&tab=materials&orderCode=${encodeURIComponent(created.orderCode)}`,
+          refId: `order:${created.id}`,
         },
       ]);
     }
@@ -731,6 +752,34 @@ export async function POST(request: Request) {
     ipAddress: clientIp === "unknown" ? null : clientIp,
     xffChain,
   });
+
+  const { createDedupedUserNotifications: createOrderNotifs, notifyAllAdmins: notifyAdminsOrder } =
+    await import("@/lib/account-lifecycle");
+  await notifyAdminsOrder({
+    type: "ADMIN_NEW_ORDER",
+    title: `Đơn hàng mới ${created.orderCode} (${classCodesLabel})`,
+    message: `${effectiveBuyerName}${normalizedStudentCode ? ` (${normalizedStudentCode})` : ""} tạo đơn ${created.orderCode} lớp ${classCodesLabel} (${amountVnd.toLocaleString("vi-VN")}đ).`,
+    actionUrl: `/admin/feedback?tab=orders&orderCode=${encodeURIComponent(created.orderCode)}&q=${encodeURIComponent(created.orderCode)}`,
+    refId: `order:${created.id}`,
+  });
+  const teacherOrderTargets = [
+    ...(cls.teacherId ? [{ teacherId: cls.teacherId, classId: cls.id, classCode: cls.code }] : []),
+    ...(extraCls?.teacherId && extraCls.teacherId !== cls.teacherId
+      ? [{ teacherId: extraCls.teacherId, classId: extraCls.id, classCode: extraCls.code }]
+      : []),
+  ];
+  if (teacherOrderTargets.length > 0) {
+    await createOrderNotifs(
+      teacherOrderTargets.map((t) => ({
+        userId: t.teacherId,
+        type: "TEACHER_NEW_ORDER",
+        title: `Đơn mới lớp ${t.classCode}: ${created.orderCode}`,
+        message: `${effectiveBuyerName}${normalizedStudentCode ? ` (${normalizedStudentCode})` : ""} tạo đơn ${created.orderCode} lớp ${classCodesLabel} (${amountVnd.toLocaleString("vi-VN")}đ).`,
+        actionUrl: `/teacher/classes?classId=${encodeURIComponent(t.classId)}&tab=materials&orderCode=${encodeURIComponent(created.orderCode)}`,
+        refId: `order:${created.id}`,
+      }))
+    );
+  }
 
   return NextResponse.json(
     {

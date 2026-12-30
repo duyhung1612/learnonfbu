@@ -32,6 +32,10 @@ import {
   type GmailWarningLevel,
 } from "@/lib/email-queue-policy";
 import {
+  cleanCredentialValue,
+  createCredentialCopyTicket,
+} from "@/lib/credential-copy-ticket";
+import {
   TOEIC_FORM_URL,
   TOEIC_PROMO_DEDUP_PREFIX,
   TOEIC_PROMO_EMAIL_CTA_LABEL,
@@ -160,11 +164,147 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export interface EmailCredentialsBlock {
+  username: string;
+  password?: string | null;
+  passwordLabel?: string;
+  copyPageUrl?: string | null;
+  loginUrl: string;
+}
+
+function appendQueryFocus(
+  baseUrl: string,
+  focus: "username" | "password" | "both"
+): string {
+  const sep = baseUrl.includes("?") ? "&" : "?";
+  return `${baseUrl}${sep}focus=${focus}`;
+}
+
+function buildCredentialsCardHtml(creds: EmailCredentialsBlock): string {
+  const cleanUser = cleanCredentialValue(creds.username);
+  const cleanPass = creds.password ? cleanCredentialValue(creds.password) : "";
+  const passLabel = creds.passwordLabel?.trim() || "Mật khẩu tạm";
+  const copyBase = creds.copyPageUrl?.trim() || null;
+
+  const userCopyHref = copyBase
+    ? appendQueryFocus(copyBase, "username")
+    : null;
+  const passCopyHref =
+    copyBase && cleanPass ? appendQueryFocus(copyBase, "password") : null;
+  const bothCopyHref =
+    copyBase && cleanPass ? appendQueryFocus(copyBase, "both") : null;
+
+  const btnStylePrimary =
+    "display:inline-block;padding:8px 14px;background:#1d4ed8;color:#ffffff;text-decoration:none;border-radius:6px;font-size:13px;font-weight:700;line-height:1.2;";
+  const btnStyleAmber =
+    "display:inline-block;padding:8px 14px;background:#d97706;color:#ffffff;text-decoration:none;border-radius:6px;font-size:13px;font-weight:700;line-height:1.2;";
+  const btnStyleOutline =
+    "display:inline-block;padding:8px 14px;background:#ffffff;color:#1e293b;text-decoration:none;border:1px solid #94a3b8;border-radius:6px;font-size:13px;font-weight:700;line-height:1.2;";
+  const btnStyleLogin =
+    "display:inline-block;padding:11px 20px;background:#15803d;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:700;line-height:1.25;";
+
+  const valueBoxStyle =
+    "padding:10px 12px;background:#ffffff;border:1.5px dashed #94a3b8;border-radius:6px;font-family:Consolas,'Courier New',Menlo,monospace;font-size:16px;font-weight:700;color:#0f172a;letter-spacing:0.4px;word-break:break-all;user-select:all;-webkit-user-select:all;";
+
+  const passwordSectionHtml = cleanPass
+    ? `<tr>
+        <td style="padding:12px 0 4px;font-size:12px;font-weight:700;color:#475569;">
+          ${escapeHtml(passLabel)} (chỉ bấm giữ trong khung bên dưới — không thừa dấu hai chấm hay khoảng trắng):
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:0 0 8px;">
+          <table role="presentation" style="width:100%;border-collapse:collapse;">
+            <tr>
+              <td data-cred-field="password" style="${valueBoxStyle}">${escapeHtml(
+        cleanPass
+      )}</td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      ${
+        passCopyHref
+          ? `<tr>
+              <td style="padding:0 0 10px;">
+                <a href="${escapeHtml(passCopyHref)}" style="${btnStyleAmber}">Copy mật khẩu</a>
+              </td>
+            </tr>`
+          : ""
+      }
+      <tr>
+        <td style="padding:10px 0 4px;border-top:1px solid #e2e8f0;font-size:12px;font-weight:700;color:#475569;">
+          Sao chép cả tài khoản + mật khẩu (dán trực tiếp vào trang đăng nhập):
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:0 0 8px;">
+          <div data-cred-field="both" style="padding:10px 12px;background:#ffffff;border:1px solid #cbd5e1;border-radius:6px;font-family:Consolas,'Courier New',Menlo,monospace;font-size:13px;font-weight:600;line-height:1.65;color:#0f172a;user-select:all;-webkit-user-select:all;">Tài khoản: ${escapeHtml(
+            cleanUser
+          )}<br />Mật khẩu: ${escapeHtml(cleanPass)}</div>
+        </td>
+      </tr>
+      ${
+        bothCopyHref
+          ? `<tr>
+              <td style="padding:0 0 12px;">
+                <a href="${escapeHtml(
+                  bothCopyHref
+                )}" style="${btnStyleOutline}">Copy cả tài khoản + mật khẩu</a>
+              </td>
+            </tr>`
+          : ""
+      }`
+    : "";
+
+  return `<div style="margin:16px 0 18px;padding:16px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;">
+    <table role="presentation" style="width:100%;border-collapse:collapse;">
+      <tr>
+        <td style="padding:0 0 4px;font-size:12px;font-weight:700;color:#475569;">
+          Tên đăng nhập / MSV (chỉ bấm giữ trong khung bên dưới — không thừa dấu hai chấm hay khoảng trắng):
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:0 0 8px;">
+          <table role="presentation" style="width:100%;border-collapse:collapse;">
+            <tr>
+              <td data-cred-field="username" style="${valueBoxStyle}">${escapeHtml(
+    cleanUser
+  )}</td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      ${
+        userCopyHref
+          ? `<tr>
+              <td style="padding:0 0 6px;">
+                <a href="${escapeHtml(userCopyHref)}" style="${btnStylePrimary}">Copy tài khoản</a>
+              </td>
+            </tr>`
+          : ""
+      }
+      ${passwordSectionHtml}
+      <tr>
+        <td style="padding:12px 0 4px;border-top:1px solid #e2e8f0;">
+          <a href="${escapeHtml(creds.loginUrl)}" style="${btnStyleLogin}">Mở trang đăng nhập</a>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:6px 0 0;font-size:11.5px;line-height:1.55;color:#64748b;">
+          Mẹo: Vì Gmail chặn mã copy tự động trong email, bạn có thể bấm giữ trực tiếp vào từng khung nét đứt phía trên để copy chính xác 100%, hoặc bấm nút Copy để mở trang copy 1 chạm an toàn của Learn on FBU (mật khẩu không đưa lên đường dẫn). Trang đăng nhập tự động bỏ khoảng trắng thừa đầu/cuối khi bạn dán.
+        </td>
+      </tr>
+    </table>
+  </div>`;
+}
+
 export function buildSupportEmailHtml(params: {
   subject: string;
   greeting: string;
   paragraphs: string[];
   details?: Array<{ label: string; value: string }>;
+  credentialsBlock?: EmailCredentialsBlock | null;
   linkLabel?: string;
   linkUrl?: string;
   afterParagraphs?: string[];
@@ -212,6 +352,10 @@ export function buildSupportEmailHtml(params: {
         </div>`
       : "";
 
+  const credentialsHtml = params.credentialsBlock
+    ? buildCredentialsCardHtml(params.credentialsBlock)
+    : "";
+
   const linkHtml = params.linkUrl
     ? `<p style="margin:14px 0 16px;color:#1f2937;font-size:14px;line-height:1.65;">
         ${escapeHtml(params.linkLabel || "Đường dẫn truy cập")}:<br />
@@ -244,6 +388,7 @@ export function buildSupportEmailHtml(params: {
       params.greeting
     )}</p>
     ${renderParagraphs(params.paragraphs)}
+    ${credentialsHtml}
     ${detailsHtml}
     ${linkHtml}
     ${params.afterParagraphs ? renderParagraphs(params.afterParagraphs) : ""}
@@ -283,6 +428,7 @@ export function buildSupportEmailText(params: {
   greeting: string;
   paragraphs: string[];
   details?: Array<{ label: string; value: string }>;
+  credentialsBlock?: EmailCredentialsBlock | null;
   linkLabel?: string;
   linkUrl?: string;
   afterParagraphs?: string[];
@@ -296,6 +442,34 @@ export function buildSupportEmailText(params: {
     ? `Nếu thư nằm trong Spam/Thư rác, hãy bấm Không phải thư rác và thêm ${params.senderEmail} vào danh bạ để lần sau nhận thư ở hộp thư chính.`
     : SPAM_NOTICE_TEXT;
   const lines: string[] = [params.greeting, "", ...params.paragraphs];
+
+  if (params.credentialsBlock) {
+    const cleanUser = cleanCredentialValue(params.credentialsBlock.username);
+    const cleanPass = params.credentialsBlock.password
+      ? cleanCredentialValue(params.credentialsBlock.password)
+      : "";
+    const passLabel = params.credentialsBlock.passwordLabel?.trim() || "Mật khẩu tạm";
+    lines.push("");
+    lines.push("Tên đăng nhập / MSV (copy đúng dòng dưới):");
+    lines.push(cleanUser);
+    if (cleanPass) {
+      lines.push("");
+      lines.push(`${passLabel} (copy đúng dòng dưới):`);
+      lines.push(cleanPass);
+      lines.push("");
+      lines.push("Copy cả tài khoản + mật khẩu:");
+      lines.push(`Tài khoản: ${cleanUser}`);
+      lines.push(`Mật khẩu: ${cleanPass}`);
+    }
+    if (params.credentialsBlock.copyPageUrl) {
+      lines.push("");
+      lines.push(
+        `Trang copy 1 chạm an toàn Learn on FBU: ${params.credentialsBlock.copyPageUrl}`
+      );
+    }
+    lines.push("");
+    lines.push(`Mở trang đăng nhập: ${params.credentialsBlock.loginUrl}`);
+  }
 
   if (params.details && params.details.length > 0) {
     lines.push("");
@@ -339,6 +513,7 @@ function buildSupportEmailPair(params: {
   greeting: string;
   paragraphs: string[];
   details?: Array<{ label: string; value: string }>;
+  credentialsBlock?: EmailCredentialsBlock | null;
   linkLabel?: string;
   linkUrl?: string;
   afterParagraphs?: string[];
@@ -1252,6 +1427,14 @@ export async function sendAccountApprovedEmail(params: {
 
   const hasIssuedPass = Boolean(params.tempPassword && params.tempPassword.trim());
   const isTempPass = hasIssuedPass || Boolean(params.isAutoIssuedTempPassword);
+  const cleanTempPass = hasIssuedPass ? (params.tempPassword || "").trim() : null;
+  const copyPageUrl = await createCredentialCopyTicket({
+    baseUrl,
+    userId: params.userId,
+    username: params.username,
+    password: cleanTempPass,
+    passwordLabel: "Mật khẩu tạm",
+  });
 
   const paragraphs = [
     params.orderCode
@@ -1264,10 +1447,10 @@ export async function sendAccountApprovedEmail(params: {
   ];
 
   const details: Array<{ label: string; value: string }> = [
-    { label: "Tên đăng nhập", value: params.username },
-    ...(hasIssuedPass
-      ? [{ label: "Mật khẩu tạm", value: (params.tempPassword || "").trim() }]
+    ...(params.classNameOrCode
+      ? [{ label: "Lớp học phần", value: params.classNameOrCode }]
       : []),
+    ...(params.orderCode ? [{ label: "Mã đơn", value: params.orderCode }] : []),
   ];
 
   const afterParagraphs = isTempPass
@@ -1283,6 +1466,13 @@ export async function sendAccountApprovedEmail(params: {
       : "Tài khoản Learn on FBU của bạn đã được kích hoạt",
     greeting: `Chào bạn ${params.fullName},`,
     paragraphs,
+    credentialsBlock: {
+      username: params.username,
+      password: cleanTempPass,
+      passwordLabel: "Mật khẩu tạm",
+      copyPageUrl,
+      loginUrl: hasIssuedPass ? loginUrl : studentUrl,
+    },
     details,
     linkLabel: hasIssuedPass ? "Link đăng nhập" : "Link vào học",
     linkUrl: hasIssuedPass ? loginUrl : studentUrl,
@@ -2002,6 +2192,15 @@ export async function sendPasswordResetTempEmail(params: {
     ? "Quản trị viên Learn on FBU đã đặt lại mật khẩu mới cho tài khoản của bạn."
     : "Bạn vừa gửi yêu cầu đặt lại mật khẩu cho tài khoản Learn on FBU.";
 
+  const passwordLabel = isAdminReset ? "Mật khẩu mới" : "Mật khẩu tạm";
+  const copyPageUrl = await createCredentialCopyTicket({
+    baseUrl,
+    userId: params.userId,
+    username: params.username,
+    password: params.tempPassword,
+    passwordLabel,
+  });
+
   const built = buildSupportEmailPair({
     subject: isAdminReset
       ? "Mật khẩu mới Learn on FBU của bạn"
@@ -2014,13 +2213,13 @@ export async function sendPasswordResetTempEmail(params: {
         ? "Dưới đây là thông tin đăng nhập mới. Các phiên đăng nhập cũ trên thiết bị khác đã được đăng xuất."
         : "Dưới đây là thông tin đăng nhập tạm thời. Các phiên đăng nhập cũ trên thiết bị khác đã được đăng xuất.",
     ],
-    details: [
-      { label: "Tên đăng nhập", value: params.username },
-      {
-        label: isAdminReset ? "Mật khẩu mới" : "Mật khẩu tạm",
-        value: params.tempPassword,
-      },
-    ],
+    credentialsBlock: {
+      username: params.username,
+      password: params.tempPassword,
+      passwordLabel,
+      copyPageUrl,
+      loginUrl,
+    },
     linkLabel: "Link đăng nhập",
     linkUrl: loginUrl,
     afterParagraphs: isAdminReset
@@ -2107,6 +2306,14 @@ export async function sendGuestAccountIssuedEmail(params: {
       )}.`
     : `Hiệu lực theo đợt học hiện tại (khoảng ${DEFAULT_BATCH_DAYS} ngày).`;
 
+  const copyPageUrl = await createCredentialCopyTicket({
+    baseUrl,
+    userId: params.userId,
+    username: params.username,
+    password: params.tempPassword,
+    passwordLabel: "Mật khẩu tạm",
+  });
+
   const built = buildSupportEmailPair({
     subject: "Thông tin tài khoản Learn on FBU của bạn",
     greeting: `Chào bạn ${params.fullName},`,
@@ -2114,11 +2321,14 @@ export async function sendGuestAccountIssuedEmail(params: {
       `Hệ thống đã tạo tài khoản học tập Learn on FBU cho bạn từ đăng ký ${params.orderCode} và mở lớp ${params.classNameOrCode}.`,
       expiryText,
     ],
-    details: [
-      { label: "Tên đăng nhập", value: params.username },
-      { label: "Mật khẩu tạm", value: params.tempPassword },
-      { label: "Lớp đã mở", value: params.classNameOrCode },
-    ],
+    credentialsBlock: {
+      username: params.username,
+      password: params.tempPassword,
+      passwordLabel: "Mật khẩu tạm",
+      copyPageUrl,
+      loginUrl,
+    },
+    details: [{ label: "Lớp đã mở", value: params.classNameOrCode }],
     linkLabel: "Link đăng nhập",
     linkUrl: loginUrl,
     afterParagraphs: [
@@ -2230,7 +2440,8 @@ export interface AdminCreatedAccountEmailInput {
 
 function buildAdminCreatedAccountEmailContent(
   params: AdminCreatedAccountEmailInput,
-  support: { zaloPhone: string; senderEmail: string | null }
+  support: { zaloPhone: string; senderEmail: string | null },
+  copyPageUrl?: string | null
 ): { subject: string; html: string; text: string } {
   const baseUrl = getAppBaseUrl();
   const loginUrl = `${baseUrl}/login`;
@@ -2251,8 +2462,6 @@ function buildAdminCreatedAccountEmailContent(
       : `Thông tin tài khoản ${roleLabel} Learn on FBU của bạn`;
 
   const details: Array<{ label: string; value: string }> = [
-    { label: "Tên đăng nhập", value: params.username },
-    { label: "Mật khẩu tạm", value: params.tempPassword },
     ...(params.major ? [{ label: "Ngành học", value: params.major }] : []),
     ...(classesText ? [{ label: "Lớp học phần", value: classesText }] : []),
   ];
@@ -2266,6 +2475,13 @@ function buildAdminCreatedAccountEmailContent(
         : `Tài khoản Learn on FBU (${roleLabel}) của bạn đã được tạo và sẵn sàng sử dụng.`,
       "Thông tin đăng nhập lần đầu:",
     ],
+    credentialsBlock: {
+      username: params.username,
+      password: params.tempPassword,
+      passwordLabel: "Mật khẩu tạm",
+      copyPageUrl: copyPageUrl ?? null,
+      loginUrl,
+    },
     details,
     linkLabel: "Link đăng nhập",
     linkUrl: loginUrl,
@@ -2302,9 +2518,17 @@ export async function sendAdminCreatedAccountEmail(
 
   const dedupKey = `admin_user_created:${params.userId}`;
   const support = await getSupportContactLine();
+  const copyPageUrl = await createCredentialCopyTicket({
+    baseUrl: getAppBaseUrl(),
+    userId: params.userId,
+    username: params.username,
+    password: params.tempPassword,
+    passwordLabel: "Mật khẩu tạm",
+  });
   const { subject, html, text } = buildAdminCreatedAccountEmailContent(
     params,
-    support
+    support,
+    copyPageUrl
   );
 
   if (await hasPermanentBounce(cleanEmail)) {
@@ -2481,9 +2705,17 @@ export async function sendBulkAdminCreatedAccountEmails(
       }
 
       const dedupKey = `admin_user_created:${item.userId}`;
+      const copyPageUrl = await createCredentialCopyTicket({
+        baseUrl: getAppBaseUrl(),
+        userId: item.userId,
+        username: item.username,
+        password: item.tempPassword,
+        passwordLabel: "Mật khẩu tạm",
+      });
       const { subject, html, text } = buildAdminCreatedAccountEmailContent(
         item,
-        support
+        support,
+        copyPageUrl
       );
 
       if (quotaExceeded) {
@@ -2740,24 +2972,44 @@ export async function testEmailDelivery(
         senderEmail: support.senderEmail,
       });
       break;
-    case "ACCOUNT_APPROVED":
+    case "ACCOUNT_APPROVED": {
+      const sampleCopyUrl = await createCredentialCopyTicket({
+        baseUrl,
+        userId: null,
+        username: "TEST0001",
+        password: null,
+        passwordLabel: "Mật khẩu tạm",
+        ttlDays: 1,
+      });
       built = buildSupportEmailPair({
         subject: "[Thử mẫu] Tài khoản Learn on FBU của bạn đã được kích hoạt",
         greeting: "Chào bạn (thư thử nghiệm),",
         paragraphs: [
           "Đây là mẫu thư thông báo tài khoản Learn on FBU đã được duyệt và mở lớp.",
         ],
-        details: [
-          { label: "Tên đăng nhập mẫu", value: "TEST0001" },
-          { label: "Lớp học phần", value: "TA1" },
-        ],
+        credentialsBlock: {
+          username: "TEST0001",
+          password: null,
+          copyPageUrl: sampleCopyUrl,
+          loginUrl: `${baseUrl}/login`,
+        },
+        details: [{ label: "Lớp học phần", value: "TA1" }],
         linkLabel: "Link đăng nhập",
         linkUrl: `${baseUrl}/login`,
         supportZaloPhone: support.zaloPhone,
         senderEmail: support.senderEmail,
       });
       break;
-    case "TEMP_PASSWORD":
+    }
+    case "TEMP_PASSWORD": {
+      const sampleCopyUrl = await createCredentialCopyTicket({
+        baseUrl,
+        userId: null,
+        username: "TEST0001",
+        password: "MauThu-0000",
+        passwordLabel: "Mật khẩu tạm",
+        ttlDays: 1,
+      });
       built = buildSupportEmailPair({
         subject: "[Thử mẫu] Mật khẩu tạm Learn on FBU của bạn",
         greeting: "Chào bạn (thư thử nghiệm),",
@@ -2765,16 +3017,20 @@ export async function testEmailDelivery(
           "Đây là mẫu thư cấp mật khẩu tạm (không gắn với tài khoản sinh viên thật).",
           `Thời điểm thử (giờ Việt Nam): ${nowStr}.`,
         ],
-        details: [
-          { label: "Tên đăng nhập mẫu", value: "TEST0001" },
-          { label: "Mật khẩu tạm mẫu", value: "MauThu-0000" },
-        ],
+        credentialsBlock: {
+          username: "TEST0001",
+          password: "MauThu-0000",
+          passwordLabel: "Mật khẩu tạm",
+          copyPageUrl: sampleCopyUrl,
+          loginUrl: `${baseUrl}/login`,
+        },
         linkLabel: "Link đăng nhập",
         linkUrl: `${baseUrl}/login`,
         supportZaloPhone: support.zaloPhone,
         senderEmail: support.senderEmail,
       });
       break;
+    }
     case "ORDER_CREATED":
       built = buildSupportEmailPair({
         subject: "[Thử mẫu] Xác nhận tạo đơn TEST-001 trên Learn on FBU",
@@ -3107,6 +3363,14 @@ export async function sendGoogleFormResendCredentialsEmail(params: {
     params.classLabels.filter((c) => c.trim().length > 0).join(", ") ||
     "Theo lớp đã đăng ký trên Google Form";
 
+  const copyPageUrl = await createCredentialCopyTicket({
+    baseUrl,
+    userId: params.userId,
+    username: params.username,
+    password: params.tempPassword,
+    passwordLabel: "Mật khẩu tạm",
+  });
+
   const built = buildSupportEmailPair({
     subject: "Thông tin tài khoản Learn on FBU của bạn",
     greeting: `Chào bạn ${params.fullName},`,
@@ -3114,11 +3378,14 @@ export async function sendGoogleFormResendCredentialsEmail(params: {
       "Đây là thư gửi lại thông tin đăng nhập tài khoản Learn on FBU mà bạn đã đăng ký qua Google Form.",
       "Tài khoản của bạn vẫn hoạt động bình thường. Dưới đây là thông tin đăng nhập:",
     ],
-    details: [
-      { label: "Tên đăng nhập", value: params.username },
-      { label: "Mật khẩu tạm", value: params.tempPassword },
-      { label: "Lớp học phần", value: classSummary },
-    ],
+    credentialsBlock: {
+      username: params.username,
+      password: params.tempPassword,
+      passwordLabel: "Mật khẩu tạm",
+      copyPageUrl,
+      loginUrl,
+    },
+    details: [{ label: "Lớp học phần", value: classSummary }],
     linkLabel: "Link đăng nhập",
     linkUrl: loginUrl,
     afterParagraphs: [
@@ -3282,6 +3549,14 @@ export async function sendGoogleFormRecoveryAccountEmail(params: {
     params.classLabels.filter((c) => c.trim().length > 0).join(", ") ||
     "Theo lớp đã đăng ký trên Google Form";
 
+  const copyPageUrl = await createCredentialCopyTicket({
+    baseUrl,
+    userId: params.userId,
+    username: params.username,
+    password: params.tempPassword,
+    passwordLabel: "Mật khẩu tạm",
+  });
+
   const built = buildSupportEmailPair({
     subject: "Thông tin tài khoản Learn on FBU của bạn",
     greeting: `Chào bạn ${params.fullName},`,
@@ -3289,11 +3564,14 @@ export async function sendGoogleFormRecoveryAccountEmail(params: {
       "Learn on FBU xin lỗi vì trước đó website tạm gián đoạn nên lượt đăng ký của bạn chưa được xử lý ngay.",
       "Hiện tài khoản Learn on FBU của bạn đã được tạo đầy đủ và xếp vào lớp bạn đã đăng ký trên Google Form.",
     ],
-    details: [
-      { label: "Tên đăng nhập", value: params.username },
-      { label: "Mật khẩu tạm", value: params.tempPassword },
-      { label: "Lớp học phần", value: classSummary },
-    ],
+    credentialsBlock: {
+      username: params.username,
+      password: params.tempPassword,
+      passwordLabel: "Mật khẩu tạm",
+      copyPageUrl,
+      loginUrl,
+    },
+    details: [{ label: "Lớp học phần", value: classSummary }],
     linkLabel: "Link đăng nhập",
     linkUrl: loginUrl,
     afterParagraphs: [
@@ -4429,6 +4707,13 @@ export async function processEmailQueueBatch(options?: {
       const classSummary =
         user.enrollments.map((e) => e.class.code).filter(Boolean).join(", ") ||
         "Theo lớp đã đăng ký";
+      const queuedCopyUrl = await createCredentialCopyTicket({
+        baseUrl,
+        userId: user.id,
+        username: user.username,
+        password: tempPassword,
+        passwordLabel: "Mật khẩu tạm",
+      });
       built = buildSupportEmailPair({
         subject: "Thông tin tài khoản Learn on FBU của bạn",
         greeting: `Chào bạn ${user.fullName},`,
@@ -4436,11 +4721,14 @@ export async function processEmailQueueBatch(options?: {
           "Tài khoản Learn on FBU của bạn đã được tạo và kích hoạt.",
           "Dưới đây là thông tin đăng nhập của bạn:",
         ],
-        details: [
-          { label: "Tên đăng nhập", value: user.username },
-          { label: "Mật khẩu tạm", value: tempPassword },
-          { label: "Lớp học phần", value: classSummary },
-        ],
+        credentialsBlock: {
+          username: user.username,
+          password: tempPassword,
+          passwordLabel: "Mật khẩu tạm",
+          copyPageUrl: queuedCopyUrl,
+          loginUrl: `${baseUrl}/login`,
+        },
+        details: [{ label: "Lớp học phần", value: classSummary }],
         linkLabel: "Link đăng nhập",
         linkUrl: `${baseUrl}/login`,
         afterParagraphs: [
@@ -5180,6 +5468,14 @@ export async function sendToeicAccountIssuedEmail(params: {
   const loginUrl = `${baseUrl}/login`;
   const support = await getSupportContactLine();
 
+  const copyPageUrl = await createCredentialCopyTicket({
+    baseUrl,
+    userId: params.userId,
+    username: params.username,
+    password: params.tempPassword,
+    passwordLabel: "Mật khẩu tạm",
+  });
+
   const built = buildSupportEmailPair({
     subject: `Tài khoản & lớp TOEIC đã sẵn sàng — ${params.orderCode}`,
     greeting: `Chào bạn ${params.fullName},`,
@@ -5187,9 +5483,14 @@ export async function sendToeicAccountIssuedEmail(params: {
       `Learn on FBU đã xác nhận thanh toán 30.000đ cho đơn ${params.orderCode}, tự tạo tài khoản học tập theo MSV của bạn và duyệt bạn vào lớp ${params.classLabel}.`,
       "Thông tin đăng nhập lần đầu (tuyệt đối không chia sẻ mật khẩu cho người khác):",
     ],
+    credentialsBlock: {
+      username: params.username,
+      password: params.tempPassword,
+      passwordLabel: "Mật khẩu tạm",
+      copyPageUrl,
+      loginUrl,
+    },
     details: [
-      { label: "Tên đăng nhập (MSV)", value: params.username },
-      { label: "Mật khẩu tạm", value: params.tempPassword },
       { label: "Lớp đã vào", value: params.classLabel },
       { label: "Mã đơn", value: params.orderCode },
     ],

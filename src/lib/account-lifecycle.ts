@@ -405,10 +405,32 @@ export async function maybeAutoLockStudentForTabSwitch(params: {
     title: `Tự khóa 3 ngày: ${studentDisplay}`,
     message: `Sinh viên ${studentDisplay} rời tab ${params.tabSwitchCount} lần ở bài "${params.examTitle}" (Lớp: ${classSummary}). Tài khoản bị khóa đến ${unlockFormatted} (giờ VN).`,
     actionUrl: student
-      ? `/admin/users?q=${encodeURIComponent(student.username)}`
+      ? `/admin/users?q=${encodeURIComponent(student.username)}&highlightUser=${encodeURIComponent(student.username)}`
       : "/admin/users?status=LOCKED",
     refId: `tab_lock:${params.attemptId}`,
   });
+
+  if (student) {
+    const teacherIds = Array.from(
+      new Set(
+        effectiveClasses
+          .map((c) => c.teacherId)
+          .filter((tid): tid is string => Boolean(tid))
+      )
+    );
+    if (teacherIds.length > 0) {
+      await createDedupedUserNotifications(
+        teacherIds.map((teacherId) => ({
+          userId: teacherId,
+          type: "TEACHER_STUDENT_STATUS_NOTICE",
+          title: `SV tự khóa 3 ngày: ${studentDisplay}`,
+          message: `Sinh viên ${studentDisplay} rời tab ${params.tabSwitchCount} lần ở bài "${params.examTitle}" (Lớp: ${classSummary}). Tài khoản bị khóa đến ${unlockFormatted} (giờ VN).`,
+          actionUrl: `/teacher/students?q=${encodeURIComponent(student.username)}&highlightUser=${encodeURIComponent(student.username)}`,
+          refId: `tab_lock:${params.attemptId}`,
+        }))
+      );
+    }
+  }
 
   if (student?.email) {
     await sendAccountLockedEmail({
@@ -528,7 +550,7 @@ export async function autoUnlockSingleExpiredUser(params: {
         : target.role === "ADMIN"
         ? "/admin"
         : "/student/classes",
-    actionUrlForTeacher: "/teacher/students",
+    actionUrlForTeacher: `/teacher/students?q=${encodeURIComponent(target.username)}&highlightUser=${encodeURIComponent(target.username)}`,
     refId: `account_auto_unlocked:${target.id}:${dedupSuffix}`,
   });
 

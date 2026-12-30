@@ -21,11 +21,11 @@ export const metadata = buildPageMetadata({
 export default async function StudentClassesPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ classId?: string }>;
+  searchParams?: Promise<{ classId?: string; q?: string }>;
 }) {
   const [user, sp] = await Promise.all([
     requireRole(["STUDENT"]),
-    searchParams ?? Promise.resolve({} as { classId?: string }),
+    searchParams ?? Promise.resolve({} as { classId?: string; q?: string }),
   ]);
   const [{ classes, exams, enrollmentRequests }, rawResources] = await Promise.all([
     loadStudentClassesAndExams({
@@ -104,6 +104,15 @@ export default async function StudentClassesPage({
       };
     });
 
+  const matchedQueryClassId =
+    !sp.classId && typeof sp.q === "string" && sp.q.trim()
+      ? classes.find(
+          (c) =>
+            c.code.toLowerCase() === sp.q!.trim().toLowerCase() ||
+            c.name.toLowerCase().includes(sp.q!.trim().toLowerCase())
+        )?.classId
+      : undefined;
+
   return (
     <div
       className={`flex-1 flex flex-col ${
@@ -115,7 +124,11 @@ export default async function StudentClassesPage({
         exams={exams}
         learningResources={learningResources}
         enrollmentRequests={enrollmentRequests}
-        initialClassId={typeof sp.classId === "string" ? sp.classId : undefined}
+        initialClassId={
+          typeof sp.classId === "string"
+            ? sp.classId
+            : matchedQueryClassId
+        }
         isPremium={Boolean(user.isPremium)}
         headerSection={
           <div className="flex flex-wrap items-center justify-between gap-3">

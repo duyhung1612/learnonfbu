@@ -1088,7 +1088,7 @@ export async function POST(request: Request) {
               type: "ADMIN_GOOGLE_FORM_ADD_CLASS",
               title: `Form tự thêm lớp: ${existingByUsername.fullName} (${existingByUsername.username})`,
               message: `Sinh viên đã có tài khoản tự động được duyệt vào thêm lớp ${addedClassCodes.join(", ")} qua Google Form (giữ nguyên mật khẩu cũ, không gửi Gmail).`,
-              actionUrl: `/admin/users?q=${encodeURIComponent(existingByUsername.username)}`,
+              actionUrl: `/admin/users?q=${encodeURIComponent(existingByUsername.username)}&highlightUser=${encodeURIComponent(existingByUsername.username)}`,
               refId: `gform_add_class:${existingByUsername.id}:${sortedAddedKey}`,
             }),
             createDedupedUserNotifications([
@@ -1152,7 +1152,7 @@ export async function POST(request: Request) {
         type: "ADMIN_GOOGLE_FORM_REVIEW",
         title: `Form cần kiểm tra: ${existingByUsername.username}`,
         message: reviewReason,
-        actionUrl: `/admin/users?q=${encodeURIComponent(existingByUsername.username)}`,
+        actionUrl: `/admin/users?q=${encodeURIComponent(existingByUsername.username)}&highlightUser=${encodeURIComponent(existingByUsername.username)}`,
         refId: `gform_review:${existingByUsername.id}`,
       });
 

@@ -219,6 +219,63 @@ function AuthRequiredNotice({
   );
 }
 
+function cleanPastedCredential(raw: string): string {
+  return raw
+    .replace(/[\u200B-\u200D\uFEFF\u00AD]/g, "")
+    .replace(/\u00A0/g, " ")
+    .trim();
+}
+
+function stripCredentialLabelPrefix(
+  raw: string,
+  kind: "username" | "password"
+): string {
+  const cleaned = cleanPastedCredential(raw);
+  if (kind === "username") {
+    return cleaned
+      .replace(
+        /^(?:tên đăng nhập(?:\s*\(msv\))?|tài khoản|mã đăng nhập|msv|mssv)\s*[:：]\s*/i,
+        ""
+      )
+      .trim();
+  }
+  return cleaned
+    .replace(/^(?:mật khẩu(?:\s*(?:tạm|mới))?|password)\s*[:：]\s*/i, "")
+    .trim();
+}
+
+function parseCombinedCredentialPaste(
+  raw: string
+): { username: string; password: string } | null {
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => cleanPastedCredential(l))
+    .filter(Boolean);
+  if (lines.length < 2) return null;
+
+  let foundUser = "";
+  let foundPass = "";
+  for (const line of lines) {
+    const userMatch = line.match(
+      /^(?:tên đăng nhập(?:\s*\(msv\))?|tài khoản|mã đăng nhập|msv|mssv)\s*[:：]\s*(.+)$/i
+    );
+    if (userMatch && !foundUser) {
+      foundUser = cleanPastedCredential(userMatch[1]);
+      continue;
+    }
+    const passMatch = line.match(
+      /^(?:mật khẩu(?:\s*(?:tạm|mới))?|password)\s*[:：]\s*(.+)$/i
+    );
+    if (passMatch && !foundPass) {
+      foundPass = cleanPastedCredential(passMatch[1]);
+    }
+  }
+  if (foundUser && foundPass) {
+    return { username: foundUser, password: foundPass };
+  }
+  return null;
+}
+
 export function LoginFormClient({
   supportZaloPhone = "0356458178",
   senderEmail = null,
@@ -264,13 +321,18 @@ export function LoginFormClient({
     setError("");
     setLoading(true);
 
+    const cleanUsername = cleanPastedCredential(username);
+    const cleanPassword = cleanPastedCredential(password);
+    if (cleanUsername !== username) setUsername(cleanUsername);
+    if (cleanPassword !== password) setPassword(cleanPassword);
+
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          username,
-          password,
+          username: cleanUsername,
+          password: cleanPassword,
           turnstileToken,
           ...(nextPath ? { next: nextPath } : {}),
         }),
@@ -394,6 +456,20 @@ export function LoginFormClient({
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData?.getData("text") ?? "";
+                  if (!pasted) return;
+                  e.preventDefault();
+                  const combined = parseCombinedCredentialPaste(pasted);
+                  if (combined) {
+                    setUsername(combined.username);
+                    setPassword(combined.password);
+                    setError("");
+                    return;
+                  }
+                  setUsername(stripCredentialLabelPrefix(pasted, "username"));
+                  setError("");
+                }}
                 placeholder="MSV hoặc mã GV (VD: 23548xxxxx)"
                 className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono text-slate-900 placeholder:font-sans placeholder:text-slate-500 outline-none transition-colors duration-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
               />
@@ -437,6 +513,20 @@ export function LoginFormClient({
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  onPaste={(e) => {
+                    const pasted = e.clipboardData?.getData("text") ?? "";
+                    if (!pasted) return;
+                    e.preventDefault();
+                    const combined = parseCombinedCredentialPaste(pasted);
+                    if (combined) {
+                      if (!username.trim()) setUsername(combined.username);
+                      setPassword(combined.password);
+                      setError("");
+                      return;
+                    }
+                    setPassword(stripCredentialLabelPrefix(pasted, "password"));
+                    setError("");
+                  }}
                   placeholder="Nhập mật khẩu"
                   className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 pr-11 text-sm text-slate-900 placeholder:text-slate-500 outline-none transition-colors duration-200 focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
                 />

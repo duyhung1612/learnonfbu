@@ -46,6 +46,7 @@ const PROTECTED_PAGE_PREFIXES = [
   "/profile",
   "/feedback",
   "/media",
+  "/notifications",
 ];
 
 function isPublicApiPath(pathname: string): boolean {
@@ -271,8 +272,11 @@ export async function proxy(request: NextRequest) {
   );
   if (pathname === "/login" || pathname === "/forgot-password") {
     res.headers.set("X-Robots-Tag", "noindex, follow");
-  } else if (pathname === "/forbidden") {
+  } else if (pathname === "/forbidden" || pathname.startsWith("/login/")) {
     res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    if (pathname.startsWith("/login/")) {
+      res.headers.set("Referrer-Policy", "no-referrer");
+    }
   }
   return res;
 }

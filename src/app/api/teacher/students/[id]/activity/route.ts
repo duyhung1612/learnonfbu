@@ -87,7 +87,10 @@ export async function GET(
       currentStreak: true,
       longestStreak: true,
       enrollments: {
-        select: { class: { select: { id: true, code: true, name: true } } },
+        where: { approvalStatus: "APPROVED" },
+        select: {
+          class: { select: { id: true, code: true, name: true, teacherId: true } },
+        },
       },
     },
   });
@@ -109,6 +112,30 @@ export async function GET(
           { collaborators: { some: { teacherId: guard.user.id } } },
         ],
       };
+
+  if (!isAdmin) {
+    const inManagedClass = student.enrollments.some(
+      (e) => e.class.teacherId === guard.user.id
+    );
+    if (!inManagedClass) {
+      const hasManagedAttempt = await prisma.attempt.findFirst({
+        where: {
+          studentId: student.id,
+          exam: examScope,
+        },
+        select: { id: true },
+      });
+      if (!hasManagedAttempt) {
+        return NextResponse.json(
+          {
+            error:
+              "Bạn chỉ được xem lịch sử làm bài của sinh viên thuộc lớp hoặc bài kiểm tra mình phụ trách.",
+          },
+          { status: 403 }
+        );
+      }
+    }
+  }
 
   // Chốt các lượt hết giờ trước khi đọc chi tiết
   const overdueAttempts = await prisma.attempt.findMany({
@@ -511,7 +538,9 @@ export async function GET(
       fullName: student.fullName,
       currentStreak: student.currentStreak,
       longestStreak: student.longestStreak,
-      classes: student.enrollments.map((e) => e.class.code),
+      classes: student.enrollments
+        .filter((e) => isAdmin || e.class.teacherId === guard.user.id)
+        .map((e) => e.class.code),
     },
     stats: {
       completedExamsCount: completedExamIds.size,

@@ -418,7 +418,7 @@ export async function purgeExpiredTrashedUsers(params?: {
         messageForStudent: "",
         titleForTeacher: `SV đã tự xóa vĩnh viễn sau 30 ngày: ${u.fullName} (${origUsername})`,
         messageForTeacher: `Tài khoản ${u.fullName} (${origUsername}) đã vào thùng rác ngày ${deletedAtText} và tự xóa vĩnh viễn sau 30 ngày (${purgeAtText}).`,
-        actionUrlForTeacher: "/teacher/students",
+        actionUrlForTeacher: `/teacher/students?q=${encodeURIComponent(origUsername)}&highlightUser=${encodeURIComponent(origUsername)}`,
         refId: `account_purged:${u.id}:${dedupSuffix}`,
       }).catch(() => ({ classCodes: [], notifiedTeachers: 0, relatedTeachers: [] }));
 

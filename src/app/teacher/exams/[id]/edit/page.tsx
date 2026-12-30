@@ -57,12 +57,14 @@ export default async function TeacherExamEditPage({
       },
     }),
     prisma.class.findMany({
+      where: user.role === "ADMIN" ? undefined : { teacherId: user.id },
       orderBy: { code: "asc" },
       include: {
         _count: {
           select: {
             enrollments: {
               where: {
+                approvalStatus: "APPROVED",
                 student: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
               },
             },
@@ -71,7 +73,22 @@ export default async function TeacherExamEditPage({
       },
     }),
     prisma.user.findMany({
-      where: { role: "STUDENT", status: "ACTIVE", isTestAccount: false },
+      where: {
+        role: "STUDENT",
+        status: "ACTIVE",
+        isTestAccount: false,
+        deletedAt: null,
+        ...(user.role === "ADMIN"
+          ? {}
+          : {
+              enrollments: {
+                some: {
+                  approvalStatus: "APPROVED",
+                  class: { teacherId: user.id },
+                },
+              },
+            }),
+      },
       orderBy: { username: "asc" },
       select: { id: true, fullName: true, username: true },
     }),
@@ -155,14 +172,26 @@ export default async function TeacherExamEditPage({
   return (
     <div className="flex-1 flex flex-col bg-slate-50">
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-8 pb-28 sm:px-6 sm:pb-24 space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Cài đặt & câu hỏi: {exam.title}
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Mã bài: <code className="font-mono font-bold">{exam.shareCode}</code>{" "}
-            · {exam.questions.length} câu hỏi · {exam._count.attempts} lượt đã làm
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-bold text-slate-900">
+                Cài đặt & câu hỏi: {exam.title}
+              </h1>
+              {!access.canEdit && (
+                <span
+                  data-testid="exam-readonly-badge"
+                  className="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700"
+                >
+                  Chỉ xem
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-sm text-slate-600">
+              Mã bài: <code className="font-mono font-bold">{exam.shareCode}</code>{" "}
+              · {exam.questions.length} câu hỏi · {exam._count.attempts} lượt đã làm
+            </p>
+          </div>
         </div>
 
         <TeacherExamEditClient

@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { BarChart3 } from "lucide-react";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
@@ -48,6 +49,7 @@ export default async function TeacherClassesPage({
   ] =
     await Promise.all([
       prisma.class.findMany({
+      where: user.role === "ADMIN" ? undefined : { teacherId: user.id },
       orderBy: { code: "asc" },
       include: {
         teacher: { select: { id: true, fullName: true, username: true } },
@@ -211,7 +213,20 @@ export default async function TeacherClassesPage({
       },
     }),
     prisma.user.findMany({
-      where: VISIBLE_STUDENT_WHERE,
+      where:
+        user.role === "ADMIN"
+          ? VISIBLE_STUDENT_WHERE
+          : {
+              ...VISIBLE_STUDENT_WHERE,
+              OR: [
+                {
+                  enrollments: {
+                    some: { class: { teacherId: user.id } },
+                  },
+                },
+                { enrollments: { none: {} } },
+              ],
+            },
       orderBy: { username: "asc" },
       select: { id: true, fullName: true, username: true, status: true },
     }),
@@ -626,8 +641,16 @@ export default async function TeacherClassesPage({
 
   const reqClassId =
     typeof resolvedSearchParams.classId === "string"
-      ? resolvedSearchParams.classId
+      ? resolvedSearchParams.classId.trim()
       : null;
+
+  if (
+    reqClassId &&
+    user.role !== "ADMIN" &&
+    !classes.some((c) => c.id === reqClassId)
+  ) {
+    redirect("/forbidden");
+  }
   const reqTab = resolvedSearchParams.tab;
   const initialSectionMode =
     reqTab === "materials" ||
@@ -647,12 +670,6 @@ export default async function TeacherClassesPage({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
             <TeacherClassesHeader />
-            {user.role !== "ADMIN" && formattedClasses.length > managedClasses.length && (
-              <p className="text-xs font-medium text-slate-600">
-                Bạn phụ trách trực tiếp <strong>{managedClasses.length}</strong> lớp (khớp trang Danh sách sinh viên) ·{" "}
-                <strong>{formattedClasses.length - managedClasses.length}</strong> lớp còn lại hiển thị chế độ chỉ xem.
-              </p>
-            )}
           </div>
           <Link
             href="/teacher/classes/summary"

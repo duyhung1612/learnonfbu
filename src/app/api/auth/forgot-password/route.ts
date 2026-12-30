@@ -246,7 +246,7 @@ export async function POST(request: Request) {
             type: "ADMIN_PASSWORD_RESET_AUTO",
             title: `Cấp lại MK tự động: ${user.fullName} (${user.username})`,
             message: `Hệ thống đã tự động cấp mật khẩu tạm và gửi Gmail cho ${user.fullName} (${user.username}) do Gmail khớp hồ sơ.`,
-            actionUrl: `/admin/users?q=${encodeURIComponent(user.username)}`,
+            actionUrl: `/admin/users?q=${encodeURIComponent(user.username)}&highlightUser=${encodeURIComponent(user.username)}`,
             refId: `pwd_reset_auto:${user.id}:${Date.now()}`,
           });
           return NextResponse.json({
@@ -327,7 +327,7 @@ export async function POST(request: Request) {
       type: "ADMIN_PASSWORD_RESET_MISMATCH",
       title: `Yêu cầu quên MK không khớp: ${user.username}`,
       message: logDetail,
-      actionUrl: `/admin/users?q=${encodeURIComponent(user.username)}`,
+      actionUrl: `/admin/users?q=${encodeURIComponent(user.username)}&highlightUser=${encodeURIComponent(user.username)}`,
       refId: `pwd_reset_mismatch:${user.username}:${dayBounds.dateKey}`,
     });
   } else {
@@ -342,7 +342,7 @@ export async function POST(request: Request) {
       type: "ADMIN_PASSWORD_RESET_MISMATCH",
       title: `Yêu cầu quên MK không khớp: ${normalized}`,
       message: logDetail,
-      actionUrl: "/admin/users",
+      actionUrl: `/admin/users?q=${encodeURIComponent(normalized)}`,
       refId: `pwd_reset_mismatch:${normalized}:${dayBounds.dateKey}`,
     });
   }

@@ -48,6 +48,7 @@ export async function GET() {
   if (!guard.ok) return guard.response;
 
   const classes = await prisma.class.findMany({
+    where: guard.user.role === "ADMIN" ? undefined : { teacherId: guard.user.id },
     orderBy: [{ code: "asc" }],
     include: {
       teacher: { select: { id: true, fullName: true, username: true } },

@@ -68,13 +68,15 @@ export function StudentResourcesListClient({
   classes,
   resources,
   initialClassId,
+  initialQuery = "",
 }: {
   classes: StudentResourceCatalogClass[];
   resources: StudentResourceCatalogItem[];
   initialClassId?: string;
+  initialQuery?: string;
 }) {
   const router = useRouter();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialQuery);
   const [selectedClassId, setSelectedClassId] = useState<string>(
     initialClassId && classes.some((c) => c.id === initialClassId)
       ? initialClassId

@@ -234,7 +234,7 @@ export async function POST(
       titleForTeacher: `SV bị gỡ khỏi lớp ${kickedCodesText}: ${student.fullName} (${student.username})`,
       messageForTeacher: `Quản trị viên đã hủy yêu cầu quên mật khẩu của ${student.fullName} (${student.username}) và gỡ sinh viên khỏi lớp ${kickedCodesText}.`,
       actionUrlForStudent: "/student/classes",
-      actionUrlForTeacher: "/teacher/students",
+      actionUrlForTeacher: `/teacher/students?q=${encodeURIComponent(student.username)}&highlightUser=${encodeURIComponent(student.username)}`,
       refId: `reset_cancel_kick:${log.id}`,
       actorId: guard.user.id,
     });

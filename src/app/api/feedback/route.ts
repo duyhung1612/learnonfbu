@@ -9,6 +9,10 @@ import {
 } from "@/lib/exam-access";
 import { canRevealFullResult } from "@/lib/grading";
 import { extractClientIpInfo, recordAccessLogAsync } from "@/lib/access-log";
+import {
+  createDedupedUserNotifications,
+  notifyAllAdmins,
+} from "@/lib/account-lifecycle";
 import { buildTeacherFeedbackScopeWhere } from "@/lib/feedback-notifications";
 import { isSafeDisplayPageUrl } from "@/lib/url-safety";
 import {
@@ -350,6 +354,76 @@ export async function POST(request: Request) {
     detail: `${d.title}`,
     ...extractClientIpInfo(request),
   });
+
+  const feedbackLabel =
+    d.category === "QUESTION_BUG" ? "Báo lỗi câu hỏi mới" : "Góp ý mới";
+  await notifyAllAdmins({
+    type: "ADMIN_NEW_FEEDBACK",
+    title: `${feedbackLabel}: ${d.title.slice(0, 120)}`,
+    message: `${guard.user.fullName} (${guard.user.username}) vừa gửi ${feedbackLabel.toLowerCase()}: "${d.title}".`,
+    actionUrl: `/admin/feedback?tab=feedback&reportId=${encodeURIComponent(created.id)}`,
+    refId: created.id,
+    createdById: guard.user.id,
+    excludeUserIds: [guard.user.id],
+  });
+
+  try {
+    const teacherIds = new Set<string>();
+    if (effectiveExamId) {
+      const ex = await prisma.exam.findUnique({
+        where: { id: effectiveExamId },
+        select: {
+          creator: { select: { id: true, role: true, status: true, deletedAt: true } },
+          allowedClasses: {
+            select: {
+              class: {
+                select: {
+                  teacher: { select: { id: true, role: true, status: true, deletedAt: true } },
+                },
+              },
+            },
+          },
+        },
+      });
+      if (ex?.creator && ex.creator.role === "TEACHER" && ex.creator.status === "ACTIVE" && !ex.creator.deletedAt) {
+        teacherIds.add(ex.creator.id);
+      }
+      for (const ec of ex?.allowedClasses ?? []) {
+        const t = ec.class.teacher;
+        if (t && t.role === "TEACHER" && t.status === "ACTIVE" && !t.deletedAt) {
+          teacherIds.add(t.id);
+        }
+      }
+    } else if (guard.user.role === "STUDENT") {
+      const enrs = await prisma.classEnrollment.findMany({
+        where: {
+          studentId: guard.user.id,
+          approvalStatus: "APPROVED",
+          class: { teacher: { role: "TEACHER", status: "ACTIVE", deletedAt: null } },
+        },
+        select: { class: { select: { teacherId: true } } },
+      });
+      for (const enr of enrs) {
+        if (enr.class.teacherId) teacherIds.add(enr.class.teacherId);
+      }
+    }
+    teacherIds.delete(guard.user.id);
+    if (teacherIds.size > 0) {
+      await createDedupedUserNotifications(
+        Array.from(teacherIds).map((tid) => ({
+          userId: tid,
+          type: "TEACHER_NEW_FEEDBACK",
+          title: `${feedbackLabel}: ${d.title.slice(0, 120)}`,
+          message: `${guard.user.fullName} (${guard.user.username}) vừa gửi ${feedbackLabel.toLowerCase()}: "${d.title}".`,
+          actionUrl: `/teacher/feedback?reportId=${encodeURIComponent(created.id)}`,
+          refId: created.id,
+          createdById: guard.user.id,
+        }))
+      );
+    }
+  } catch {
+    // Không chặn gửi góp ý nếu gửi thông báo cho giảng viên gặp lỗi
+  }
 
   return NextResponse.json({ report: created }, { status: 201 });
 }

@@ -102,14 +102,21 @@ function fmtTime(iso: string | null | undefined): string {
   }
 }
 
-export function AdminToeicOrdersClient() {
+export function AdminToeicOrdersClient({
+  initialQuery = "",
+  highlightOrderCode = "",
+}: {
+  initialQuery?: string;
+  highlightOrderCode?: string;
+} = {}) {
   const { showToast } = useToast();
   const { masked } = useAdminPiiMask({ defaultMasked: true });
+  const normalizedHighlightOrder = highlightOrderCode.trim().toUpperCase();
 
   const [tab, setTab] = useState<"orders" | "inbox">("orders");
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
+  const [searchInput, setSearchInput] = useState(initialQuery);
+  const [debouncedQ, setDebouncedQ] = useState(initialQuery.trim());
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
@@ -512,7 +519,13 @@ export function AdminToeicOrdersClient() {
                 return (
                   <article
                     key={ord.id}
-                    className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs"
+                    id={`toeic-order-${ord.orderCode.toUpperCase()}`}
+                    className={`overflow-hidden rounded-2xl border bg-white shadow-2xs scroll-mt-24 ${
+                      normalizedHighlightOrder &&
+                      ord.orderCode.toUpperCase() === normalizedHighlightOrder
+                        ? "fbu-notif-highlight border-blue-400"
+                        : "border-slate-200"
+                    }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-2.5">
                       <div className="flex flex-wrap items-center gap-2">

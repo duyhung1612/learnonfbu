@@ -17,6 +17,7 @@ import {
   resolveClassMaterialPrice,
 } from "@/lib/class-materials";
 import { extractClientIp, extractXffChain, recordAccessLogAsync } from "@/lib/access-log";
+import { notifyAllAdmins } from "@/lib/account-lifecycle";
 import {
   burstRateLimitResponse,
   consumeDistributedRateLimit,
@@ -224,6 +225,23 @@ export async function POST(request: Request) {
     ipAddress: clientIp === "unknown" ? null : clientIp,
     xffChain,
   });
+
+  await notifyAllAdmins({
+    type: "ADMIN_NEW_SUPPORT",
+    title: `CSKH mới ${result.ticket.ticketCode}: ${d.senderName}`,
+    message: `${d.senderName}${normalizedStudentCode ? ` (${normalizedStudentCode})` : ""} gửi yêu cầu hỗ trợ${targetClass ? ` lớp ${targetClass.code}` : ""}: ${d.message.slice(0, 160)}`,
+    actionUrl: `/admin/feedback?tab=tickets&ticketCode=${encodeURIComponent(result.ticket.ticketCode)}&q=${encodeURIComponent(result.ticket.ticketCode)}`,
+    refId: `support:${result.ticket.id}`,
+  });
+  if (result.createdOrder) {
+    await notifyAllAdmins({
+      type: "ADMIN_NEW_ORDER",
+      title: `Đơn từ CSKH ${result.createdOrder.orderCode}${targetClass ? ` (${targetClass.code})` : ""}`,
+      message: `${d.senderName} tạo đơn ${result.createdOrder.orderCode} kèm phiếu ${result.ticket.ticketCode}.`,
+      actionUrl: `/admin/feedback?tab=orders&orderCode=${encodeURIComponent(result.createdOrder.orderCode)}&q=${encodeURIComponent(result.createdOrder.orderCode)}`,
+      refId: `order_code:${result.createdOrder.orderCode}`,
+    });
+  }
 
   const resolvedTargetPrice = targetClass
     ? resolveClassMaterialPrice(

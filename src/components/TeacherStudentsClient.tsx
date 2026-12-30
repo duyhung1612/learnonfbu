@@ -71,6 +71,7 @@ export function TeacherStudentsClient(props: {
   initialFilters: TeacherStudentsInitialFilters;
   currentUserId: string;
   isAdmin: boolean;
+  highlightUser?: string;
   studentSummary?: {
     activeCount: number;
     pendingCount: number;
@@ -79,6 +80,22 @@ export function TeacherStudentsClient(props: {
 }) {
   const { showToast } = useToast();
   const { masked } = useAdminPiiMask({ defaultMasked: true });
+  const highlightUsername = (props.highlightUser || "").trim().toUpperCase();
+
+  useEffect(() => {
+    if (!highlightUsername) return;
+    const timer = window.setTimeout(() => {
+      const nodes = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-student-username]")
+      ).filter(
+        (el) =>
+          el.dataset.studentUsername === highlightUsername &&
+          el.offsetParent !== null
+      );
+      nodes[0]?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [highlightUsername]);
 
   const [classId, setClassId] = useState(props.initialFilters.classId);
   const [searchQuery, setSearchQuery] = useState(props.initialFilters.q);
@@ -716,7 +733,13 @@ export function TeacherStudentsClient(props: {
               return (
                 <article
                   key={`mobile-${st.rowKey}`}
-                  className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 space-y-2.5 text-xs"
+                  data-student-username={st.username.toUpperCase()}
+                  className={`rounded-xl border p-3 space-y-2.5 text-xs ${
+                    highlightUsername &&
+                    st.username.toUpperCase() === highlightUsername
+                      ? "fbu-notif-highlight border-blue-400 bg-blue-50/50"
+                      : "border-slate-200 bg-slate-50/50"
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex min-w-0 items-start gap-2">
@@ -1014,7 +1037,13 @@ export function TeacherStudentsClient(props: {
                     <StaggerRow
                       key={st.rowKey}
                       index={idx}
-                      className="transition-colors duration-150 hover:bg-blue-50/40"
+                      data-student-username={st.username.toUpperCase()}
+                      className={`transition-colors duration-150 hover:bg-blue-50/40 ${
+                        highlightUsername &&
+                        st.username.toUpperCase() === highlightUsername
+                          ? "fbu-notif-highlight bg-blue-50/70"
+                          : ""
+                      }`}
                     >
                       {pendingIdsOnPage.length > 0 && (
                         <td className="py-2.5 pr-2">

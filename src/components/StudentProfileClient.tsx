@@ -475,6 +475,33 @@ export function StudentProfileClient(props: ProfileProps) {
             block: "start",
           });
         }, 120);
+      } else if (searchParams.get("highlight") === "premium") {
+        setShowPremiumInfo(true);
+        window.setTimeout(() => {
+          const el =
+            document.getElementById("profile-premium-info-panel") ||
+            personalInfoRef.current;
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+            el.classList.add("fbu-notif-highlight");
+            window.setTimeout(
+              () => el.classList.remove("fbu-notif-highlight"),
+              4000
+            );
+          }
+        }, 160);
+      } else if (searchParams.get("highlight") === "coins") {
+        window.setTimeout(() => {
+          const el = shopSectionRef.current;
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "start" });
+            el.classList.add("fbu-notif-highlight");
+            window.setTimeout(
+              () => el.classList.remove("fbu-notif-highlight"),
+              4000
+            );
+          }
+        }, 160);
       } else if (searchParams.get("filter") === "premium") {
         setOnlyPremiumItems(true);
         setOnlyMyItems(false);

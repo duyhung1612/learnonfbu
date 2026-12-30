@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
@@ -12,9 +13,17 @@ export const metadata = buildPageMetadata({
   noIndex: true,
 });
 
-export default async function TeacherResourcesPage() {
-  const user = await requireRole(["TEACHER", "ADMIN"]);
+export default async function TeacherResourcesPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ classId?: string }>;
+}) {
+  const [user, resolvedSearchParams] = await Promise.all([
+    requireRole(["TEACHER", "ADMIN"]),
+    searchParams ?? Promise.resolve({} as { classId?: string }),
+  ]);
   const isAdmin = user.role === "ADMIN";
+  const reqClassId = (resolvedSearchParams.classId || "").trim();
 
   const [classes, resources] = await Promise.all([
     prisma.class.findMany({
@@ -72,6 +81,10 @@ export default async function TeacherResourcesPage() {
       },
     }),
   ]);
+
+  if (!isAdmin && reqClassId && !classes.some((c) => c.id === reqClassId)) {
+    redirect("/forbidden");
+  }
 
   return (
     <div className="flex-1 bg-slate-50">

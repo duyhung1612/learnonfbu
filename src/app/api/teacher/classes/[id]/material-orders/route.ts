@@ -764,7 +764,7 @@ export async function PATCH(
               type: "CLASS_ENROLLED",
               title: `Đã duyệt vào lớp ${classesText}`,
               message: `Bạn đã được duyệt vào lớp ${classesText}. Có thể vào học ngay.`,
-              actionUrl: "/student/classes",
+              actionUrl: `/student/classes?classId=${encodeURIComponent(result.updated.classId)}`,
               refId: `order_approved:${result.updated.id}`,
               createdById: guard.user.id,
             },

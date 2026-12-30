@@ -14,8 +14,15 @@ export const metadata = buildPageMetadata({
   noIndex: true,
 });
 
-export default async function AdminToeicOrdersPage() {
-  await requireRole(["ADMIN"]);
+export default async function AdminToeicOrdersPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ q?: string; orderCode?: string }>;
+}) {
+  const [, sp] = await Promise.all([
+    requireRole(["ADMIN"]),
+    searchParams ?? Promise.resolve({} as { q?: string; orderCode?: string }),
+  ]);
 
   const initialQueueStats = await getToeicPromoQueueStats();
 
@@ -31,7 +38,10 @@ export default async function AdminToeicOrdersPage() {
           </p>
         </div>
 
-        <AdminToeicOrdersClient />
+        <AdminToeicOrdersClient
+          initialQuery={sp.q || sp.orderCode || ""}
+          highlightOrderCode={sp.orderCode || ""}
+        />
 
         <AdminToeicPromoEmailCard
           initialSentEmails={initialQueueStats.sentEmails}

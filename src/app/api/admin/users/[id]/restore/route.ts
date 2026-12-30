@@ -67,7 +67,7 @@ export async function POST(
         : restored.role === "ADMIN"
         ? "/admin"
         : "/student/classes",
-    actionUrlForTeacher: "/teacher/students",
+    actionUrlForTeacher: `/teacher/students?q=${encodeURIComponent(restored.username)}&highlightUser=${encodeURIComponent(restored.username)}`,
     refId: `account_restored:${restored.id}:${dedupBucket}`,
     actorId: guard.user.id,
   });
@@ -77,7 +77,7 @@ export async function POST(
       type: "ACCOUNT_RESTORED",
       title: `Khôi phục tài khoản ${restored.role === "ADMIN" ? "Admin" : "Giảng viên"}: ${restored.fullName} (${restored.username})`,
       message: `Admin ${actorDisplay} đã khôi phục tài khoản ${restored.fullName} (${restored.username}) từ thùng rác lúc ${restoredAtText} (ngày xóa cũ: ${deletedAtText}, hạn 30 ngày cũ: ${purgeAtText}).${deleteReasonSuffix}`,
-      actionUrl: `/admin/users?q=${encodeURIComponent(restored.username)}`,
+      actionUrl: `/admin/users?q=${encodeURIComponent(restored.username)}&highlightUser=${encodeURIComponent(restored.username)}`,
       refId: `admin_restored_staff:${restored.id}:${dedupBucket}`,
       createdById: guard.user.id,
       excludeUserIds: [guard.user.id, restored.id],

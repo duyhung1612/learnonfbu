@@ -76,6 +76,7 @@ export function DeferredLayoutOverlays({
       {userId && (
         <LazyGiftNotificationCenter
           userId={userId}
+          userRole={currentUser?.role ?? null}
           initialNotifications={initialNotifications}
         />
       )}

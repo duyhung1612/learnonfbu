@@ -1,11 +1,11 @@
 import { after } from "next/server";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db/prisma";
 import { requireRole } from "@/lib/auth/session";
 import { buildPageMetadata } from "@/lib/seo";
 import { finalizeExpiredAttemptsForExam } from "@/lib/attempt-service";
 import {
   getCachedClassesLite,
-  getCachedStudentStatusCounts,
   type CachedClassLite,
 } from "@/lib/shared-cached-queries";
 import { VISIBLE_STUDENT_WHERE } from "@/lib/class-service";
@@ -31,6 +31,7 @@ export default async function TeacherStudentsPage({
   searchParams: Promise<{
     classId?: string;
     q?: string;
+    highlightUser?: string;
     status?: string;
     scoreBand?: string;
     sort?: string;
@@ -99,25 +100,37 @@ export default async function TeacherStudentsPage({
             }))
           )
       : getCachedClassesLite(),
-    isAdmin
-      ? prisma.user
-          .groupBy({
-            by: ["status"],
-            where: { role: "STUDENT", isTestAccount: false, deletedAt: null },
-            _count: { _all: true },
-          })
-          .then((rows) => {
-            let activeCount = 0;
-            let pendingCount = 0;
-            let lockedCount = 0;
-            for (const row of rows) {
-              if (row.status === "ACTIVE") activeCount = row._count._all;
-              else if (row.status === "PENDING") pendingCount = row._count._all;
-              else if (row.status === "LOCKED") lockedCount = row._count._all;
-            }
-            return { activeCount, pendingCount, lockedCount };
-          })
-      : getCachedStudentStatusCounts(),
+    prisma.user
+      .groupBy({
+        by: ["status"],
+        where: {
+          role: "STUDENT",
+          isTestAccount: false,
+          deletedAt: null,
+          ...(isAdmin
+            ? {}
+            : {
+                enrollments: {
+                  some: {
+                    approvalStatus: "APPROVED",
+                    class: { teacherId: user.id },
+                  },
+                },
+              }),
+        },
+        _count: { _all: true },
+      })
+      .then((rows) => {
+        let activeCount = 0;
+        let pendingCount = 0;
+        let lockedCount = 0;
+        for (const row of rows) {
+          if (row.status === "ACTIVE") activeCount = row._count._all;
+          else if (row.status === "PENDING") pendingCount = row._count._all;
+          else if (row.status === "LOCKED") lockedCount = row._count._all;
+        }
+        return { activeCount, pendingCount, lockedCount };
+      }),
     isAdmin ? getTestAccountStatsSummaryRealtime() : getTestAccountStatsSummary(),
     isAdmin
       ? prisma.user.count({
@@ -147,6 +160,14 @@ export default async function TeacherStudentsPage({
   const scopedClasses = isAdmin
     ? allClasses
     : allClasses.filter((cls) => cls.teacherId === user.id);
+
+  if (
+    !isAdmin &&
+    parsed.scopeClassId !== "ALL" &&
+    !scopedClasses.some((cls) => cls.id === parsed.scopeClassId)
+  ) {
+    redirect("/forbidden");
+  }
 
   const validClassId =
     parsed.scopeClassId === "ALL" ||
@@ -209,6 +230,7 @@ export default async function TeacherStudentsPage({
           currentUserId={user.id}
           isAdmin={isAdmin}
           studentSummary={studentSummary}
+          highlightUser={resolvedSearchParams.highlightUser || ""}
         />
       </main>
     </div>

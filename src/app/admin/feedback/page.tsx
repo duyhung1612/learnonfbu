@@ -31,7 +31,14 @@ export const metadata = buildPageMetadata({
 export default async function AdminFeedbackManagePage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; status?: string }>;
+  searchParams: Promise<{
+    tab?: string;
+    status?: string;
+    q?: string;
+    orderCode?: string;
+    ticketCode?: string;
+    reportId?: string;
+  }>;
 }) {
   const [, resolvedParams] = await Promise.all([
     requireRole(["ADMIN"]),
@@ -390,9 +397,19 @@ export default async function AdminFeedbackManagePage({
             resolvedParams.tab === "tickets" ||
             resolvedParams.tab === "orders"
               ? resolvedParams.tab
+              : resolvedParams.reportId
+              ? "feedback"
+              : resolvedParams.ticketCode
+              ? "tickets"
+              : resolvedParams.orderCode
+              ? "orders"
               : undefined
           }
           initialFeedbackStatus={resolvedParams.status || ""}
+          initialSearch={resolvedParams.q || ""}
+          highlightOrderCode={resolvedParams.orderCode || ""}
+          highlightTicketCode={resolvedParams.ticketCode || ""}
+          highlightReportId={resolvedParams.reportId || null}
         />
       </main>
     </div>

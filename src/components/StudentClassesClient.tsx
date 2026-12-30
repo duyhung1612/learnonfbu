@@ -113,7 +113,22 @@ export function StudentClassesClient({
       ? initialClassId
       : classes[0]?.classId) ?? ""
   );
+  const [highlightedClassId] = useState(
+    initialClassId && classes.some((c) => c.classId === initialClassId)
+      ? initialClassId
+      : null
+  );
   const [todoFilter, setTodoFilter] = useState<ClassTodoFilter>("ALL");
+
+  useEffect(() => {
+    if (!highlightedClassId) return;
+    const timer = window.setTimeout(() => {
+      document
+        .getElementById(`student-active-class-${highlightedClassId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [highlightedClassId]);
   const [revealTab, setRevealTab] = useState<RevealMenuTab>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -396,7 +411,12 @@ export function StudentClassesClient({
 
       {/* Phần trên của Lớp: Thông tin lớp + 4 thẻ phân loại trạng thái */}
       <section
-        className={`relative rounded-2xl border p-4 shadow-sm sm:p-6 space-y-5 ${
+        id={`student-active-class-${activeClass.classId}`}
+        className={`relative rounded-2xl border p-4 shadow-sm sm:p-6 space-y-5 scroll-mt-24 ${
+          highlightedClassId === activeClass.classId
+            ? "fbu-notif-highlight "
+            : ""
+        }${
           isPremium
             ? "fbu-premium-card border-2 border-amber-400"
             : "border-slate-200/80 bg-white"

@@ -20,11 +20,11 @@ export const metadata = buildPageMetadata({
 export default async function StudentResourcesPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ classId?: string }>;
+  searchParams?: Promise<{ classId?: string; q?: string }>;
 }) {
   const [user, sp] = await Promise.all([
     requireRole(["STUDENT"]),
-    searchParams ?? Promise.resolve({} as { classId?: string }),
+    searchParams ?? Promise.resolve({} as { classId?: string; q?: string }),
   ]);
 
   const now = new Date();
@@ -143,6 +143,7 @@ export default async function StudentResourcesPage({
           initialClassId={
             typeof sp.classId === "string" ? sp.classId : undefined
           }
+          initialQuery={typeof sp.q === "string" ? sp.q : ""}
         />
       </main>
     </div>
