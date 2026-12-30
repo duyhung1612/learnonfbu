@@ -3026,7 +3026,7 @@ export function TeacherClassesClient(props: {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
-            className="fbu-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-slate-900/50 p-3 sm:p-4"
+            className="fbu-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-hidden overscroll-contain bg-slate-900/55 p-4 pt-5 sm:p-6"
           >
             <motion.div
               ref={manageClassModalRef}
@@ -3037,92 +3037,132 @@ export function TeacherClassesClient(props: {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.94, y: 4 }}
               transition={{ duration: 0.2, ease: UX_SPRING }}
-              className="fbu-modal-panel flex max-h-[min(90dvh,calc(100dvh-1.5rem))] w-full min-w-0 max-w-5xl flex-col overflow-hidden overscroll-contain rounded-2xl bg-white p-5 sm:p-6 shadow-xl"
+              className="fbu-modal-panel relative flex max-h-[min(88dvh,calc(100dvh-2.5rem))] w-full min-w-0 max-w-5xl flex-col overflow-visible overscroll-contain rounded-2xl bg-white shadow-2xl"
             >
-              <div className="shrink-0 space-y-3 border-b border-slate-200 pb-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <h3 className="break-words text-base sm:text-lg font-bold text-slate-900">
-                      {modalSectionMode === "exams"
-                        ? `Quản lý bài giao lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`
-                        : modalSectionMode === "students"
-                        ? `Sinh viên lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`
-                        : modalSectionMode === "materials"
-                        ? `Tài liệu & Yêu cầu mua lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`
-                        : `Lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`}
-                    </h3>
-                    <p className="mt-0.5 break-words text-xs text-slate-600">
-                      Sĩ số:{" "}
-                      <strong
-                        className={
-                          managingClass.students.length >=
-                          managingClass.maxCapacity
-                            ? "text-red-700"
-                            : "text-slate-900"
-                        }
-                      >
-                        {managingClass.students.length} /{" "}
-                        {managingClass.maxCapacity}
-                      </strong>{" "}
-                      · Trạng thái:{" "}
-                      <strong>
-                        {managingClass.isOpen ? "Đang mở" : "Đã đóng"}
-                      </strong>{" "}
-                      · Đã duyệt:{" "}
-                      <strong className="text-emerald-700">
-                        {
-                          managingClass.students.filter(
-                            (s) => s.status === "ACTIVE"
-                          ).length
-                        }
-                      </strong>{" "}
-                      · Chờ duyệt:{" "}
-                      <strong className="text-amber-700">
-                        {pendingStudentsInModal.length}
-                      </strong>{" "}
-                      · Bài đã giao:{" "}
-                      <strong className="text-indigo-700">
-                        {managingClass.exams.length} bài
-                      </strong>
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setManagingClassId(null)}
-                    aria-label="Đóng khung quản lý lớp học"
-                    className="shrink-0 rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-                  >
-                    <X className="h-5 w-5" />
-                  </button>
+              {/* Nút X tròn nổi nửa ngoài – nửa trong ở góc trên phải khung modal */}
+              <button
+                type="button"
+                onClick={() => setManagingClassId(null)}
+                aria-label="Đóng khung quản lý lớp học"
+                data-testid="class-manage-modal-close"
+                className="absolute -top-3.5 -right-3.5 z-30 inline-flex h-9 w-9 items-center justify-center rounded-full border-2 border-slate-200 bg-white text-slate-700 shadow-lg transition hover:scale-105 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              >
+                <X className="h-4.5 w-4.5 stroke-[2.5]" />
+              </button>
+
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl p-4 sm:p-6">
+              <div className="shrink-0 space-y-3 border-b border-slate-200 pb-3.5">
+                <div className="min-w-0 pr-4">
+                  <h3 className="break-words text-base font-extrabold leading-snug text-slate-900 sm:text-lg">
+                    {modalSectionMode === "exams"
+                      ? `Quản lý bài giao lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`
+                      : modalSectionMode === "students"
+                      ? `Sinh viên lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`
+                      : modalSectionMode === "materials"
+                      ? `Tài liệu & Yêu cầu mua lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`
+                      : `Lớp ${managingClass.code} — ${formatClassDisplayName(managingClass.name, managingClass.code)}`}
+                  </h3>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                {/* Thanh 5 thông số lớp: 2 hàng chia đều trên điện thoại (2 + 3), 1 hàng 5 cột đều trên laptop */}
+                <div
+                  data-testid="class-modal-stats-grid"
+                  className="grid grid-cols-6 gap-1.5 sm:grid-cols-5 sm:gap-2"
+                >
+                  <div className="col-span-3 sm:col-span-1 rounded-xl border border-slate-200/90 bg-slate-50/80 px-2.5 py-1.5 text-center">
+                    <div className="text-[10px] font-semibold text-slate-500">
+                      Sĩ số
+                    </div>
+                    <div
+                      className={`mt-0.5 text-xs font-extrabold tabular-nums ${
+                        managingClass.students.length >=
+                        managingClass.maxCapacity
+                          ? "text-red-700"
+                          : "text-slate-900"
+                      }`}
+                    >
+                      {managingClass.students.length} /{" "}
+                      {managingClass.maxCapacity}
+                    </div>
+                  </div>
+                  <div className="col-span-3 sm:col-span-1 rounded-xl border border-slate-200/90 bg-slate-50/80 px-2.5 py-1.5 text-center">
+                    <div className="text-[10px] font-semibold text-slate-500">
+                      Trạng thái
+                    </div>
+                    <div
+                      className={`mt-0.5 text-xs font-extrabold ${
+                        managingClass.isOpen
+                          ? "text-emerald-700"
+                          : "text-slate-600"
+                      }`}
+                    >
+                      {managingClass.isOpen ? "Đang mở" : "Đã đóng"}
+                    </div>
+                  </div>
+                  <div className="col-span-2 sm:col-span-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-center">
+                    <div className="text-[10px] font-semibold text-slate-500">
+                      Đã duyệt
+                    </div>
+                    <div className="mt-0.5 text-xs font-extrabold text-emerald-700 tabular-nums">
+                      {
+                        managingClass.students.filter(
+                          (s) => s.status === "ACTIVE"
+                        ).length
+                      }
+                    </div>
+                  </div>
+                  <div className="col-span-2 sm:col-span-1 rounded-xl border border-amber-200 bg-amber-50 px-2 py-1.5 text-center">
+                    <div className="text-[10px] font-semibold text-slate-500">
+                      Chờ duyệt
+                    </div>
+                    <div className="mt-0.5 text-xs font-extrabold text-amber-700 tabular-nums">
+                      {pendingStudentsInModal.length}
+                    </div>
+                  </div>
+                  <div className="col-span-2 sm:col-span-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2 py-1.5 text-center">
+                    <div className="text-[10px] font-semibold text-slate-500">
+                      Bài đã giao
+                    </div>
+                    <div className="mt-0.5 text-xs font-extrabold text-indigo-700 tabular-nums">
+                      {managingClass.exams.length} bài
+                    </div>
+                  </div>
+                </div>
+
+                {/* Thanh chọn phần: "Tất cả" full-width hàng trên + 3 thẻ Phần 1/2/3 chia đều 3 cột bên dưới trên mobile; 4 cột đều 1 hàng trên laptop */}
+                <div
+                  data-testid="class-modal-section-tabs"
+                  className="grid grid-cols-3 gap-1.5 sm:grid-cols-4 sm:gap-2"
+                >
                   <button
                     type="button"
                     onClick={() => setModalSectionMode("all")}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`col-span-3 sm:col-span-1 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                       modalSectionMode === "all"
                         ? "bg-slate-900 text-white shadow-xs"
                         : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
-                    Tất cả (3 phần)
+                    <span>Tất cả (3 phần)</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setModalSectionMode("students")}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`relative flex min-h-[48px] sm:min-h-[36px] flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 rounded-xl px-2 py-1.5 text-center text-[11px] sm:text-xs font-bold leading-tight transition ${
                       modalSectionMode === "students"
                         ? "bg-blue-700 text-white shadow-xs"
                         : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
-                    <Users className="h-3.5 w-3.5" />
-                    <span>
-                      Phần 1 · Sinh viên ({managingClass.students.length})
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="h-3.5 w-3.5 shrink-0" />
+                      <span>Phần 1</span>
+                    </span>
+                    <span className="text-[10.5px] sm:text-xs font-semibold opacity-90 whitespace-nowrap">
+                      SV ({managingClass.students.length})
                     </span>
                     {pendingStudentsInModal.length > 0 && (
-                      <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                      <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9.5px] font-bold text-amber-800">
                         {pendingStudentsInModal.length} chờ
                       </span>
                     )}
@@ -3130,43 +3170,49 @@ export function TeacherClassesClient(props: {
                   <button
                     type="button"
                     onClick={() => setModalSectionMode("exams")}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`flex min-h-[48px] sm:min-h-[36px] flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 rounded-xl px-2 py-1.5 text-center text-[11px] sm:text-xs font-bold leading-tight transition ${
                       modalSectionMode === "exams"
                         ? "bg-indigo-700 text-white shadow-xs"
                         : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
-                    <BookOpen className="h-3.5 w-3.5" />
-                    <span>
-                      Phần 2 · Bài tập đã giao ({managingClass.exams.length})
+                    <span className="inline-flex items-center gap-1">
+                      <BookOpen className="h-3.5 w-3.5 shrink-0" />
+                      <span>Phần 2</span>
+                    </span>
+                    <span className="text-[10.5px] sm:text-xs font-semibold opacity-90 whitespace-nowrap">
+                      Bài giao ({managingClass.exams.length})
                     </span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setModalSectionMode("materials")}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                    className={`flex min-h-[48px] sm:min-h-[36px] flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 rounded-xl px-2 py-1.5 text-center text-[11px] sm:text-xs font-bold leading-tight transition ${
                       modalSectionMode === "materials"
                         ? "bg-amber-600 text-white shadow-xs"
                         : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
                     }`}
                   >
-                    <FileText className="h-3.5 w-3.5" />
-                    <span>
-                      Phần 3 · Tài liệu &amp; Bán (
-                      {(managingClass.materials ?? []).length})
+                    <span className="inline-flex items-center gap-1">
+                      <FileText className="h-3.5 w-3.5 shrink-0" />
+                      <span>Phần 3</span>
                     </span>
-                    {(managingClass.materialOrders ?? []).filter(
-                      isOrderPendingApproval
-                    ).length > 0 && (
-                      <span className="fbu-count-badge rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums">
-                        {
-                          (managingClass.materialOrders ?? []).filter(
-                            isOrderPendingApproval
-                          ).length
-                        }{" "}
-                        đơn
+                    <span className="inline-flex items-center gap-1 text-[10.5px] sm:text-xs font-semibold opacity-90 whitespace-nowrap">
+                      <span>
+                        Tài liệu ({(managingClass.materials ?? []).length})
                       </span>
-                    )}
+                      {(managingClass.materialOrders ?? []).filter(
+                        isOrderPendingApproval
+                      ).length > 0 && (
+                        <span className="fbu-count-badge rounded-full px-1.5 py-0.5 text-[9.5px] font-bold tabular-nums">
+                          {
+                            (managingClass.materialOrders ?? []).filter(
+                              isOrderPendingApproval
+                            ).length
+                          }
+                        </span>
+                      )}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -3764,112 +3810,152 @@ export function TeacherClassesClient(props: {
                                     setExpandedExamId(isExpanded ? null : ex.id);
                                   }
                                 }}
-                                className="flex flex-col gap-2.5 px-3.5 py-3 cursor-pointer transition-colors hover:bg-slate-50/70 sm:flex-row sm:items-center sm:justify-between sm:gap-2 sm:px-4"
+                                className="flex flex-col gap-2.5 p-3.5 cursor-pointer transition-colors hover:bg-slate-50/70 sm:p-4"
                               >
-                                <div className="flex min-w-0 w-full flex-1 items-center gap-3">
-                                  {ex.coverImageUrl && (
-                                    // eslint-disable-next-line @next/next/no-img-element
-                                    <img
-                                      src={ex.coverImageUrl}
-                                      alt={`Ảnh bìa: ${ex.title}`}
-                                      loading="lazy"
-                                      decoding="async"
-                                      className="hidden h-10 w-20 shrink-0 rounded-lg border border-slate-200 bg-slate-100 object-cover sm:block"
+                                {/* Hàng 1: STT + Mã đề bên trái · Trạng thái + Chế độ + Mũi tên mở rộng bên phải */}
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex min-w-0 items-center gap-1.5">
+                                    <span className="inline-flex h-6 min-w-[26px] shrink-0 items-center justify-center rounded-md bg-slate-100 px-1.5 font-mono text-[11px] font-extrabold text-slate-600">
+                                      #{eIdx + 1}
+                                    </span>
+                                    <span className="shrink-0 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700">
+                                      {ex.shareCode}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex shrink-0 items-center gap-1.5">
+                                    <span
+                                      className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${statusMeta.cls}`}
+                                    >
+                                      {statusMeta.label}
+                                    </span>
+                                    <span
+                                      className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${
+                                        isPracticeMode
+                                          ? "border-purple-200 bg-purple-50 text-purple-800"
+                                          : "border-blue-200 bg-blue-50 text-blue-800"
+                                      }`}
+                                    >
+                                      {isPracticeMode ? "Ôn tập" : "Kiểm tra"}
+                                    </span>
+                                    <ChevronDown
+                                      className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+                                        isExpanded
+                                          ? "rotate-180 text-indigo-600"
+                                          : ""
+                                      }`}
                                     />
-                                  )}
-                                  <div className="min-w-0 flex-1 space-y-1">
-                                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                                      <span className="text-xs font-bold text-slate-400">
-                                        #{eIdx + 1}
-                                      </span>
-                                      <span className="font-mono text-[11px] font-bold text-indigo-700 rounded bg-indigo-50 px-1.5 py-0.5 border border-indigo-200">
-                                        {ex.shareCode}
-                                      </span>
-                                      <span className="break-words text-sm font-bold text-slate-900">
-                                        {ex.title}
-                                      </span>
-                                      <span
-                                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusMeta.cls}`}
-                                      >
-                                        {statusMeta.label}
-                                      </span>
-                                      <span
-                                        className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                                          isPracticeMode
-                                            ? "border-purple-200 bg-purple-50 text-purple-800"
-                                            : "border-blue-200 bg-blue-50 text-blue-800"
-                                        }`}
-                                      >
-                                        {isPracticeMode ? "Ôn tập" : "Kiểm tra"}
-                                      </span>
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500">
-                                      <span>{ex.questionCount} câu hỏi</span>
-                                      <span>· {ex.durationMinutes} phút</span>
-                                      <span>
-                                        · {ex.attemptCount} lượt làm
-                                        {(ex.testAttemptCount ?? 0) > 0
-                                          ? ` (+${ex.testAttemptCount} test đã tách)`
-                                          : ""}
-                                      </span>
-                                      <span>
-                                        · GV tạo:{" "}
-                                        {masked
-                                          ? maskDisplayName(ex.creator.fullName)
-                                          : ex.creator.fullName}{" "}
-                                        (
-                                        {masked
-                                          ? maskStudentCode(ex.creator.username)
-                                          : ex.creator.username}
-                                        )
-                                      </span>
-                                    </div>
                                   </div>
                                 </div>
 
-                                <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end sm:shrink-0">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    {ex.canEdit && ex.status === "DRAFT" && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => {
-                                          e.stopPropagation();
-                                          setConfirmPublishExam(ex);
-                                        }}
-                                        title="Chuyển bài nháp thành bài làm cho sinh viên"
-                                        data-testid={`class-publish-draft-${ex.shareCode}`}
-                                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-emerald-700"
-                                      >
-                                        <Send className="h-3.5 w-3.5" />
-                                        <span>Xuất bản</span>
-                                      </button>
-                                    )}
-                                    {ex.canOpen && (
-                                      <RouteActionLink
-                                        href={`/teacher/exams/${ex.id}/results`}
-                                        stopPropagation
-                                        icon={<BarChart3 className="h-3.5 w-3.5" />}
-                                        label={<span>Xem kết quả</span>}
-                                        pendingLabel="Đang mở..."
-                                        className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                                {/* Hàng 2: Ảnh bìa (desktop) + Tên đề + 3 ô thông số chia đều + GV tạo + cụm nút hành động */}
+                                <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                                    {ex.coverImageUrl && (
+                                      // eslint-disable-next-line @next/next/no-img-element
+                                      <img
+                                        src={ex.coverImageUrl}
+                                        alt={`Ảnh bìa: ${ex.title}`}
+                                        loading="lazy"
+                                        decoding="async"
+                                        className="hidden h-12 w-20 shrink-0 rounded-lg border border-slate-200 bg-slate-100 object-cover sm:block"
                                       />
                                     )}
-                                    {ex.canEdit && (
-                                      <RouteActionLink
-                                        href={`/teacher/exams/${ex.id}/edit`}
-                                        stopPropagation
-                                        icon={<FileText className="h-3.5 w-3.5" />}
-                                        label={<span>Xem đề &amp; Sửa</span>}
-                                        pendingLabel="Đang mở..."
-                                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition hover:bg-slate-100"
-                                      />
-                                    )}
+                                    <div className="min-w-0 flex-1 space-y-2">
+                                      <div className="break-words text-sm font-extrabold leading-snug text-slate-900 sm:text-[15px]">
+                                        {ex.title}
+                                      </div>
+
+                                      {/* 3 ô thông số chia đều 3 cột trên mobile, hàng chip gọn trên desktop */}
+                                      <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+                                        <span className="inline-flex items-center justify-center rounded-lg border border-slate-200/90 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 tabular-nums">
+                                          {ex.questionCount} câu hỏi
+                                        </span>
+                                        <span className="inline-flex items-center justify-center rounded-lg border border-slate-200/90 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 tabular-nums">
+                                          {ex.durationMinutes} phút
+                                        </span>
+                                        <span
+                                          className="inline-flex items-center justify-center rounded-lg border border-slate-200/90 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 tabular-nums"
+                                          title={
+                                            (ex.testAttemptCount ?? 0) > 0
+                                              ? `Đã tách ${ex.testAttemptCount} lượt test`
+                                              : undefined
+                                          }
+                                        >
+                                          {ex.attemptCount} lượt làm
+                                        </span>
+                                      </div>
+
+                                      <div className="flex items-center gap-1.5 text-[11.5px] text-slate-600">
+                                        <User className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                                        <span className="min-w-0 truncate">
+                                          GV tạo:{" "}
+                                          <strong className="font-semibold text-slate-800">
+                                            {masked
+                                              ? maskDisplayName(
+                                                  ex.creator.fullName
+                                                )
+                                              : ex.creator.fullName}
+                                          </strong>{" "}
+                                          <span className="font-mono text-[11px] text-slate-500">
+                                            (
+                                            {masked
+                                              ? maskStudentCode(
+                                                  ex.creator.username
+                                                )
+                                              : ex.creator.username}
+                                            )
+                                          </span>
+                                        </span>
+                                      </div>
+                                    </div>
                                   </div>
-                                  <ChevronDown
-                                    className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
-                                      isExpanded ? "rotate-180 text-indigo-600" : ""
-                                    }`}
-                                  />
+
+                                  {(ex.canOpen || ex.canEdit) && (
+                                    <div
+                                      className={`${
+                                        ex.canOpen && ex.canEdit
+                                          ? "grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:items-center"
+                                          : "flex flex-wrap items-center gap-2 sm:shrink-0"
+                                      }`}
+                                    >
+                                      {ex.canEdit && ex.status === "DRAFT" && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setConfirmPublishExam(ex);
+                                          }}
+                                          title="Chuyển bài nháp thành bài làm cho sinh viên"
+                                          data-testid={`class-publish-draft-${ex.shareCode}`}
+                                          className="col-span-2 sm:col-span-1 inline-flex h-9 sm:h-8 items-center justify-center gap-1.5 rounded-xl sm:rounded-lg bg-emerald-600 px-3 text-xs font-bold text-white transition hover:bg-emerald-700"
+                                        >
+                                          <Send className="h-3.5 w-3.5" />
+                                          <span>Xuất bản</span>
+                                        </button>
+                                      )}
+                                      {ex.canOpen && (
+                                        <RouteActionLink
+                                          href={`/teacher/exams/${ex.id}/results`}
+                                          stopPropagation
+                                          icon={<BarChart3 className="h-3.5 w-3.5 shrink-0" />}
+                                          label={<span className="whitespace-nowrap">Xem kết quả</span>}
+                                          pendingLabel="Đang mở..."
+                                          className="inline-flex h-9 sm:h-8 w-full sm:w-auto items-center justify-center gap-1 rounded-xl sm:rounded-lg border border-blue-200 bg-blue-50 px-2 sm:px-3 text-[11.5px] sm:text-xs font-bold text-blue-700 transition hover:bg-blue-100"
+                                        />
+                                      )}
+                                      {ex.canEdit && (
+                                        <RouteActionLink
+                                          href={`/teacher/exams/${ex.id}/edit`}
+                                          stopPropagation
+                                          icon={<FileText className="h-3.5 w-3.5 shrink-0" />}
+                                          label={<span className="whitespace-nowrap">Xem đề &amp; Sửa</span>}
+                                          pendingLabel="Đang mở..."
+                                          className="inline-flex h-9 sm:h-8 w-full sm:w-auto items-center justify-center gap-1 rounded-xl sm:rounded-lg border border-slate-200 bg-white px-2 sm:px-3 text-[11.5px] sm:text-xs font-semibold text-slate-700 transition hover:bg-slate-100"
+                                        />
+                                      )}
+                                    </div>
+                                  )}
                                 </div>
                               </div>
 
@@ -3883,59 +3969,91 @@ export function TeacherClassesClient(props: {
                                       duration: 0.18,
                                       ease: UX_EASE,
                                     }}
-                                    className="overflow-hidden border-t border-slate-100 bg-slate-50/70"
+                                    className="overflow-hidden border-t border-slate-100 bg-slate-50/75"
                                   >
-                                    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs text-slate-600">
-                                      <div className="flex flex-wrap gap-x-4 gap-y-1">
-                                        <span>
-                                          <strong>Môn:</strong> {ex.subject}
-                                        </span>
-                                        <span>
-                                          <strong>Hiển thị:</strong>{" "}
-                                          {ex.displayMode === "ONE_BY_ONE"
-                                            ? "Từng câu một"
-                                            : "Tất cả cùng lúc"}
-                                        </span>
-                                        <span>
-                                          <strong>Giới hạn/ngày:</strong>{" "}
-                                          Thường {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} · Premium{" "}
-                                          {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS} (lưu đề:{" "}
-                                          {ex.maxAttempts})
-                                        </span>
-                                        <span>
-                                          <strong>Mở đề:</strong>{" "}
-                                          {formatDateTimeVi(ex.openAt)}
-                                        </span>
-                                        <span>
-                                          <strong>Đóng đề:</strong>{" "}
-                                          {formatDateTimeVi(ex.closeAt)}
-                                        </span>
+                                    <div className="space-y-2.5 p-3.5 sm:p-4 text-xs">
+                                      {/* Lưới thông số chi tiết 2 cột đều trên mobile, 6 cột gọn 1 hàng trên laptop */}
+                                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
+                                        <div className="rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 sm:col-span-1">
+                                          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                                            Môn học
+                                          </div>
+                                          <div className="mt-0.5 break-words text-xs font-bold text-slate-900">
+                                            {ex.subject}
+                                          </div>
+                                        </div>
+                                        <div className="rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 sm:col-span-1">
+                                          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                                            Hiển thị
+                                          </div>
+                                          <div className="mt-0.5 break-words text-xs font-bold text-slate-900">
+                                            {ex.displayMode === "ONE_BY_ONE"
+                                              ? "Từng câu một"
+                                              : "Tất cả cùng lúc"}
+                                          </div>
+                                        </div>
+                                        <div className="rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 sm:col-span-1">
+                                          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                                            Mở đề
+                                          </div>
+                                          <div className="mt-0.5 break-words text-xs font-bold text-slate-900">
+                                            {formatDateTimeVi(ex.openAt)}
+                                          </div>
+                                        </div>
+                                        <div className="rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 sm:col-span-1">
+                                          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                                            Đóng đề
+                                          </div>
+                                          <div className="mt-0.5 break-words text-xs font-bold text-slate-900">
+                                            {formatDateTimeVi(ex.closeAt)}
+                                          </div>
+                                        </div>
+                                        <div className="col-span-2 rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 sm:col-span-2">
+                                          <div className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                                            Giới hạn / ngày
+                                          </div>
+                                          <div className="mt-0.5 break-words text-xs font-bold text-slate-900">
+                                            Thường {STANDARD_STUDENT_DAILY_MAX_ATTEMPTS} · Premium{" "}
+                                            {PREMIUM_STUDENT_DAILY_MAX_ATTEMPTS}{" "}
+                                            <span className="font-medium text-slate-500">
+                                              (lưu đề: {ex.maxAttempts})
+                                            </span>
+                                          </div>
+                                        </div>
                                       </div>
 
-                                      <div className="flex flex-wrap items-center gap-2">
-                                        {!ex.canOpen && (
-                                          <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
-                                            Bài của GV khác (chưa chia sẻ quyền sửa)
-                                          </span>
-                                        )}
-                                        {ex.canEdit && (
-                                          <button
-                                            type="button"
-                                            disabled={busyUnassign}
-                                            onClick={() =>
-                                              setConfirmRemoveExam(ex)
-                                            }
-                                            className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-medium text-red-700 transition hover:bg-red-50 disabled:opacity-50"
-                                          >
-                                            <Trash2 className="h-3.5 w-3.5" />
-                                            <span>
-                                              {busyUnassign
-                                                ? "Đang gỡ..."
-                                                : "Gỡ khỏi lớp"}
+                                      {(!ex.canOpen || ex.canEdit) && (
+                                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2">
+                                          {!ex.canOpen ? (
+                                            <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
+                                              Bài của GV khác (chưa chia sẻ quyền sửa)
                                             </span>
-                                          </button>
-                                        )}
-                                      </div>
+                                          ) : (
+                                            <span className="text-[11px] text-slate-500">
+                                              {(ex.testAttemptCount ?? 0) > 0
+                                                ? `Đã tách riêng ${ex.testAttemptCount} lượt làm thử từ TK Test.`
+                                                : "Gỡ khỏi lớp vẫn giữ nguyên lịch sử bài làm của sinh viên."}
+                                            </span>
+                                          )}
+                                          {ex.canEdit && (
+                                            <button
+                                              type="button"
+                                              disabled={busyUnassign}
+                                              onClick={() =>
+                                                setConfirmRemoveExam(ex)
+                                              }
+                                              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
+                                            >
+                                              <Trash2 className="h-3.5 w-3.5" />
+                                              <span>
+                                                {busyUnassign
+                                                  ? "Đang gỡ..."
+                                                  : "Gỡ khỏi lớp"}
+                                              </span>
+                                            </button>
+                                          )}
+                                        </div>
+                                      )}
                                     </div>
                                   </motion.div>
                                 )}
@@ -4050,6 +4168,7 @@ export function TeacherClassesClient(props: {
                     />
                   </div>
                 )}
+              </div>
               </div>
             </motion.div>
           </motion.div>

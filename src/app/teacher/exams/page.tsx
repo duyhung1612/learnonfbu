@@ -8,7 +8,10 @@ import { buildPageMetadata } from "@/lib/seo";
 import { getExamPurgeDate } from "@/lib/exam-trash";
 import { TeacherExamsClient } from "@/components/TeacherExamsClient";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
-import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import {
+  getTestAccountStatsSummaryForTeacher,
+  getTestAccountStatsSummaryRealtime,
+} from "@/lib/test-account-stats";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
 
 export const dynamic = "force-dynamic";
@@ -221,7 +224,9 @@ export default async function TeacherExamsPage({
       ? prisma.exam.count({ where: baseTrashWhere })
       : Promise.resolve(0),
     prisma.exam.count({ where: closing72hWhere }),
-    getTestAccountStatsSummary(),
+    isAdmin
+      ? getTestAccountStatsSummaryRealtime()
+      : getTestAccountStatsSummaryForTeacher(user.id),
     activeTab === "active"
       ? prisma.class.findMany({
           where: isAdmin ? undefined : { teacherId: user.id },

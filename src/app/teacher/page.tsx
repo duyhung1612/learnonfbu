@@ -30,7 +30,10 @@ import { type TeacherDashboardAnalyticsData } from "@/lib/teacher-dashboard-anal
 import { loadTeacherDashboardRangeData } from "@/lib/teacher-dashboard-server";
 import { buildBuyerNameEmailLookup } from "@/lib/batch-queries";
 import { extractEmailFromContact } from "@/lib/email-utils";
-import { getTestAccountStatsSummary, getTestAccountStatsSummaryRealtime } from "@/lib/test-account-stats";
+import {
+  getTestAccountStatsSummaryForTeacher,
+  getTestAccountStatsSummaryRealtime,
+} from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import {
   TeacherDashboardOrdersBanner,
@@ -206,7 +209,9 @@ export default async function TeacherDashboardPage() {
         dueReviewCount: 0,
       })
     ),
-    isAdmin ? getTestAccountStatsSummaryRealtime() : getTestAccountStatsSummary(),
+    isAdmin
+      ? getTestAccountStatsSummaryRealtime()
+      : getTestAccountStatsSummaryForTeacher(user.id),
   ]);
 
   const pendingOrdersCount = workCounts.pendingOrders;

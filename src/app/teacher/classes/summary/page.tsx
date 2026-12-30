@@ -4,7 +4,10 @@ import { buildPageMetadata } from "@/lib/seo";
 import { buildTeacherClassSummary } from "@/lib/class-summary";
 import { TeacherClassSummaryClient } from "@/components/TeacherClassSummaryClient";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
-import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import {
+  getTestAccountStatsSummaryForTeacher,
+  getTestAccountStatsSummaryRealtime,
+} from "@/lib/test-account-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +38,9 @@ export default async function TeacherClassSummaryPage({
       teacherId: user.role === "TEACHER" ? user.id : undefined,
       period,
     }),
-    getTestAccountStatsSummary(),
+    user.role === "ADMIN"
+      ? getTestAccountStatsSummaryRealtime()
+      : getTestAccountStatsSummaryForTeacher(user.id),
   ]);
 
   if (classId && summary.scope.kind === "invalid_class") {

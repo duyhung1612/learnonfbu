@@ -14,7 +14,10 @@ import { resolveOrderSourceMeta } from "@/lib/class-materials";
 import { TeacherClassesClient } from "@/components/TeacherClassesClient";
 import { TeacherClassesHeader } from "@/components/TeacherClassesHeader";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
-import { getTestAccountStatsSummary, getTestAccountStatsSummaryRealtime } from "@/lib/test-account-stats";
+import {
+  getTestAccountStatsSummaryForTeacher,
+  getTestAccountStatsSummaryRealtime,
+} from "@/lib/test-account-stats";
 import { resolveExamCoverUrl } from "@/lib/exam-cover";
 import {
   canUserManageClass,
@@ -252,7 +255,9 @@ export default async function TeacherClassesPage({
         _count: { select: { questions: true } },
       },
     }),
-    user.role === "ADMIN" ? getTestAccountStatsSummaryRealtime() : getTestAccountStatsSummary(),
+    user.role === "ADMIN"
+      ? getTestAccountStatsSummaryRealtime()
+      : getTestAccountStatsSummaryForTeacher(user.id),
     prisma.classMaterialOrder.findMany({
       where: {
         approvalStatus: "PENDING",

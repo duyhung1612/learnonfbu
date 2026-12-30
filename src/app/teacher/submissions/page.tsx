@@ -11,7 +11,10 @@ import {
   getTodayVietnamDateKey,
   shiftVietnamDateKey,
 } from "@/lib/dashboard-analytics";
-import { getTestAccountStatsSummary } from "@/lib/test-account-stats";
+import {
+  getTestAccountStatsSummaryForTeacher,
+  getTestAccountStatsSummaryRealtime,
+} from "@/lib/test-account-stats";
 import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import {
   TeacherSubmissionsClient,
@@ -92,7 +95,9 @@ export default async function TeacherSubmissionsPage({
             },
       },
     }),
-    getTestAccountStatsSummary(),
+    isAdmin
+      ? getTestAccountStatsSummaryRealtime()
+      : getTestAccountStatsSummaryForTeacher(user.id),
   ]);
 
   const canEditByExamId = new Map<string, boolean>();

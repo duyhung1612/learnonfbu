@@ -13,9 +13,25 @@ export interface TestAccountStatsSummary {
   testAttemptsByExamId: Record<string, number>;
 }
 
-async function loadTestAccountStatsSummary(): Promise<TestAccountStatsSummary> {
+async function loadTestAccountStatsSummary(options?: {
+  teacherId?: string;
+}): Promise<TestAccountStatsSummary> {
+  const teacherId = options?.teacherId?.trim() || "";
   const testUsers = await prisma.user.findMany({
-    where: { role: "STUDENT", isTestAccount: true, deletedAt: null },
+    where: {
+      role: "STUDENT",
+      isTestAccount: true,
+      deletedAt: null,
+      ...(teacherId
+        ? {
+            enrollments: {
+              some: {
+                class: { teacherId },
+              },
+            },
+          }
+        : {}),
+    },
     orderBy: { username: "asc" },
     select: { id: true, username: true, fullName: true },
   });
@@ -35,7 +51,18 @@ async function loadTestAccountStatsSummary(): Promise<TestAccountStatsSummary> {
       studentId: { in: testUsers.map((u) => u.id) },
       deletedAt: null,
       status: { not: "IN_PROGRESS" },
-      exam: { deletedAt: null },
+      exam: {
+        deletedAt: null,
+        ...(teacherId
+          ? {
+              OR: [
+                { creatorId: teacherId },
+                { collaborators: { some: { teacherId } } },
+                { allowedClasses: { some: { class: { teacherId } } } },
+              ],
+            }
+          : {}),
+      },
     },
     _count: { _all: true },
   });
@@ -65,7 +92,7 @@ async function loadTestAccountStatsSummary(): Promise<TestAccountStatsSummary> {
 }
 
 const fetchCachedTestAccountStatsSummary = unstable_cache(
-  loadTestAccountStatsSummary,
+  () => loadTestAccountStatsSummary(),
   ["test-account-stats-summary-v2"],
   {
     revalidate: CACHE_TTL_SECONDS.testAccountStats,
@@ -82,4 +109,13 @@ export async function getTestAccountStatsSummary(): Promise<TestAccountStatsSumm
  */
 export async function getTestAccountStatsSummaryRealtime(): Promise<TestAccountStatsSummary> {
   return loadTestAccountStatsSummary();
+}
+
+/**
+ * Thống kê tài khoản Test chỉ thuộc các lớp do giảng viên đó phụ trách (không lộ TK Test lớp GV khác).
+ */
+export async function getTestAccountStatsSummaryForTeacher(
+  teacherId: string
+): Promise<TestAccountStatsSummary> {
+  return loadTestAccountStatsSummary({ teacherId });
 }

@@ -9,7 +9,11 @@ import {
   type CachedClassLite,
 } from "@/lib/shared-cached-queries";
 import { VISIBLE_STUDENT_WHERE } from "@/lib/class-service";
-import { getTestAccountStatsSummary, getTestAccountStatsSummaryRealtime } from "@/lib/test-account-stats";
+import {
+  getTestAccountStatsSummaryForTeacher,
+  getTestAccountStatsSummaryRealtime,
+} from "@/lib/test-account-stats";
+import { TestAccountExclusionNotice } from "@/components/TestAccountExclusionNotice";
 import {
   parseTeacherStudentsParams,
   queryTeacherStudentsPage,
@@ -131,7 +135,9 @@ export default async function TeacherStudentsPage({
         }
         return { activeCount, pendingCount, lockedCount };
       }),
-    isAdmin ? getTestAccountStatsSummaryRealtime() : getTestAccountStatsSummary(),
+    isAdmin
+      ? getTestAccountStatsSummaryRealtime()
+      : getTestAccountStatsSummaryForTeacher(user.id),
     isAdmin
       ? prisma.user.count({
           where: {
@@ -200,18 +206,12 @@ export default async function TeacherStudentsPage({
           <p className="mt-1 text-sm text-slate-600">
             Theo dõi tổng hợp kết quả học tập, duyệt đăng ký chờ, chuyển lớp, quản lý STT và khóa/mở tài khoản sinh viên.
           </p>
-          {testSummary.testAccounts.length > 0 && (
-            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs text-amber-900">
-              Lưu ý thống kê: Hiện có{" "}
-              <strong>{testSummary.testAccountCount} tài khoản Test</strong> (
-              {testSummary.testAccounts
-                .map(
-                  (t) =>
-                    `${t.username} · ${t.fullName}: ${t.attemptCount} lượt làm thử`
-                )
-                .join("; ")}
-              ) đang bật cờ ẩn khỏi danh sách lớp và điểm chung (quản lý cờ tại{" "}
-              <code>/admin/users</code>).
+          {testSummary.testAccountCount > 0 && (
+            <div className="mt-3">
+              <TestAccountExclusionNotice
+                summary={testSummary}
+                scopeLabel="danh sách sinh viên"
+              />
             </div>
           )}
         </div>
