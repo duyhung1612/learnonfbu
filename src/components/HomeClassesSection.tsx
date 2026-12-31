@@ -60,6 +60,7 @@ import {
 import { AnimatedModal } from "./MotionPrimitives";
 import { BatchDeadlineCountdown } from "./BatchDeadlineCountdown";
 import { ThemedClassCard } from "./ThemedClassCard";
+import type { NewYearCelebrationPhase } from "./NewYearHeroFireworks";
 import type { ClassCardThemeConfig } from "@/lib/class-card-theme";
 import type { CheckoutOrderPayload } from "./OrderCheckoutPanel";
 import { IS_TURNSTILE_CLIENT_ENABLED } from "./TurnstileWidget";
@@ -135,6 +136,7 @@ export function HomeClassesSection({
   classes,
   activeBatch,
   globalCardTheme = null,
+  newYearPhase = null,
   enrolledClassIds = [],
   pendingClassIds = [],
   expiredClassIds = [],
@@ -148,6 +150,7 @@ export function HomeClassesSection({
   classes: PublicClassShowcaseItem[];
   activeBatch?: HomeActiveBatchSummary;
   globalCardTheme?: ClassCardThemeConfig | null;
+  newYearPhase?: NewYearCelebrationPhase | null;
   enrolledClassIds?: string[];
   pendingClassIds?: string[];
   expiredClassIds?: string[];
@@ -996,6 +999,7 @@ export function HomeClassesSection({
                   maxCapacity={cls.maxCapacity}
                   classTheme={cls.cardTheme}
                   globalTheme={globalCardTheme}
+                  newYearPhase={newYearPhase}
                   fallbackEndsAt={activeBatch?.endsAt}
                   variant={
                     isStaffViewer || isEnrolledCard || isPendingCard || canRegister

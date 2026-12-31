@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Gender } from "@prisma/client";
@@ -24,6 +24,11 @@ import {
   type HomeClassesSupportContact,
   type PrefillBuyerInfo,
 } from "./HomeClassesSection";
+import {
+  NewYearHeroBadge,
+  NewYearHeroFireworks,
+  useNewYearCelebrationPhase,
+} from "./NewYearHeroFireworks";
 import { prefetchRouteOnce, scheduleIdlePrefetch } from "@/lib/route-prefetch";
 
 export interface HeroTopThreeItem {
@@ -363,6 +368,7 @@ function HeroTopThreePodium({
 }
 
 export function HomeClient({
+  serverNowMs,
   targetHref,
   viewerRole = null,
   topThreeHero = [],
@@ -378,6 +384,7 @@ export function HomeClient({
   premiumEnabled = false,
   supportContact,
 }: {
+  serverNowMs?: number;
   targetHref: string | null;
   viewerRole?: "ADMIN" | "TEACHER" | "STUDENT" | null;
   topThreeHero?: HeroTopThreeItem[];
@@ -394,6 +401,9 @@ export function HomeClient({
   supportContact?: HomeClassesSupportContact;
 }) {
   const router = useRouter();
+  const heroSectionRef = useRef<HTMLElement | null>(null);
+  const newYearPhase = useNewYearCelebrationPhase(serverNowMs);
+  const isNewYearActive = newYearPhase === "active";
 
   useEffect(() => {
     if (!targetHref) return;
@@ -403,7 +413,11 @@ export function HomeClient({
   return (
     <main className="flex-1 overflow-x-hidden">
       {/* 1. HERO RỰC RỠ & MINH HỌA SINH ĐỘNG */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-blue-900 via-blue-700 to-indigo-700 text-white">
+      <section
+        ref={heroSectionRef}
+        data-testid="home-hero-section"
+        className="relative overflow-hidden bg-gradient-to-br from-blue-900 via-blue-700 to-indigo-700 text-white"
+      >
         {/* Điểm nhấn ánh sáng trang trí nhẹ (GPU-friendly radial gradient) */}
         <div
           aria-hidden="true"
@@ -413,10 +427,15 @@ export function HomeClient({
           aria-hidden="true"
           className="pointer-events-none absolute -bottom-24 right-0 h-88 w-88 rounded-full bg-[radial-gradient(circle,rgba(251,191,36,0.18)_0%,transparent_70%)]"
         />
+        <NewYearHeroFireworks
+          active={isNewYearActive}
+          heroRef={heroSectionRef}
+        />
 
-        <div className="relative mx-auto grid max-w-7xl items-center gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[1.06fr_0.94fr] lg:gap-10">
+        <div className="relative z-10 mx-auto grid max-w-7xl items-center gap-8 px-4 py-8 sm:px-6 sm:py-12 lg:grid-cols-[1.06fr_0.94fr] lg:gap-10">
           <div>
             <div>
+              <NewYearHeroBadge active={isNewYearActive} />
               <h1 className="font-display text-3xl font-extrabold tracking-normal [word-spacing:0.08em] text-white sm:text-4xl lg:text-5xl leading-[1.1]">
                 Learn on{" "}
                 <span className="fbu-text-shimmer bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 bg-clip-text text-transparent">
@@ -512,6 +531,7 @@ export function HomeClient({
         classes={classes}
         activeBatch={activeBatch}
         globalCardTheme={globalCardTheme}
+        newYearPhase={newYearPhase}
         enrolledClassIds={enrolledClassIds}
         pendingClassIds={pendingClassIds}
         expiredClassIds={expiredClassIds}

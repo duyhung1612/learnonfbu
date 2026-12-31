@@ -101,6 +101,7 @@ export default async function HomePage() {
     <div className="flex-1 flex flex-col bg-slate-50">
 
       <HomeClient
+        serverNowMs={now.getTime()}
         targetHref={targetHref}
         viewerRole={user?.role ?? null}
         topThreeHero={publicData.topThreeHero}

@@ -25,6 +25,11 @@ import {
   type ClassCardThemeConfig,
   type ClassCardThemePresetId,
 } from "@/lib/class-card-theme";
+import {
+  getNewYearCelebrationWindowMs,
+  NEW_YEAR_CELEBRATION_CONFIG,
+  type NewYearCelebrationPhase,
+} from "./NewYearHeroFireworks";
 
 interface ThemedClassCardProps {
   classCode: string;
@@ -38,6 +43,8 @@ interface ThemedClassCardProps {
   maxCapacity?: number;
   classTheme?: ClassCardThemeConfig | null;
   globalTheme?: ClassCardThemeConfig | null;
+  /** Trạng thái dịp năm mới trên trang chủ: thay dây đèn Giáng sinh khi bật và trả về giao diện thường sau mùa */
+  newYearPhase?: NewYearCelebrationPhase | null;
   fallbackEndsAt?: string | null;
   /** Cho phép admin ép chế độ xem trước (mobile / desktop) hoặc cấu hình trực tiếp chưa lưu */
   overrideResolvedConfig?: ClassCardThemeConfig | null;
@@ -564,6 +571,7 @@ export function ThemedClassCard({
   maxCapacity,
   classTheme,
   globalTheme,
+  newYearPhase = null,
   fallbackEndsAt,
   overrideResolvedConfig,
   forceViewportMode = "auto",
@@ -626,7 +634,38 @@ export function ThemedClassCard({
     });
   }, [classTheme, globalTheme, nowMs, overrideResolvedConfig]);
 
-  const effectiveConfig = resolved.config ?? DEFAULT_CLASS_CARD_THEME;
+  const rawEffectiveConfig = resolved.config ?? DEFAULT_CLASS_CARD_THEME;
+  const effectiveConfig = useMemo<ClassCardThemeConfig>(() => {
+    if (overrideResolvedConfig || !newYearPhase) {
+      return rawEffectiveConfig;
+    }
+    if (rawEffectiveConfig.themeType !== "christmas") {
+      return rawEffectiveConfig;
+    }
+    if (newYearPhase === "active") {
+      return DEFAULT_CLASS_CARD_THEME;
+    }
+    if (newYearPhase === "after") {
+      const { endMs } = getNewYearCelebrationWindowMs();
+      const explicitFutureStartMs = rawEffectiveConfig.startAt
+        ? Date.parse(rawEffectiveConfig.startAt)
+        : NaN;
+      if (
+        Number.isFinite(explicitFutureStartMs) &&
+        explicitFutureStartMs > endMs
+      ) {
+        return rawEffectiveConfig;
+      }
+      return DEFAULT_CLASS_CARD_THEME;
+    }
+    return rawEffectiveConfig;
+  }, [newYearPhase, overrideResolvedConfig, rawEffectiveConfig]);
+
+  const showNewYearCardAccent =
+    !overrideResolvedConfig &&
+    newYearPhase === "active" &&
+    effectiveConfig.themeType === "normal";
+
   const tokens = useMemo(
     () => getThemeVisualTokens(effectiveConfig),
     [effectiveConfig]
@@ -779,7 +818,9 @@ export function ThemedClassCard({
       {/* Dải nhấn màu đầu thẻ */}
       <div
         aria-hidden="true"
-        className="fbu-ct-topbar relative z-10 h-1.5 w-full shrink-0"
+        className={`${
+          showNewYearCardAccent ? "fbu-ct-ny-topbar" : "fbu-ct-topbar"
+        } relative z-10 h-1.5 w-full shrink-0`}
       />
 
       {/* Ảnh bìa Theme thường với chế độ fallback tự chuyển màu khi ảnh lỗi */}
@@ -840,6 +881,36 @@ export function ThemedClassCard({
             fill="#0ea5e9"
           />
         </svg>
+      )}
+
+      {/* Chi tiết năm mới nhẹ thay dây đèn Giáng sinh trong thời gian hiệu ứng bật */}
+      {showNewYearCardAccent && (
+        <div
+          aria-hidden="true"
+          data-testid="new-year-card-accent"
+          className="fbu-ny-card-strip pointer-events-none relative z-20 flex items-center justify-between gap-2 px-4 pt-2 sm:px-5"
+        >
+          <span className="fbu-ny-card-dots flex items-center gap-1.5">
+            <svg
+              width="10"
+              height="10"
+              viewBox="0 0 16 16"
+              fill="none"
+              className="fbu-ny-card-star shrink-0"
+            >
+              <path
+                d="M8 1L9.6 6.1L14.8 8L9.6 9.9L8 15L6.4 9.9L1.2 8L6.4 6.1L8 1Z"
+                fill="currentColor"
+              />
+            </svg>
+            <span className="fbu-ny-card-dot" />
+            <span className="fbu-ny-card-dot fbu-ny-card-dot-sm" />
+          </span>
+          <span className="fbu-ny-card-line h-px flex-1" />
+          <span className="fbu-ny-card-year shrink-0 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold leading-none tracking-wider">
+            {NEW_YEAR_CELEBRATION_CONFIG.shortYear}
+          </span>
+        </div>
       )}
 
       {/* Dây đèn Giáng sinh hoặc Cờ Khai giảng ở mép trên an toàn */}
